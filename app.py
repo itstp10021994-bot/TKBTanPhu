@@ -597,6 +597,38 @@ def khung_nguon_hoc_sinh(khoa: str):
             chon = chon[chon[cot_tt].map(_chuoi_o).isin(gt_tt)]
         if cot_loc != KHONG_LOC and gia_tri_loc:
             chon = chon[chon[cot_loc].astype(str).isin(gia_tri_loc)]
+        # --- Học sinh bị nhập TRÙNG trong List (cùng mã HS, hoặc cùng họ tên + ngày sinh + lớp) ---
+        g_ns = _doan_cot(cot, ["ngaysinh", "ngaythangnamsinh", "dob"])
+        if cot_ma != KHONG_DUNG:
+            khoa_trung = chon[cot_ma].map(lambda v: storage.khoa_cot(_chuoi_o(v)))
+            khoa_trung = khoa_trung.where(khoa_trung != "")   # mã trống -> không tính trùng
+        elif cot_ten != KHONG_DUNG:
+            khoa_trung = (chon[cot_ten].map(lambda v: storage.khoa_cot(_chuoi_o(v))) + "|"
+                          + (chon[g_ns].map(_chuoi_o) if g_ns else "") + "|"
+                          + chon[cot_lop].map(lambda v: storage.khoa_cot(_chuoi_o(v))))
+        else:
+            khoa_trung = None
+        if khoa_trung is not None:
+            trung = khoa_trung.notna() & khoa_trung.duplicated(keep=False)
+            if trung.any():
+                so_du = int(trung.sum() - khoa_trung[trung].nunique())
+                theo = (f"cùng {cot_ma}" if cot_ma != KHONG_DUNG
+                        else "cùng họ tên" + (f", {g_ns}" if g_ns else "") + " và lớp")
+                with st.expander(f"⚠️ {so_du} dòng bị nhập TRÙNG trong List ({theo})", expanded=True):
+                    hien = [c for c in (cot_ma, cot_ten, g_ns, cot_lop, cot_tt, cot_nam)
+                            if c and c not in (KHONG_DUNG, KHONG_LOC)]
+                    st.dataframe(chon[trung].sort_values(by=hien[0])[list(dict.fromkeys(hien))],
+                                 hide_index=True, width="stretch")
+                    if st.checkbox("Bỏ các dòng trùng (giữ 1 dòng cho mỗi học sinh)", value=True,
+                                   key=f"{khoa}_bo_trung"):
+                        chon = chon[~(khoa_trung.notna() & khoa_trung.duplicated(keep="first"))]
+        if cot_tt != KHONG_LOC:
+            dem_tt = df[df[cot_lop].astype(str).str.strip() != ""]
+            if nam_chon:
+                dem_tt = dem_tt[dem_tt[cot_nam].map(chuan_nam_hoc) == nam_chon]
+            dem_tt = dem_tt[cot_tt].map(lambda v: _chuoi_o(v) or "(trống)").value_counts()
+            st.caption("Số dòng theo trạng thái (có lớp" + (f", năm học {nam_chon}" if nam_chon else "") + "): "
+                       + " · ".join(f"{k}: {v}" for k, v in dem_tt.items()))
         so_lop = chon[cot_lop].astype(str).str.strip().value_counts()
         st.markdown(f"**{len(chon)} học sinh · {len(so_lop)} lớp**"
                     + (f" năm học **{nam_chon}**" if nam_chon else "")
