@@ -74,6 +74,9 @@ def df_to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Data") -> bytes:
 # ---------------------------------------------------------------------
 # PDF — thời khoá biểu kết quả
 # ---------------------------------------------------------------------
+from xml.sax.saxutils import escape as _xml_escape
+
+
 def timetable_to_pdf_bytes(
     classes, config, lessons, day_names, teacher_id_to_name,
     dept_free_sessions=None, school_name: str = "",
@@ -81,6 +84,7 @@ def timetable_to_pdf_bytes(
     cell_times_by_class: dict | None = None,
     off_slots_by_class: dict | None = None,
     tien_to_tieu_de: str = "Lớp",
+    ten_hien_thi=None,
 ) -> bytes:
     """cell_times_by_class: {class_id: {(day, period): "07:15–08:00"}} — giờ học
     ghi trong từng ô khi giờ của 1 tiết khác nhau giữa các ngày.
@@ -163,8 +167,11 @@ def timetable_to_pdf_bytes(
         grid = {p: {d: "" for d in days} for p in periods}
         for lesson in lessons:
             if c.id in lesson.class_ids and lesson.period in grid and lesson.day in grid[lesson.period]:
+                if ten_hien_thi is not None:   # chỉ tên môn, không ghi GV
+                    grid[lesson.period][lesson.day] = _xml_escape(str(ten_hien_thi(lesson)))
+                    continue
                 t_names = ", ".join(teacher_id_to_name.get(tid, tid) for tid in lesson.teacher_ids)
-                text = lesson.activity_name
+                text = _xml_escape(str(lesson.activity_name))
                 if t_names:
                     text += f"<br/><font size=7 color='#5A6B80'>{t_names}</font>"
                 grid[lesson.period][lesson.day] = text

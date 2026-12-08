@@ -470,6 +470,27 @@ def lam_sach_bang_nhap(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+MON_CHUAN = {   # mã môn -> tên môn chuẩn (dùng khi tên hoạt động không tách được tên môn)
+    "to": "Toán", "toan": "Toán", "va": "Ngữ văn", "van": "Ngữ văn", "nguvan": "Ngữ văn",
+    "av": "Tiếng Anh", "tienganh": "Tiếng Anh", "ac": "Tiếng Anh tăng cường", "th": "Tin học", "tin": "Tin học",
+    "vl": "Vật lí", "ly": "Vật lí", "hh": "Hóa học", "hoa": "Hóa học", "sv": "Sinh học", "sinh": "Sinh học",
+    "tn": "KHTN", "khtn": "KHTN", "su": "Lịch sử", "dl": "Địa lí", "sd": "Lịch sử - Địa lí", "pl": "GDKT&PL",
+    "cd": "GDCD", "dp": "GDĐP", "cn": "Công nghệ", "qp": "GDQP&AN", "tc": "GDTC", "an": "Âm nhạc",
+    "mt": "Mỹ thuật", "sh": "Sinh hoạt lớp", "hn": "HĐTN - Hướng nghiệp", "clb": "Câu lạc bộ",
+}
+
+
+def ten_mon_chuan(ten_hd: str, lop: list[str], ma_mon: str = "") -> str:
+    """'Toán 10A1' -> 'Toán'; 'Tiếng Anh 6.1 (C.Như)' -> 'Tiếng Anh'; 'Môn lựa chọn 1 khối 10' ->
+    'Môn lựa chọn 1': bỏ tên lớp, phần trong ngoặc, 'khối N'. Không còn gì -> tra MON_CHUAN theo mã môn."""
+    t = re.sub(r"\(.*?\)", " ", str(ten_hd or ""))
+    for l in sorted({str(x) for x in lop} | {str(x).replace(" ", "") for x in lop}, key=len, reverse=True):
+        t = re.sub(rf"(?<![\w.]){re.escape(str(l))}(?![\w.])", " ", t)
+    t = re.sub(r"\b(khối|khoi|lớp|lop)\s*\d+(\s*[-–,]\s*\d+)*\b", " ", t, flags=re.I)
+    t = " ".join(t.split()).strip(" -–,")
+    return t or MON_CHUAN.get(storage.khoa_cot(ma_mon), str(ma_mon or ten_hd))
+
+
 def khung_co_dinh_tiet():
     """Chọn nhanh tiết cố định cho môn lựa chọn / CLB / sinh hoạt... -> ghi vào cột 'Cố định trước'."""
     ss = st.session_state
@@ -3670,7 +3691,18 @@ if module == "📅 Xếp Thời Khoá Biểu":
             # thứ tự dòng hiển thị: chèn dòng ngăn "BUỔI SÁNG"/"BUỔI CHIỀU"
             hang_hien_thi = thu_tu_tiet_co_ngan_buoi(config)
 
-            def xay_grid_cho_lop(c):
+            _ma_mon_hd = {
+                _chuoi_o(r.get("Tên hoạt động")): _chuoi_o(r.get("Môn"))
+                for _, r in st.session_state.activities.iterrows()
+            } if "Môn" in st.session_state.activities.columns else {}
+            _ten_lop_id = {c.id: c.name for c in classes}
+
+            def mon_cua(lesson) -> str:
+                """Tên môn chuẩn của 1 tiết (không tên GV, không tên lớp)."""
+                return ten_mon_chuan(lesson.activity_name, [_ten_lop_id.get(x, x) for x in lesson.class_ids],
+                                     _ma_mon_hd.get(lesson.activity_name, ""))
+
+            def xay_grid_cho_lop(c, chi_mon: bool = False):
                 row_labels = [
                     (item if isinstance(item, str) else period_labels_by_class[c.id][item])
                     for item in hang_hien_thi
@@ -3694,13 +3726,25 @@ if module == "📅 Xếp Thời Khoá Biểu":
                             teacher_display = ", ".join(
                                 teacher_id_to_name.get(tid, tid) for tid in lesson.teacher_ids
                             )
-                            text = f"{lesson.activity_name} ({teacher_display})"
+                            text = mon_cua(lesson) if chi_mon else f"{lesson.activity_name} ({teacher_display})"
                             gio = cell_times_by_class[c.id].get((lesson.day, lesson.period))
                             grid.loc[row_label, col_label] = f"{text} · {gio}" if gio else text
                 return grid
 
+            def xay_luoi_toan_truong():
+                """Toàn trường: dòng = Thứ · Tiết, cột = lớp, ô = tên môn chuẩn (không GV)."""
+                luoi = pd.DataFrame("", columns=[c.name for c in classes],
+                                    index=pd.MultiIndex.from_tuples(
+                                        [(DAY_NAMES[d], f"Tiết {p}") for d in days for p in periods],
+                                        names=["Thứ", "Tiết"]))
+                for lesson in result.lessons:
+                    for cid in lesson.class_ids:
+                        if cid in _ten_lop_id and lesson.day in days and lesson.period in periods:
+                            luoi.loc[(DAY_NAMES[lesson.day], f"Tiết {lesson.period}"), _ten_lop_id[cid]] = mon_cua(lesson)
+                return luoi[(luoi != "").any(axis=1)]
+
             # ---------------- Xuất kết quả: PDF & Excel ----------------
-            exp_c1, exp_c2, _ = st.columns([1, 1, 2])
+            exp_c1, exp_c2, exp_c3, exp_c4 = st.columns(4)
             with exp_c1:
                 pdf_bytes = timetable_to_pdf_bytes(
                     classes, config, result.lessons, day_col_labels, teacher_id_to_name,
@@ -3726,11 +3770,38 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     width="stretch",
                 )
+            with exp_c3:
+                st.download_button(
+                    "📘 PDF lớp — chỉ tên môn",
+                    data=timetable_to_pdf_bytes(
+                        classes, config, result.lessons, day_col_labels, teacher_id_to_name,
+                        school_name=school_name, period_labels_by_class=period_labels_by_class,
+                        cell_times_by_class=cell_times_by_class, off_slots_by_class=off_slots_by_class,
+                        ten_hien_thi=mon_cua),
+                    file_name="tkb_lop_ten_mon.pdf", mime="application/pdf", width="stretch",
+                    help="TKB từng lớp, mỗi ô chỉ ghi tên môn (không ghi giáo viên).")
+            with exp_c4:
+                xls_mon = io.BytesIO()
+                with pd.ExcelWriter(xls_mon, engine="openpyxl") as writer:
+                    xay_luoi_toan_truong().to_excel(writer, sheet_name="Toàn trường")
+                    for c in classes:
+                        xay_grid_cho_lop(c, chi_mon=True).to_excel(writer, sheet_name=c.name[:31])
+                st.download_button(
+                    "📘 Excel lớp — chỉ tên môn", data=xls_mon.getvalue(), file_name="tkb_lop_ten_mon.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
+                    help="Sheet 'Toàn trường' (dòng = Thứ · Tiết, cột = lớp) + 1 sheet mỗi lớp; chỉ tên môn.")
 
             st.write("")
-            che_do_xem = st.radio("Xem theo", ["🏫 Lớp", "👤 Giáo viên"], horizontal=True,
+            che_do_xem = st.radio("Xem theo", ["🏫 Lớp", "📘 Lớp — chỉ tên môn", "🗂️ Toàn trường — tên môn",
+                                               "👤 Giáo viên"], horizontal=True,
                                   key="tkb_che_do_xem", label_visibility="collapsed")
-            if che_do_xem == "🏫 Lớp":
+            if che_do_xem == "📘 Lớp — chỉ tên môn":
+                ten_lop_chon = st.selectbox("Chọn lớp", [c.name for c in classes], key="tkb_chon_lop_mon")
+                c = next(x for x in classes if x.name == ten_lop_chon)
+                st.markdown(bang_tkb_html(xay_grid_cho_lop(c, chi_mon=True)), unsafe_allow_html=True)
+            elif che_do_xem == "🗂️ Toàn trường — tên môn":
+                st.dataframe(xay_luoi_toan_truong(), width="stretch", height=min(35 * 60, 900))
+            elif che_do_xem == "🏫 Lớp":
                 if len(classes) <= 12:
                     class_tabs = st.tabs([c.name for c in classes])
                     for tab, c in zip(class_tabs, classes):
