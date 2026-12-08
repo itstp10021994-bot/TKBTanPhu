@@ -85,6 +85,7 @@ def timetable_to_pdf_bytes(
     off_slots_by_class: dict | None = None,
     tien_to_tieu_de: str = "Lớp",
     ten_hien_thi=None,
+    ten_mon=None,
 ) -> bytes:
     """cell_times_by_class: {class_id: {(day, period): "07:15–08:00"}} — giờ học
     ghi trong từng ô khi giờ của 1 tiết khác nhau giữa các ngày.
@@ -171,7 +172,7 @@ def timetable_to_pdf_bytes(
                     grid[lesson.period][lesson.day] = _xml_escape(str(ten_hien_thi(lesson)))
                     continue
                 t_names = ", ".join(teacher_id_to_name.get(tid, tid) for tid in lesson.teacher_ids)
-                text = _xml_escape(str(lesson.activity_name))
+                text = _xml_escape(str(ten_mon(lesson) if ten_mon else lesson.activity_name))
                 if t_names:
                     text += f"<br/><font size=7 color='#5A6B80'>{t_names}</font>"
                 grid[lesson.period][lesson.day] = text
