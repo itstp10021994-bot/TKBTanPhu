@@ -48,6 +48,8 @@ BANG_DU_LIEU = {
     "exam_proctors": "Coi_thi",
     "tn_hoc_sinh": "HS_thi_TN",
     "tn_phong": "Phong_thi_TN",
+    "phan_cong": "Phan_cong_GV",
+    "so_tiet": "So_tiet_mon",
 }
 # Các giá trị đơn / cấu hình
 GIA_TRI_CAU_HINH = [
@@ -152,7 +154,7 @@ def dong_goi(ss) -> dict:
     goi = {
         "phien_ban": PHIEN_BAN_DINH_DANG,
         "thoi_gian_luu": datetime.now(GIO_VN).replace(tzinfo=None).isoformat(timespec="seconds"),
-        "bang": {k: _df_sang_json(ss[k]) for k in BANG_DU_LIEU if k in ss},
+        "bang": {k: _df_sang_json(ss[k]) for k in BANG_DU_LIEU if k in ss and ss[k] is not None},
         "cau_hinh": {k: ss[k] for k in GIA_TRI_CAU_HINH if k in ss},
         "tuan_bat_dau": ss["tuan_bat_dau"].isoformat() if "tuan_bat_dau" in ss else None,
         "ket_qua": {},
@@ -183,6 +185,8 @@ def giai_nen(goi: dict, ss, TimetableResult, SchoolClass, ScheduleConfig) -> lis
         if k in BANG_DU_LIEU:
             ss[k] = _json_sang_df(obj)
             ss.pop(f"editor_{k}", None)
+    if "activities" in goi.get("bang", {}) and "phan_cong" not in goi.get("bang", {}):
+        ss["phan_cong"] = ss["so_tiet"] = None   # bản lưu cũ: app tự lập 2 bảng phân công từ bảng hoạt động
     for k, v in goi.get("cau_hinh", {}).items():
         if k in GIA_TRI_CAU_HINH:
             ss[k] = v

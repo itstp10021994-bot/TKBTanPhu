@@ -36,6 +36,8 @@ from exports import (
 )
 import auth
 import phien_ban
+import phan_cong as pcg
+from phan_cong import MON_CHUAN, ten_mon_chuan  # noqa: F401
 import exam_rooms as er
 import exam_tn as tn
 import storage
@@ -417,6 +419,14 @@ table.tkb th.tkb-nhan, table.tkb thead th.tkb-goc{ width:78px; }
 [data-testid="stAlertContainer"]{ padding:.5rem .8rem !important; }
 [data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"]{ min-height:2.15rem; }
 [data-testid="stTextInputRootElement"] input{ padding:.3rem .6rem !important; font-size:.88rem; }
+.section-sub ul{ margin:0; padding-left:1.1rem; }
+.section-sub li{ margin:0 0 1px 0; font-size:.8rem; line-height:1.45; }
+.section-sub i{ color:var(--chinh-d); }
+/* bảng: viền nổi 3D */
+[data-testid="stDataFrame"], [data-testid="stDataEditor"]{ border:1px solid #CFE3F4; border-radius:12px !important;
+    box-shadow:0 1px 0 #fff inset, 0 2px 3px rgba(11,58,91,.06), 0 10px 22px -14px rgba(2,132,199,.45);
+    background:#fff; overflow:hidden; }
+[data-testid="stPopover"] button{ min-height:2.05rem; }
 .constraint-row{ padding:6px 10px; margin-bottom:4px; border-radius:10px; font-size:.82rem; }
 .stApp hr, [data-testid="stDivider"] hr{ margin:.5rem 0 !important; }
 </style>
@@ -592,12 +602,14 @@ def bang_nhap(df: pd.DataFrame, key: str, nut: str = "💾 Lưu thay đổi", **
             df_sua = df.copy()
         for _c in cot_chon:
             df_sua[_c] = df_sua[_c].astype(object).map(lambda v: O_TRONG if _o_trong(v) else v)
-    for _c in df.columns:   # cột chữ vừa, cột số hẹp -> cột tick 🗑 không bị kéo giãn
+    for _c in df.columns:   # độ rộng cột theo nội dung: cột ngắn hẹp, cột dài rộng
         _cc = cfg_cot.get(_c)
         if _cc is None:
             cfg_cot[_c] = _cc = {}
-        if isinstance(_cc, dict) and not _cc.get("width") and not pd.api.types.is_numeric_dtype(df[_c]):
-            _cc["width"] = "medium"
+        if isinstance(_cc, dict) and not _cc.get("width"):
+            _mau = df[_c].head(300).map(lambda v: "" if _o_trong(v) else str(v))
+            _dai = max([len(str(_cc.get("label") or _c))] + [len(x) for x in _mau])
+            _cc["width"] = int(min(max(_dai * 7.4 + 30, 58), 340))
     if cfg_cot:
         kw["column_config"] = cfg_cot
     kw.setdefault("row_height", 30)
@@ -679,16 +691,6 @@ def lam_sach_bang_nhap(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-MON_CHUAN = {   # mã môn -> tên môn chuẩn (dùng khi tên hoạt động không tách được tên môn)
-    "to": "Toán", "toan": "Toán", "va": "Ngữ văn", "van": "Ngữ văn", "nguvan": "Ngữ văn",
-    "av": "Tiếng Anh", "tienganh": "Tiếng Anh", "ac": "Tiếng Anh tăng cường", "th": "Tin học", "tin": "Tin học",
-    "vl": "Vật lí", "ly": "Vật lí", "hh": "Hóa học", "hoa": "Hóa học", "sv": "Sinh học", "sinh": "Sinh học",
-    "tn": "KHTN", "khtn": "KHTN", "su": "Lịch sử", "dl": "Địa lí", "sd": "Lịch sử - Địa lí", "pl": "GDKT&PL",
-    "cd": "GDCD", "dp": "GDĐP", "cn": "Công nghệ", "qp": "GDQP&AN", "tc": "GDTC", "an": "Âm nhạc",
-    "mt": "Mỹ thuật", "sh": "Sinh hoạt lớp", "hn": "HĐTN - Hướng nghiệp", "clb": "Câu lạc bộ",
-}
-
-
 def ten_mon_tiet(lesson, ten_lop: dict | None = None) -> str:
     """Tên môn chuẩn của 1 tiết đã xếp (không tên GV, không tên lớp) — dùng ở mọi chỗ hiển thị / xuất file."""
     ss = st.session_state
@@ -705,15 +707,30 @@ def ten_mon_tiet(lesson, ten_lop: dict | None = None) -> str:
                         bo[1].get(lesson.activity_name, ""))
 
 
-def ten_mon_chuan(ten_hd: str, lop: list[str], ma_mon: str = "") -> str:
-    """'Toán 10A1' -> 'Toán'; 'Tiếng Anh 6.1 (C.Như)' -> 'Tiếng Anh'; 'Môn lựa chọn 1 khối 10' ->
-    'Môn lựa chọn 1': bỏ tên lớp, phần trong ngoặc, 'khối N'. Không còn gì -> tra MON_CHUAN theo mã môn."""
-    t = re.sub(r"\(.*?\)", " ", str(ten_hd or ""))
-    for l in sorted({str(x) for x in lop} | {str(x).replace(" ", "") for x in lop}, key=len, reverse=True):
-        t = re.sub(rf"(?<![\w.]){re.escape(str(l))}(?![\w.])", " ", t)
-    t = re.sub(r"\b(khối|khoi|lớp|lop)\s*\d+(\s*[-–,]\s*\d+)*\b", " ", t, flags=re.I)
-    t = " ".join(t.split()).strip(" -–,")
-    return t or MON_CHUAN.get(storage.khoa_cot(ma_mon), str(ma_mon or ten_hd))
+def _so_sang_chu(df: pd.DataFrame, cot: list[str]) -> pd.DataFrame:
+    """Cột số -> chữ để bảng nhập hiện ô trống thật (bảng Streamlit vẽ số rỗng thành chữ None)."""
+    df = df.copy()
+    for c in cot:
+        n = pd.to_numeric(df[c], errors="coerce")
+        df[c] = n.map(lambda v: "" if pd.isna(v) or v == 0 else str(int(v))).astype(object)
+    return df
+
+
+def dong_bo_phan_cong():
+    """Sinh bảng hoạt động (dùng để xếp lịch) từ 2 bảng Số tiết + Phân công giảng dạy.
+    Lần đầu (dữ liệu cũ chỉ có bảng hoạt động) -> tự lập 2 bảng từ bảng hoạt động."""
+    ss = st.session_state
+    lop = [str(c) for c in ss.classes["Tên lớp"].dropna() if str(c).strip()] if "classes" in ss else []
+    if ss.get("phan_cong") is None or ss.get("so_tiet") is None:
+        ss["phan_cong"], ss["so_tiet"] = pcg.tu_hoat_dong(ss.get("activities"), lop)
+    ss["so_tiet"] = pcg.can_lop(ss["so_tiet"], lop)
+    ss["phan_cong"] = pcg.chuan_pc(ss["phan_cong"])
+    hd, cb = pcg.tao_hoat_dong(ss["phan_cong"], ss["so_tiet"], ss.get("activities"))
+    cu = ss.get("activities")
+    if cu is None or not hd.reset_index(drop=True).astype(str).equals(
+            cu.reindex(columns=hd.columns).reset_index(drop=True).fillna("").astype(str)):
+        ss["activities"] = hd
+    ss["_pc_canh_bao"] = cb
 
 
 @functools.lru_cache(maxsize=8192)
@@ -746,8 +763,7 @@ def khung_co_dinh_tiet():
                    "Lưu. Số tiết chọn phải bằng Số tiết/tuần của hoạt động. Hoạt động nhiều lớp / có mã đồng bộ "
                    "được xếp lên đầu danh sách.")
         chon = st.multiselect("Hoạt động", ten, key="cd_hd",
-                              format_func=lambda t: f"{t} — {_chuoi_o(hang[t].get('Lớp'))} "
-                                                    f"({_chuoi_o(hang[t].get('Số tiết/tuần'))} tiết)")
+                              format_func=lambda t: f"{t} · {_chuoi_o(hang[t].get('Số tiết/tuần'))} tiết")
         if chon:
             try:
                 hien_tai = doc_co_dinh(hang[chon[0]].get(COT_CO_DINH))
@@ -759,19 +775,16 @@ def khung_co_dinh_tiet():
             can = {t: int(pd.to_numeric(hang[t].get("Số tiết/tuần"), errors="coerce") or 0) for t in chon}
             sai = [t for t, n in can.items() if o and n != len(o)]
             if sai:
-                st.warning(f"Đang chọn {len(o)} tiết nhưng {', '.join(f'{t} cần {can[t]}' for t in sai)} tiết/tuần.")
-            sua_so = st.checkbox("Cập nhật Số tiết/tuần = số tiết đã chọn", value=False, key="cd_sua_so",
-                                 disabled=not sai)
+                st.warning(f"Đang chọn {len(o)} tiết nhưng {', '.join(f'{t} cần {can[t]}' for t in sai)} tiết/tuần "
+                           "(đổi số tiết ở bảng Số tiết / Phân công).")
             b1, b2 = st.columns(2)
-            luu = b1.button("📌 Lưu tiết cố định", type="primary", width="stretch", disabled=bool(not o or (sai and not sua_so)))
+            luu = b1.button("📌 Lưu tiết cố định", type="primary", width="stretch", disabled=bool(not o or sai))
             bo = b2.button("🧹 Bỏ cố định các hoạt động đã chọn", width="stretch")
             if luu or bo:
                 moi = df.copy()
                 dong = moi["Tên hoạt động"].map(_chuoi_o).isin(chon)
                 moi[COT_CO_DINH] = moi[COT_CO_DINH].map(_chuoi_o)
                 moi.loc[dong, COT_CO_DINH] = "" if bo else ghi_co_dinh(o)
-                if luu and sua_so:
-                    moi.loc[dong, "Số tiết/tuần"] = len(o)
                 ss.activities = moi
                 ss.pop("editor_activities", None)
                 ss["_cd_tb"] = [f"✅ Đã bỏ cố định {int(dong.sum())} hoạt động." if bo else
@@ -792,26 +805,31 @@ def khung_co_dinh_tiet():
         _dlg_co_dinh()
 
 
-def excel_io_row(state_key: str, label: str, transform=None):
-    """Thanh công cụ Xuất/Nhập Excel cho 1 bảng dữ liệu (session_state[state_key]).
-    transform: hàm chuẩn hoá DataFrame vừa đọc từ file (tuỳ chọn)."""
-    c1, c2 = st.columns([1, 1.4], vertical_alignment="bottom")
+TEN_BANG = {"Thoi_gian_bieu": "Thời gian biểu", "To_chuyen_mon": "Tổ chuyên môn", "Giao_vien": "Giáo viên",
+            "Lop_hoc": "Lớp học", "Phong_dac_biet": "Phòng đặc biệt", "So_tiet_mon": "Số tiết từng môn",
+            "Phan_cong_GV": "Phân công giảng dạy", "Hoat_dong": "Danh sách hoạt động",
+            "Danh_sach_phong_thi": "Danh sách phòng thi", "Mon_thi": "Môn thi"}
+
+
+def excel_io_row(state_key: str, label: str, transform=None, sau_nhap=None, cot=None):
+    """Thanh công cụ gọn: 📥 Xuất Excel (tải ngay) · 📤 Nhập Excel (mở cửa sổ nổi để chọn file).
+    transform: chuẩn hoá bảng vừa đọc; sau_nhap(df): việc làm thêm sau khi nhập (tuỳ chọn);
+    cot: đặt nút vào các cột cho sẵn (2 cột) thay vì tạo hàng mới."""
     df_now = st.session_state[state_key]
-    with c1:
-        st.download_button(
-            "📥 Xuất Excel",
-            data=df_to_excel_bytes(df_now, label),
-            file_name=f"{state_key}.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            width="stretch",
-            key=f"dl_{state_key}",
-        )
-    with c2:
-        uploaded = st.file_uploader(
-            "📤 Nhập từ Excel (thay thế bảng)", type=["xlsx"],
-            key=f"up_{state_key}", label_visibility="visible",
-            help="Chọn file .xlsx để THAY toàn bộ bảng bên dưới.",
-        )
+    c1, c2 = cot if cot else st.columns([1.1, 1.1, 5])[:2]
+    c1.download_button(
+        "📥 Xuất Excel", data=df_to_excel_bytes(df_now, label), file_name=f"{state_key}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
+        key=f"dl_{state_key}", help="Tải bảng hiện tại về máy (Excel).")
+
+    ten_bang = TEN_BANG.get(label, label.replace("_", " "))
+
+    @st.dialog(f"📤 Nhập từ Excel — {ten_bang}", width="medium")
+    def _dlg_nhap():
+        st.markdown("- Chọn file **.xlsx** có cùng các cột như bảng (tải mẫu bằng nút 📥 Xuất Excel).\n"
+                    "- *Toàn bộ bảng hiện tại sẽ được thay bằng nội dung file.*")
+        uploaded = st.file_uploader("Chọn file Excel", type=["xlsx"], key=f"up_{state_key}",
+                                    label_visibility="collapsed")
         if uploaded is not None:
             marker = f"{uploaded.name}:{uploaded.size}"
             if st.session_state.get(f"_imported_{state_key}") != marker:
@@ -821,12 +839,20 @@ def excel_io_row(state_key: str, label: str, transform=None):
                         new_df = transform(new_df)
                     st.session_state[state_key] = new_df
                     st.session_state[f"_imported_{state_key}"] = marker
-                    # xoá trạng thái chỉnh sửa cũ của bảng để hiện đúng dữ liệu mới
                     st.session_state.pop(f"editor_{state_key}", None)
-                    st.success(f"Đã nhập {len(new_df)} dòng từ Excel vào mục '{label}'.")
+                    if sau_nhap is not None:
+                        sau_nhap(new_df)
+                    st.session_state["_tb_nhap"] = f"✅ Đã nhập {len(new_df)} dòng vào mục '{ten_bang}'."
                     st.rerun()
                 except Exception as e:
                     st.error(f"Không đọc được file Excel: {e}")
+
+    if c2.button("📤 Nhập Excel…", key=f"mo_nhap_{state_key}", width="stretch",
+                 help="Mở cửa sổ chọn file Excel để thay bảng."):
+        _dlg_nhap()
+    tb = st.session_state.pop("_tb_nhap", None)
+    if tb:
+        st.toast(tb, icon="✅")
 
 
 # ---------------------------------------------------------------------
@@ -1674,6 +1700,7 @@ SAMPLE_EXAM_SUBJECTS = pd.DataFrame([
 DEFAULTS = dict(
     departments=SAMPLE_DEPARTMENTS, teachers=SAMPLE_TEACHERS, classes=SAMPLE_CLASSES,
     rooms=SAMPLE_ROOMS, activities=SAMPLE_ACTIVITIES, grade_times=SAMPLE_GRADE_TIMES,
+    phan_cong=None, so_tiet=None,
     exam_students=SAMPLE_EXAM_STUDENTS, exam_rooms=SAMPLE_EXAM_ROOMS,
     exam_subjects=SAMPLE_EXAM_SUBJECTS,
     free_depts=["Tổ Ngoại ngữ"],
@@ -2706,6 +2733,8 @@ MO_TA_MODULE = {   # 1 câu ngắn dưới tiêu đề mỗi module
         f"Xin chào <b>{html.escape(NGUOI_DUNG.get('ten') or '')}</b> — TKB, lớp chủ nhiệm, coi thi, dạy thay."),
 }
 _tieu_de_mod, _mo_ta_mod = MO_TA_MODULE.get(module, (module, ""))
+if LA_ADMIN:
+    dong_bo_phan_cong()
 hien_hero(
     _tieu_de_mod, _mo_ta_mod,
     [school_name, f"📆 Áp dụng từ {st.session_state.tuan_bat_dau.strftime('%d/%m/%Y')}"],
@@ -3291,17 +3320,10 @@ if module == "📅 Xếp Thời Khoá Biểu":
 
             with the_khung():
                 section_header(
-                    "2", "Thời gian biểu theo từng khối, từng ngày (không bắt buộc)",
-                    "Cấu hình RIÊNG cho từng khối và từng ngày: khối đó ngày đó học những tiết nào, "
-                    "giờ bắt đầu/kết thúc của từng tiết. Cột <b>Thứ</b> chọn <i>Tất cả các ngày</i> để "
-                    "áp dụng chung cho cả tuần — ngày nào khai báo riêng thì dòng riêng được ưu tiên. "
-                    "<b>Tiết = 0</b> nghĩa là khối đó nghỉ cả ngày. Đây là ràng buộc THẬT: khối đã khai "
-                    "báo thì ngày đó CHỈ được xếp vào đúng các tiết có trong bảng. Khối nào không có dòng "
-                    "nào sẽ học đủ 'Số tiết/ngày tối đa' với nhãn mặc định 'Tiết N'. Tiết buổi chiều được "
-                    f"đánh số tiếp theo buổi sáng (buổi sáng hiện có {int(morning_count)} tiết → buổi "
-                    f"chiều bắt đầu từ Tiết {int(morning_count) + 1}). Lớp có giờ học khác các lớp cùng "
-                    "khối (VD lớp ESL): ghi thẳng <b>tên lớp</b> vào cột <b>Khối</b> (VD <i>6.1</i>), hoặc ghi "
-                    "<b>Nhóm giờ học</b> cho lớp ở bảng Lớp học rồi ghi tên nhóm vào cột <b>Khối</b>.",
+                    "2", "Thời gian biểu theo từng khối",
+                    "<ul><li>Mỗi khối, mỗi ngày học những tiết nào, giờ nào. <i>Khối chưa khai báo = học đủ các tiết.</i></li>"
+                    f"<li>Buổi chiều đánh số tiếp buổi sáng: tiết {int(morning_count) + 1} là tiết 1 buổi chiều.</li>"
+                    "<li>Lớp có giờ riêng (VD lớp ESL): ghi <b>tên lớp</b> vào cột Khối, VD <i>6.1</i>.</li></ul>",
                 )
                 st.session_state.grade_times = chuan_hoa_bang_gio(st.session_state.grade_times)
 
@@ -3380,11 +3402,11 @@ if module == "📅 Xếp Thời Khoá Biểu":
                             ).reset_index(drop=True)
                             st.session_state.pop("editor_grade_times", None)
                             st.rerun()
-                if st.button("⚡ Tạo nhanh thời gian biểu cho nhiều khối / nhiều ngày…", key="mo_tao_tgb", width="stretch"):
-                    _dlg_tao_tgb()
-
-                excel_io_row("grade_times", "Thoi_gian_bieu", transform=chuan_hoa_bang_gio)
-                st.session_state.grade_times = bang_nhap(
+                @st.dialog("✏️ Sửa thời gian biểu (bảng chi tiết)", width="large")
+                def _dlg_sua_tgb():
+                    st.markdown("- **Thứ** = *Tất cả các ngày* dùng chung cả tuần; dòng của ngày cụ thể được ưu tiên.\n"
+                                "- **Tiết = 0**: khối nghỉ cả ngày hôm đó.")
+                    moi_tg = bang_nhap(
                     st.session_state.grade_times, num_rows="dynamic", width="stretch",
                     key="editor_grade_times",
                     column_config={
@@ -3403,7 +3425,18 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         "Giờ bắt đầu": st.column_config.TextColumn(help="Định dạng HH:MM, VD 07:15"),
                         "Giờ kết thúc": st.column_config.TextColumn(help="Định dạng HH:MM, VD 08:00"),
                     },
-                )
+                    )
+                    if moi_tg is not st.session_state.grade_times:
+                        st.session_state.grade_times = moi_tg
+                        st.rerun()
+
+                q1, q2, q3, q4, _ = st.columns([1.3, 1.1, 1.1, 1.1, 2.4])
+                if q1.button("⚡ Tạo nhanh…", key="mo_tao_tgb", width="stretch",
+                             help="Sinh giờ học cho nhiều khối / nhiều ngày một lần."):
+                    _dlg_tao_tgb()
+                if q2.button("✏️ Sửa bảng…", key="mo_sua_tgb", width="stretch"):
+                    _dlg_sua_tgb()
+                excel_io_row("grade_times", "Thoi_gian_bieu", transform=chuan_hoa_bang_gio, cot=(q3, q4))
 
                 # Xem lại dạng lưới cho từng khối: dòng = Tiết, cột = Thứ
                 lich_xem, loi_xem = lich_hoc_theo_khoi_ngay(
@@ -3413,7 +3446,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     st.warning(e)
                 khoi_da_cau_hinh = sorted({k for k, _ in lich_xem}, key=_thu_tu_khoa)
                 if khoi_da_cau_hinh:
-                    st.markdown("**👀 Xem lại thời gian biểu theo khối / nhóm giờ học**")
+                    pass
                     khoi_tabs = st.tabs([ten_khoa_khoi(k) for k in khoi_da_cau_hinh])
                     for tab, k in zip(khoi_tabs, khoi_da_cau_hinh):
                         with tab:
@@ -3450,8 +3483,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
             with the_khung():
                 section_header(
                     "2", "Giáo viên",
-                    "<b>Email</b>: email trường để GV đăng nhập và xem lịch của mình. <b>Lớp chủ nhiệm</b>: GV "
-                    "thấy thêm TKB lớp này. <b>Quyền</b>: admin/user — có hiệu lực sau khi 📢 Công bố.",
+                    "<ul><li><b>Email</b>: email trường — GV đăng nhập, xem lịch của mình.</li>"
+                    "<li><b>Lớp chủ nhiệm</b>: GV xem thêm TKB lớp này. <b>Quyền</b>: <i>có hiệu lực sau khi 📢 Công bố</i>.</li></ul>",
                 )
                 excel_io_row("teachers", "Giao_vien", transform=chuan_hoa_bang_gv)
                 st.session_state.teachers = bang_nhap(
@@ -3474,9 +3507,9 @@ if module == "📅 Xếp Thời Khoá Biểu":
             with the_khung():
                 section_header(
                     "3", "Lớp học",
-                    "<b>Nhóm thứ tự</b>: dùng cho ràng buộc “lệch giờ khi 1 GV dạy toàn trường” — các lớp cùng "
-                    "nhóm sẽ được GV đó dạy liền nhau, nhóm số nhỏ dạy trước. VD: Nhóm 1 = K10/K11/6-ESL, "
-                    "Nhóm 2 = K12, Nhóm 3 = K6-9. Nếu trường không có ràng buộc này, để tất cả cùng 1 nhóm.",
+                    "<ul><li><b>Nhóm thứ tự</b>: GV dạy nhiều nhóm thì dạy nhóm số nhỏ trước trong ngày. "
+                    "<i>Không cần thì để tất cả = 1.</i></li>"
+                    "<li><b>Nhóm giờ học</b>: lớp có giờ riêng (VD lớp ESL); để trống = theo giờ của khối.</li></ul>",
                 )
                 excel_io_row("classes", "Lop_hoc", transform=chuan_hoa_bang_lop)
                 khung_nguon_hoc_sinh("nguon_hs_lop")
@@ -3499,8 +3532,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
             with the_khung():
                 section_header(
                     "4", "Phòng đặc biệt (không bắt buộc)",
-                    "Chỉ khai báo nếu có phòng bị giới hạn số lượng (VD chỉ có 1 phòng máy → không thể 2 lớp "
-                    "học Tin cùng lúc). Bỏ trống nếu không cần.",
+                    "<ul><li>Chỉ khai báo phòng có giới hạn, VD <i>1 phòng máy → không xếp 2 lớp Tin cùng lúc</i>.</li></ul>",
                 )
                 excel_io_row("rooms", "Phong_dac_biet")
                 st.session_state.rooms = bang_nhap(
@@ -3518,35 +3550,131 @@ if module == "📅 Xếp Thời Khoá Biểu":
         # TAB 3 — Môn học / phân công giảng dạy (Activities)
         # ---------------------------------------------------------------------
         with tab_activities:
+            dong_bo_phan_cong()
+            ss_ = st.session_state
+            ds_mon = [m for m in ss_.so_tiet["Môn"].map(_chuoi_o) if m]
+            lop_cot = [c for c in ss_.so_tiet.columns if c != "Môn"]
+
+            # ---------- A. Số tiết từng môn ----------
             with the_khung():
                 section_header(
-                    "5", "Môn học & phân công giảng dạy",
-                    "Mỗi dòng = 1 khối cần xếp lịch. <b>Lớp</b>: nhiều lớp cách nhau dấu phẩy cho môn tự chọn "
-                    "liên lớp. <b>GV phụ</b>: điền nếu đồng giảng. <b>Mã đồng bộ</b>: các dòng cùng mã sẽ luôn "
-                    "học cùng giờ. <b>Cố định trước</b>: dạng <code>Thứ:Tiết</code>, VD <code>T2:1, T4:3</code> "
-                    "(Thứ 2 tiết 1, Thứ 4 tiết 3) — dễ nhất là dùng khung <b>📌 Cố định tiết</b> bên dưới bảng.",
+                    "5", "Số tiết từng môn theo lớp",
+                    "<ul><li>Mỗi dòng 1 môn, mỗi cột 1 lớp; ô = <b>số tiết/tuần</b>. Ô trống = lớp không học môn đó.</li>"
+                    "<li><i>Điền nhanh cho cả khối</i> bằng nút ⚡; dòng <b>TỔNG</b> và bảng <b>Theo khối</b> tự tính.</li></ul>",
                 )
-                excel_io_row("activities", "Mon_hoc_phan_cong")
-                st.session_state.activities = bang_nhap(
-                    st.session_state.activities, num_rows="dynamic", width="stretch",
-                    key="editor_activities",
+                t_lop, t_khoi = st.tabs(["✏️ Theo lớp", "📊 Theo khối"])
+                with t_lop:
+                    b1, b2, b3, _ = st.columns([1.3, 1.1, 1.1, 3.5])
+
+                    @st.dialog("⚡ Điền nhanh số tiết cho cả khối", width="medium")
+                    def _dlg_dien_khoi():
+                        st.markdown("- *Chọn môn (hoặc gõ môn mới), khối và số tiết — áp dụng cho mọi lớp của khối.*")
+                        mon = st.selectbox("Môn", ds_mon, index=None, accept_new_options=True,
+                                           placeholder="Chọn hoặc gõ tên môn…", key="dk_mon")
+                        cc1, cc2 = st.columns(2)
+                        khoi_co = sorted({k for k in (pcg.khoi_cua(l) for l in lop_cot) if k})
+                        khoi = cc1.selectbox("Khối", khoi_co, key="dk_khoi")
+                        n = cc2.number_input("Số tiết/tuần (0 = xoá)", 0, 20, 2, key="dk_n")
+                        if st.button("⚡ Điền", type="primary", width="stretch", disabled=not (mon and khoi)):
+                            ss_.so_tiet = pcg.dien_theo_khoi(ss_.so_tiet, str(mon).strip(), int(khoi), int(n))
+                            ss_.pop("editor_so_tiet", None)
+                            st.rerun()
+
+                    if b1.button("⚡ Điền nhanh theo khối…", key="mo_dien_khoi", width="stretch"):
+                        _dlg_dien_khoi()
+                    excel_io_row("so_tiet", "So_tiet_mon", cot=(b2, b3))
+                    cfg_so = {"Môn": st.column_config.TextColumn("Môn", required=True, pinned=True)}
+                    cfg_so.update({l: st.column_config.TextColumn(l, width=52, validate=r"^\s*\d{0,2}\s*$",
+                                                                  help=f"Số tiết/tuần của lớp {l}")
+                                   for l in lop_cot})
+                    hien_so = _so_sang_chu(ss_.so_tiet, lop_cot)
+                    moi_so = bang_nhap(hien_so, num_rows="dynamic", width="stretch", key="editor_so_tiet",
+                                       column_config=cfg_so)
+                    if moi_so is not hien_so:
+                        ss_.so_tiet = pcg.can_lop(moi_so, lop_cot)
+                        dong_bo_phan_cong()
+                    tong = pcg.tong_theo_lop(ss_.so_tiet)
+                    if len(tong):
+                        st.dataframe(pd.DataFrame([tong.values], columns=list(tong.index), index=["TỔNG tiết/tuần"]),
+                                     width="stretch", height=68)
+                with t_khoi:
+                    st.dataframe(pcg.theo_khoi(ss_.so_tiet), hide_index=True, width="stretch",
+                                 height=min(32 * (len(ss_.so_tiet) + 2) + 10, 720))
+                    st.caption("*a–b: các lớp trong khối có số tiết khác nhau.*")
+
+            # ---------- B. Phân công giảng dạy ----------
+            with the_khung():
+                section_header(
+                    "6", "Phân công giảng dạy của giáo viên",
+                    "<ul><li>Mỗi dòng: <b>giáo viên</b> dạy <b>môn</b> cho các <b>lớp</b> (cách nhau dấu phẩy).</li>"
+                    "<li><b>Số tiết</b> để trống = dạy trọn môn theo bảng trên; chỉ điền khi nhiều GV chia nhau 1 môn.</li>"
+                    "<li><b>Học chung</b> ✔ = các lớp học cùng giờ như 1 nhóm (môn lựa chọn, CLB, năng khiếu).</li></ul>",
+                )
+                excel_io_row("phan_cong", "Phan_cong_GV")
+                hien_pc = _so_sang_chu(ss_.phan_cong, ["Số tiết"])
+                moi_pc = bang_nhap(
+                    hien_pc, num_rows="dynamic", width="stretch", key="editor_phan_cong",
                     column_config={
-                        "Tên hoạt động": st.column_config.TextColumn(required=True),
-                        "Môn": st.column_config.TextColumn(help="Mã môn học, VD: toan, van, tieng_anh"),
-                        "Số tiết/tuần": st.column_config.NumberColumn(min_value=1, max_value=15, step=1, required=True),
-                        "Lớp": st.column_config.TextColumn(
-                            required=True, help="1 lớp, hoặc nhiều lớp cách nhau dấu phẩy cho môn tự chọn liên lớp"
-                        ),
-                        "GV chính": st.column_config.SelectboxColumn(options=teacher_names, required=True),
-                        "GV phụ (đồng giảng)": st.column_config.SelectboxColumn(options=[""] + teacher_names),
-                        "Loại phòng cần": st.column_config.SelectboxColumn(options=[""] + room_types),
-                        "Mã đồng bộ (CLB/tự chọn)": st.column_config.TextColumn(),
-                        COT_CO_DINH: st.column_config.TextColumn(
-                            help="VD T2:1, T4:3 = Thứ 2 tiết 1 và Thứ 4 tiết 3 (số tiết phải bằng Số tiết/tuần). "
-                                 "Dạng cũ 1:1 vẫn dùng được (1 = Thứ 2)."),
-                    },
-                )
-                khung_co_dinh_tiet()
+                        "Giáo viên": st.column_config.SelectboxColumn(options=teacher_names, required=True),
+                        "Môn": st.column_config.SelectboxColumn(options=ds_mon, required=True),
+                        "Lớp": st.column_config.TextColumn(required=True, help="VD: 10A1, 10A2, 10A3"),
+                        "Số tiết": st.column_config.TextColumn(width=64, validate=r"^\s*\d{0,2}\s*$",
+                                                               help="Để trống = trọn số tiết của môn ở lớp đó."),
+                        "Học chung": st.column_config.CheckboxColumn(width=82,
+                                                                     help="Các lớp học cùng giờ như 1 nhóm."),
+                    })
+                if moi_pc is not hien_pc:
+                    ss_.phan_cong = pcg.chuan_pc(moi_pc)
+                    dong_bo_phan_cong()
+                cb = ss_.get("_pc_canh_bao") or []
+                hd_ = ss_.activities
+                tiet_gv = (hd_.assign(n=pd.to_numeric(hd_["Số tiết/tuần"], errors="coerce").fillna(0))
+                           .groupby("GV chính")["n"].sum().astype(int).sort_values(ascending=False)
+                           if not hd_.empty else pd.Series(dtype=int))
+                k1, k2 = st.columns([1, 1.4])
+                with k1.popover(f"👩‍🏫 Tổng tiết từng giáo viên ({len(tiet_gv)} GV)", width="stretch"):
+                    st.dataframe(tiet_gv.rename("Tiết/tuần").rename_axis("Giáo viên").reset_index(),
+                                 hide_index=True, width="stretch", height=min(35 * len(tiet_gv) + 40, 520))
+                if cb:
+                    with k2.popover(f"⚠️ {len(cb)} điểm cần kiểm tra", width="stretch"):
+                        st.markdown("\n".join(f"- {html.escape(x)}" for x in cb[:200]))
+                else:
+                    k2.success("✔ Phân công khớp bảng số tiết", icon="✅")
+
+            # ---------- C. Tiết cố định & thiết lập nâng cao ----------
+            with the_khung():
+                section_header("7", "Tiết cố định & thiết lập nâng cao",
+                               "<ul><li><i>Không bắt buộc.</i> Cố định giờ cho môn lựa chọn, CLB, sinh hoạt; "
+                               "GV phụ, loại phòng, mã đồng bộ cho từng hoạt động.</li></ul>")
+                n1, n2 = st.columns(2)
+                with n1:
+                    khung_co_dinh_tiet()
+
+                @st.dialog("⚙️ Danh sách hoạt động sẽ xếp lịch (nâng cao)", width="large")
+                def _dlg_hoat_dong():
+                    st.markdown("- *Tự sinh từ 2 bảng Số tiết + Phân công — chỉ sửa được 4 cột cuối.*\n"
+                                "- **Mã đồng bộ**: các dòng cùng mã luôn học cùng giờ.")
+                    t1, t2, _ = st.columns([1.1, 1.1, 4])
+                    excel_io_row("activities", "Hoat_dong", cot=(t1, t2), sau_nhap=lambda d: (
+                        ss_.__setitem__("phan_cong", None), ss_.__setitem__("so_tiet", None)))
+                    khoa_cot = ["Tên hoạt động", "Môn", "Số tiết/tuần", "Lớp", "GV chính"]
+                    moi = bang_nhap(
+                        ss_.activities, num_rows="fixed", width="stretch", key="editor_activities",
+                        column_config={
+                            **{c: st.column_config.TextColumn(c, disabled=True) for c in khoa_cot},
+                            "Số tiết/tuần": st.column_config.NumberColumn(disabled=True),
+                            "GV phụ (đồng giảng)": st.column_config.SelectboxColumn(options=teacher_names),
+                            "Loại phòng cần": st.column_config.SelectboxColumn(options=room_types),
+                            "Mã đồng bộ (CLB/tự chọn)": st.column_config.TextColumn(),
+                            COT_CO_DINH: st.column_config.TextColumn(help="VD T2:1, T4:3 = Thứ 2 tiết 1, Thứ 4 tiết 3."),
+                        })
+                    if moi is not ss_.activities:
+                        ss_.activities = moi
+                        st.rerun()
+
+                if n2.button(f"⚙️ Danh sách hoạt động ({len(ss_.activities)}) — nâng cao…", key="mo_hoat_dong",
+                             width="stretch"):
+                    _dlg_hoat_dong()
 
         # ---------------------------------------------------------------------
         # TAB 4 — Ràng buộc + nút xếp lịch
@@ -3555,9 +3683,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
             with the_khung():
                 section_header(
                     "⚖", "Ràng buộc áp dụng khi xếp lịch",
-                    "Các ràng buộc <b>cốt lõi</b> (không trùng giờ GV/lớp, đồng bộ tiết chung, đủ số tiết/tuần, "
-                    "giờ cố định trước) luôn bật vì tắt đi sẽ tạo lịch chồng giờ. Các ràng buộc <b>tuỳ chọn</b> "
-                    "bên dưới có thể tắt nếu trường không cần.",
+                    "<ul><li>Ràng buộc <b>cốt lõi</b> luôn bật. <i>Ràng buộc tuỳ chọn có thể tắt nếu trường không cần.</i></li></ul>",
                 )
 
                 st.markdown(
