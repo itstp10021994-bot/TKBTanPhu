@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.6.2"
+PHIEN_BAN = "2.6.3"
 NGAY_PHAT_HANH = "08/12/2026"
 
 LICH_SU = [
+    ("2.6.3", "08/12/2026", ["Các khung đặt 2 cột bằng nhau đầu và đuôi; thanh tab không còn dính đè lên tiêu đề khi cuộn; khung Cấu hình thêm tóm tắt buổi học + ô logo; bảng Lớp cao vừa khung."]),
     ("2.6.2", "08/12/2026", ["Bố cục gọn: Cấu hình + Thời gian biểu cạnh nhau; Lớp bên trái, Tổ + Phòng bên phải; 4 bước thành nhãn trong băng tiêu đề; nút Xếp TKB cạnh tiêu đề; gộp Cố định tiết / Nâng cao vào hàng nút Phân công; nút Lưu / Xoá gọn, bỏ dòng hướng dẫn lặp."]),
     ("2.6.1", "08/12/2026", ["Mẫu TKB in mới: mỗi lớp 1 trang A4, băng tiêu đề có logo trường, GVCN, bảng nổi 3D, màu theo môn, chú thích số tiết; tải logo ở Cấu hình chung.", "Nút công cụ cùng kiểu, xếp cạnh tiêu đề mục; dòng TỔNG cuối bảng số tiết (tự cộng); cột bảng giữ đúng độ rộng."]),
     ("2.6.0", "08/12/2026", ["Phân công mới: bảng Số tiết từng môn theo lớp (xem theo khối, tổng tiết) + bảng Phân công giảng dạy của GV; danh sách xếp lịch tự sinh, giữ tiết cố định.", "Thời gian biểu: chỉ hiện bảng theo khối; Tạo nhanh / Sửa bảng / Nhập Excel mở trong cửa sổ nổi.", "Nút 📤 Nhập Excel mở cửa sổ nổi (mọi bảng); cột bảng rộng theo nội dung, viền nổi 3D; diễn giải ngắn gọn, gạch đầu dòng."]),

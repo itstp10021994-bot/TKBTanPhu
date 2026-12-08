@@ -299,7 +299,7 @@ hr.tkb-ngan{ border:none; border-top:1px dashed var(--line); margin:6px 0; }
 /* thanh tab ngang: nhỏ, dính trên cùng khi cuộn, kính mờ */
 .stTabs [data-baseweb="tab-list"], .stTabs [role="tablist"]{ gap:4px; padding:4px; border-radius:12px;
     background:rgba(255,255,255,.85); backdrop-filter:blur(10px); border:1px solid var(--line);
-    position:sticky; top:2.6rem; z-index:20; }
+ }
 .stTabs [data-testid="stTab"]{ padding:5px 12px !important; border-radius:9px; font-weight:600; min-height:0; height:auto; }
 .stTabs [data-testid="stTab"] p{ font-size:.84rem; }
 .stTabs [data-testid="stTab"][aria-selected="true"]{ background:linear-gradient(135deg, var(--chinh), var(--chinh-d));
@@ -360,6 +360,28 @@ table.tkb tr.tkb-buoi td{ background:var(--chinh-50); color:var(--chinh-d); }
 [class*="st-key-cc_"] button[kind="primary"]{ background:linear-gradient(135deg, var(--chinh), var(--chinh-d)) !important;
     border:none !important; box-shadow:0 2px 0 #0369A1, 0 10px 18px -10px rgba(2,132,199,.9) !important; }
 [class*="st-key-cc_"] button[kind="primary"] p{ color:#fff !important; }
+/* 2 cột thẻ: đầu và đuôi bằng nhau (thẻ cuối mỗi cột giãn tới đáy hàng) */
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > [class*="st-key-the_"]){
+    align-items:stretch !important; }
+[data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > [class*="st-key-the_"]){
+    display:flex; flex-direction:column; }
+[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"] > [class*="st-key-the_"]){
+    flex:1 1 auto; height:100%; }
+[data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:last-child:has(> [class*="st-key-the_"]){
+    flex:1 1 auto; display:flex; flex-direction:column; }
+[data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:last-child > [class*="st-key-the_"]{
+    flex:1 1 auto; }
+.tom-tat-ch{ display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:2px 0 4px 0; }
+.tom-tat-ch > div{ background:linear-gradient(180deg, #F0F9FF, #fff); border:1px solid #D6ECFB; border-radius:10px;
+    padding:6px 8px; box-shadow:0 2px 0 #E0F2FE; }
+.tom-tat-ch span{ display:block; font-size:.68rem; color:var(--muted); }
+.tom-tat-ch b{ font-size:.84rem; color:var(--navy); }
+.logo-chu{ font-size:.76rem; color:var(--text-2); line-height:1.35; flex:1; }
+.logo-chu b{ color:var(--navy); font-size:.82rem; }
+.st-key-cc_logo{ background:linear-gradient(180deg, #F0F9FF, #fff); border-color:#D6ECFB !important; border-radius:12px !important;
+    padding:8px 10px !important; min-height:74px; overflow:visible !important; }
+.logo-trong{ width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(135deg, #38BDF8, #0284C7); font-size:1.15rem; box-shadow:0 4px 10px -4px rgba(2,132,199,.7); }
 [class*="st-key-chan_"] button{ min-height:1.95rem !important; padding:.1rem .9rem !important; }
 [class*="st-key-cc_"] [data-testid="stVerticalBlock"]{ gap:.45rem; }
 
@@ -3395,13 +3417,24 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     help="Ngày này vừa là mốc TKB bắt đầu có hiệu lực, vừa dùng để hiện ngày thực tế "
                          "(VD 'Thứ 2 (08/09)') trên thời khoá biểu, phòng thi và phân công dạy thay.",
                 )
-                with st.container(key="cc_logo", horizontal=True, vertical_alignment="center"):
-                    if st.button("🖼️ Logo trường…", key="mo_logo", width="content"):
-                        _dlg_logo()
+                _ms, _ps = int(morning_count), int(periods_per_day)
+                st.markdown(
+                    f"<div class='tom-tat-ch'><div><span>☀ Buổi sáng</span><b>Tiết 1–{_ms}</b></div>"
+                    f"<div><span>☾ Buổi chiều</span><b>{'Tiết ' + str(_ms + 1) + '–' + str(_ps) if _ps > _ms else 'Không'}</b></div>"
+                    f"<div><span>Tối đa / tuần</span><b>{_ps * int(num_days)} tiết</b></div></div>",
+                    unsafe_allow_html=True)
+                with st.container(key="cc_logo", horizontal=True, vertical_alignment="center", border=True, wrap=False):
                     if st.session_state.get("cfg_logo"):
-                        st.image(base64.b64decode(st.session_state["cfg_logo"]), width=34)
+                        st.image(base64.b64decode(st.session_state["cfg_logo"]), width=52)
                     else:
-                        st.caption("*Chưa có — dùng biểu tượng mặc định*")
+                        st.markdown("<div class='logo-trong'>🏫</div>", unsafe_allow_html=True)
+                    st.markdown("<div class='logo-chu'><b>Logo trên mẫu TKB</b><br/>"
+                                + ("Đã tải logo của trường" if st.session_state.get("cfg_logo")
+                                   else "<i>Chưa có — đang dùng biểu tượng mặc định</i>") + "</div>",
+                                unsafe_allow_html=True)
+                    if st.button("🖼️ Đổi…", key="mo_logo", width="content",
+                                 help="Tải logo trường (PNG/JPG) để in trên mẫu TKB."):
+                        _dlg_logo()
 
           with _cot_cfg[1]:
 
@@ -3550,7 +3583,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                                         luoi.iloc[p - 1, d - 1] = tiet_dict[p] or "✔"
                                     else:
                                         luoi.iloc[p - 1, d - 1] = "—"
-                            st.dataframe(luoi, width="stretch")
+                            st.dataframe(luoi, width="stretch", row_height=29)
                     st.caption("— = khối không học tiết đó; (mặc định) = ngày đó chưa khai báo, học đủ các tiết.")
 
         # ---------------------------------------------------------------------
@@ -3571,7 +3604,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     st.session_state.classes = chuan_hoa_bang_lop(st.session_state.classes)
                     st.session_state.classes = bang_nhap(
                         st.session_state.classes, num_rows="dynamic", width="stretch",
-                        key="editor_classes",
+                        key="editor_classes", height=470,
                         column_config={
                             "Tên lớp": st.column_config.TextColumn(required=True),
                             "Khối": st.column_config.NumberColumn(min_value=1, max_value=12, step=1, required=True),
