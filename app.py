@@ -347,6 +347,78 @@ table.tkb tr.tkb-buoi td{ background:var(--chinh-50); color:var(--chinh-d); }
 .st-key-mo_pk button, [class*="st-key-mo_"] button{ background:linear-gradient(135deg, #F0F9FF, #fff) !important;
     border:1px dashed #7DD3FC !important; color:var(--chinh-d) !important; }
 [class*="st-key-mo_"] button:hover{ transform:translateY(-2px) rotateX(6deg); }
+
+/* =================== MẬT ĐỘ GỌN (2.5.1): chữ nhỏ, khoảng cách hẹp, ô vừa =================== */
+html{ font-size:14px; }
+.stApp{ font-size:.93rem; line-height:1.45; }
+.stMarkdown p, .stMarkdown li{ font-size:.92rem; line-height:1.45; margin-bottom:.25rem; }
+[data-testid="stVerticalBlock"]{ gap:.7rem; }
+.section-title{ margin-bottom:4px !important; }
+[data-testid="stHorizontalBlock"]{ gap:.7rem; }
+[data-testid="stMainBlockContainer"]{ padding-top:2.4rem; padding-bottom:2rem; }
+[data-testid="stWidgetLabel"]{ min-height:0; margin-bottom:.1rem; }
+[data-testid="stWidgetLabel"] p{ font-size:.82rem !important; font-weight:600; color:var(--text-2); }
+[data-testid="stCaptionContainer"] p, .stCaption{ font-size:.78rem !important; line-height:1.4; }
+/* ô nhập / chọn thấp hơn */
+[data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="select"] > div, [data-testid="stDateInput"] input{
+    min-height:2.15rem !important; }
+[data-baseweb="input"] input, [data-baseweb="select"] input, [data-baseweb="select"] div{ font-size:.88rem; }
+[data-baseweb="input"] input{ padding-top:.35rem !important; padding-bottom:.35rem !important; }
+[data-testid="stNumberInputContainer"]{ height:2.15rem; }
+[data-testid="stNumberInput"] button{ width:1.9rem; }
+[data-baseweb="tag"]{ height:1.5rem; font-size:.78rem; }
+[data-testid="stSlider"]{ padding-bottom:0; }
+[data-testid="stFileUploaderDropzone"]{ padding:.2rem .5rem !important; min-height:0 !important; }
+[data-testid="stFileUploaderDropzoneInstructions"]{ display:none !important; }
+[data-testid="stFileUploaderDropzone"] button{ min-height:1.8rem; padding:.1rem .7rem; }
+[data-testid="stFileUploaderDropzone"] small, [data-testid="stFileUploaderDropzoneInstructions"] span{ font-size:.76rem; }
+/* nút */
+.stButton>button, .stDownloadButton>button, .stFormSubmitButton>button{ min-height:2.05rem !important; padding:.2rem .8rem !important; }
+.stButton>button p, .stDownloadButton>button p, .stFormSubmitButton>button p{ font-size:.86rem !important; }
+/* thẻ, tiêu đề mục */
+[class*="st-key-the_"]{ padding:14px 16px 10px 16px !important; border-radius:14px !important; }
+.section-title{ gap:8px; }
+.section-badge{ min-width:24px; height:24px; font-size:.72rem; border-radius:8px; }
+.section-title h3{ font-size:.98rem !important; }
+.section-sub{ font-size:.8rem; margin:2px 0 8px 32px; line-height:1.45; }
+.app-hero{ padding:9px 16px; border-radius:14px; margin-bottom:10px; }
+.app-hero h1{ font-size:1rem !important; }
+.app-hero p{ font-size:.76rem; }
+.o-so-lieu{ gap:10px; margin-bottom:10px; }
+.o-sl{ padding:9px 12px; border-radius:13px; grid-template-columns:34px 1fr; column-gap:10px; }
+.o-sl .bieu-tuong{ width:34px; height:34px; font-size:.95rem; border-radius:10px; }
+.o-sl .so{ font-size:.95rem; } .o-sl .nhan{ font-size:.74rem; } .o-sl .phu{ font-size:.68rem; }
+.stTabs [data-testid="stTab"]{ padding:4px 10px !important; }
+.stTabs [data-testid="stTab"] p{ font-size:.8rem; }
+.stTabs [data-baseweb="tab-panel"]{ padding-top:.6rem; }
+[data-testid="stMetric"]{ padding:8px 12px; border-radius:12px; }
+[data-testid="stMetricLabel"] p{ font-size:.75rem !important; }
+[data-testid="stMetricValue"]{ font-size:1.25rem !important; }
+[data-testid="stExpander"] summary{ padding:.45rem .8rem; }
+[data-testid="stExpander"] summary p{ font-size:.86rem; }
+[data-testid="stAlert"]{ padding:.55rem .8rem; }
+[data-testid="stAlert"] p{ font-size:.84rem; }
+[data-testid="stForm"]{ padding:.6rem .8rem; }
+.stRadio [role="radiogroup"] label p, .stCheckbox label p, [data-testid="stToggle"] label p{ font-size:.86rem; }
+/* thanh bên */
+.sidebar-brand{ font-size:.86rem; padding:8px 10px; }
+section[data-testid="stSidebar"] [role="radiogroup"] label{ padding:6px 9px !important; }
+section[data-testid="stSidebar"] [role="radiogroup"] label p{ font-size:.82rem; }
+section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p{ font-size:.66rem !important; }
+/* bảng TKB, sơ đồ */
+table.tkb{ font-size:.8rem; }
+table.tkb th, table.tkb td{ padding:5px 6px; }
+table.tkb thead th{ padding:8px 4px; font-size:.76rem; }
+table.tkb th.tkb-nhan, table.tkb thead th.tkb-goc{ width:78px; }
+.tkb-phu{ font-size:.72rem; } .tkb-gio{ font-size:.68rem; }
+.seat{ width:92px; min-height:44px; }
+[role="dialog"] h2{ font-size:1.15rem !important; }
+[data-testid="stCaptionContainer"]{ margin-bottom:0 !important; }
+[data-testid="stAlertContainer"]{ padding:.5rem .8rem !important; }
+[data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"]{ min-height:2.15rem; }
+[data-testid="stTextInputRootElement"] input{ padding:.3rem .6rem !important; font-size:.88rem; }
+.constraint-row{ padding:6px 10px; margin-bottom:4px; border-radius:10px; font-size:.82rem; }
+.stApp hr, [data-testid="stDivider"] hr{ margin:.5rem 0 !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -442,6 +514,7 @@ def the_khung():
 
 COT_XOA = "🗑 Xoá"
 COT_CO_DINH = "Cố định trước (Thứ:Tiết,...)"
+O_TRONG = "—"   # giá trị hiển thị của ô chọn bỏ trống trong bảng nhập
 
 
 def doc_co_dinh(raw) -> list[tuple[int, int]]:
@@ -500,12 +573,34 @@ def bang_nhap(df: pd.DataFrame, key: str, nut: str = "💾 Lưu thay đổi", **
                 df_sua[_c] = df_sua[_c].astype(object).where(df_sua[_c].notna(), "")
         df_sua.insert(0, COT_XOA, False)
         kw["column_config"] = {**(kw.get("column_config") or {}), COT_XOA: st.column_config.CheckboxColumn(
-            COT_XOA, help="Tick các dòng cần xoá rồi bấm '🗑️ Xoá dòng đã đánh dấu' (hoặc Lưu).",
-            default=False, width="small")}
+            "🗑", help="Tick các dòng cần xoá rồi bấm '🗑️ Xoá dòng đã đánh dấu' (hoặc Lưu).",
+            default=False, width=52)}
         if kw.get("column_order"):
             kw["column_order"] = [COT_XOA, *kw["column_order"]]
     else:
         df_sua = df
+    cfg_cot = dict(kw.get("column_config") or {})
+    cot_chon = []   # cột chọn: ô trống hiện "—" (bảng Streamlit vẽ ô chọn trống thành chữ None)
+    for _ten, _cc in list(cfg_cot.items()):
+        _tc = _cc.get("type_config") if isinstance(_cc, dict) else None
+        if isinstance(_tc, dict) and _tc.get("type") == "selectbox" and _tc.get("options") is not None \
+                and _ten in df.columns and not any(isinstance(o, dict) for o in _tc["options"]):
+            _tc["options"] = [O_TRONG] + [o for o in _tc["options"] if o not in ("", None, O_TRONG)]
+            cot_chon.append(_ten)
+    if cot_chon:
+        if df_sua is df:
+            df_sua = df.copy()
+        for _c in cot_chon:
+            df_sua[_c] = df_sua[_c].astype(object).map(lambda v: O_TRONG if _o_trong(v) else v)
+    for _c in df.columns:   # cột chữ vừa, cột số hẹp -> cột tick 🗑 không bị kéo giãn
+        _cc = cfg_cot.get(_c)
+        if _cc is None:
+            cfg_cot[_c] = _cc = {}
+        if isinstance(_cc, dict) and not _cc.get("width") and not pd.api.types.is_numeric_dtype(df[_c]):
+            _cc["width"] = "medium"
+    if cfg_cot:
+        kw["column_config"] = cfg_cot
+    kw.setdefault("row_height", 30)
     with st.form(f"form_{wkey}", border=False, enter_to_submit=False):
         moi = st.data_editor(df_sua, key=wkey, **kw)
         if co_xoa:
@@ -520,6 +615,9 @@ def bang_nhap(df: pd.DataFrame, key: str, nut: str = "💾 Lưu thay đổi", **
                    "Sửa, thêm (dòng cuối) hoặc xoá dòng (chọn ô đầu dòng → 🗑) — bảng chỉ cập nhật khi bấm Lưu.")
     if not (luu or xoa):
         return df
+    for _c in cot_chon:
+        if _c in moi.columns:
+            moi[_c] = moi[_c].map(lambda v: "" if _o_trong(v) or v == O_TRONG else v)
     lam_moi.add(key)
     if co_xoa:   # (nhánh xoá dòng chạy lại app ở dưới)
         danh_dau = moi[COT_XOA].fillna(False).astype(bool)
@@ -697,7 +795,7 @@ def khung_co_dinh_tiet():
 def excel_io_row(state_key: str, label: str, transform=None):
     """Thanh công cụ Xuất/Nhập Excel cho 1 bảng dữ liệu (session_state[state_key]).
     transform: hàm chuẩn hoá DataFrame vừa đọc từ file (tuỳ chọn)."""
-    c1, c2 = st.columns(2)
+    c1, c2 = st.columns([1, 1.4], vertical_alignment="bottom")
     df_now = st.session_state[state_key]
     with c1:
         st.download_button(
@@ -712,6 +810,7 @@ def excel_io_row(state_key: str, label: str, transform=None):
         uploaded = st.file_uploader(
             "📤 Nhập từ Excel (thay thế bảng)", type=["xlsx"],
             key=f"up_{state_key}", label_visibility="visible",
+            help="Chọn file .xlsx để THAY toàn bộ bảng bên dưới.",
         )
         if uploaded is not None:
             marker = f"{uploaded.name}:{uploaded.size}"
@@ -3461,21 +3560,10 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     "bên dưới có thể tắt nếu trường không cần.",
                 )
 
-                lock_c1, lock_c2 = st.columns(2)
-                with lock_c1:
-                    st.markdown(
-                        '<div class="constraint-row constraint-locked">🔒 <b>Không trùng giờ Giáo viên</b> '
-                        '— luôn bật</div>', unsafe_allow_html=True)
-                    st.markdown(
-                        '<div class="constraint-row constraint-locked">🔒 <b>Không trùng giờ Lớp học</b> '
-                        '— luôn bật</div>', unsafe_allow_html=True)
-                with lock_c2:
-                    st.markdown(
-                        '<div class="constraint-row constraint-locked">🔒 <b>Đồng bộ tiết chung (Mã đồng bộ)</b> '
-                        '— luôn bật</div>', unsafe_allow_html=True)
-                    st.markdown(
-                        '<div class="constraint-row constraint-locked">🔒 <b>Giờ cố định trước / đồng giảng</b> '
-                        '— luôn bật</div>', unsafe_allow_html=True)
+                st.markdown(
+                    '<div class="constraint-row constraint-locked">🔒 <b>Luôn bật:</b> không trùng giờ giáo viên · '
+                    'không trùng giờ lớp · đồng bộ tiết chung (mã đồng bộ) · giờ cố định trước / đồng giảng</div>',
+                    unsafe_allow_html=True)
 
                 opt_c1, opt_c2 = st.columns(2)
                 with opt_c1:
