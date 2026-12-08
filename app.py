@@ -2819,8 +2819,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     "nào sẽ học đủ 'Số tiết/ngày tối đa' với nhãn mặc định 'Tiết N'. Tiết buổi chiều được "
                     f"đánh số tiếp theo buổi sáng (buổi sáng hiện có {int(morning_count)} tiết → buổi "
                     f"chiều bắt đầu từ Tiết {int(morning_count) + 1}). Lớp có giờ học khác các lớp cùng "
-                    "khối (VD lớp ESL): ghi <b>Nhóm giờ học</b> cho lớp đó ở bảng Lớp học (VD <i>6 ESL</i>), "
-                    "rồi ở đây ghi đúng tên nhóm vào cột <b>Khối</b>.",
+                    "khối (VD lớp ESL): ghi thẳng <b>tên lớp</b> vào cột <b>Khối</b> (VD <i>6.1</i>), hoặc ghi "
+                    "<b>Nhóm giờ học</b> cho lớp ở bảng Lớp học rồi ghi tên nhóm vào cột <b>Khối</b>.",
                 )
                 st.session_state.grade_times = chuan_hoa_bang_gio(st.session_state.grade_times)
 
@@ -2906,8 +2906,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     column_config={
                         "Khối": st.column_config.TextColumn(
                             required=True,
-                            help="Số khối (VD 10) — áp dụng cho mọi lớp của khối; hoặc tên NHÓM GIỜ HỌC "
-                                 "(VD 6 ESL) — áp dụng cho các lớp khai báo nhóm đó ở bảng Lớp học."),
+                            help="Số khối (VD 10) — áp dụng cho mọi lớp của khối; TÊN LỚP (VD 6.1) — chỉ lớp đó; "
+                                 "hoặc tên NHÓM GIỜ HỌC (VD 6 ESL) — các lớp khai báo nhóm đó ở bảng Lớp học."),
                         "Thứ": st.column_config.SelectboxColumn(
                             options=[THU_TAT_CA] + DAY_OPTIONS, required=True,
                             help="'Tất cả các ngày' = dùng chung cả tuần; dòng của ngày cụ thể được ưu tiên.",
@@ -3242,6 +3242,10 @@ if module == "📅 Xếp Thời Khoá Biểu":
         )
         errors.extend(loi_lich)
         nhom_co_gio = {k for k, _ in lich_hoc}
+        for c in classes:   # cột Khối ghi đúng TÊN LỚP (VD 6.1) -> lớp đó dùng giờ riêng
+            ten = " ".join(str(c.name).split())
+            if not c.time_group and ten in nhom_co_gio:
+                c.time_group = ten
         for c in classes:
             if c.time_group and c.time_group not in nhom_co_gio:
                 errors.append(
