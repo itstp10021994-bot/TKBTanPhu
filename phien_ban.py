@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.3.3"
-NGAY_PHAT_HANH = "09/11/2026"
+PHIEN_BAN = "2.3.4"
+NGAY_PHAT_HANH = "08/12/2026"
 
 LICH_SU = [
+    ("2.3.4", "08/12/2026", ["Thời gian biểu: cột Khối ghi được TÊN LỚP (VD 6.1) để lớp đó có giờ học riêng."]),
     ("2.3.3", "09/11/2026", ["Sơ đồ chỗ ngồi thi tốt nghiệp chỉ ghi số báo danh (app + file in)."]),
     ("2.3.2", "09/11/2026", ["Sửa in: mỗi phòng đúng 1 trang trong Excel (danh sách phòng ngang / dọc, sơ đồ "
                              "chỗ ngồi) — dùng tỉ lệ in cố định thay cho 'Fit to' (Excel bỏ qua ngắt trang)."]),
