@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.3.8"
+PHIEN_BAN = "2.3.9"
 NGAY_PHAT_HANH = "08/12/2026"
 
 LICH_SU = [
+    ("2.3.9", "08/12/2026", ["Khung 📌 Cố định tiết: chọn Thứ – Tiết cố định cho môn lựa chọn, CLB, sinh hoạt (nhiều hoạt động 1 lần).", "Cột Cố định trước ghi đúng thứ: T2:1, T4:3 (dạng cũ 1:1 vẫn dùng được)."]),
     ("2.3.8", "08/12/2026", ["Bảng nhập liệu: thêm cột 🗑 Xoá và nút 'Xoá dòng đã đánh dấu' (dễ xoá dòng hơn)."]),
     ("2.3.7", "08/12/2026", ["Lấy học sinh từ SharePoint: phát hiện & bỏ học sinh nhập trùng trong List, hiện số dòng theo từng trạng thái để đối chiếu."]),
     ("2.3.6", "08/12/2026", ["Lấy học sinh từ SharePoint: nhận cột 'Tình trạng hồ sơ', lấy tất cả trừ Không học tiếp / Rút hồ sơ."]),
