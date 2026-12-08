@@ -472,19 +472,18 @@ def nam_hoc_hien_tai() -> str:
 
 
 KHOA_NAM_HOC = "nguon_hs_nam_hoc"   # năm học đã chọn — lưu cùng cấu hình
-_KHONG_CON_HOC = ("nghi", "thoi", "chuyen", "baoluu", "bohoc", "huy", "rut", "xoa", "ratruong", "totnghiep",
-                  "chua", "cho", "khong", "dung")
+_KHONG_CON_HOC = ("khong", "rut", "nghi", "thoi", "chuyen", "baoluu", "bohoc", "huy", "xoa", "ratruong",
+                  "totnghiep")
 
 
 def gia_tri_dang_hoc(gia_tri: list[str]) -> list[str]:
-    """Các giá trị Trạng thái nghĩa là 'đang học': ưu tiên giá trị chứa 'đang học' / 'active';
-    nếu không có thì lấy 'đã nhập học' / 'đang theo học'... (loại nghỉ, thôi, chuyển, bảo lưu...)."""
+    """Các giá trị Trạng thái được coi là 'đang học'. Có giá trị 'Đang học' -> chỉ lấy giá trị đó;
+    nếu không -> lấy TẤT CẢ trừ các giá trị không còn học (Không học tiếp, Rút hồ sơ, Nghỉ học,
+    Thôi học, Chuyển trường, Bảo lưu...). VD List tuyển sinh cột 'Tình trạng hồ sơ'."""
     khoa = {v: storage.khoa_cot(v) for v in gia_tri}
     dang = [v for v, k in khoa.items() if ("danghoc" in k or "dangtheohoc" in k or k in ("active", "studying"))
             and not any(x in k.replace("danghoc", "") for x in _KHONG_CON_HOC)]
-    if dang:
-        return dang
-    return [v for v, k in khoa.items() if ("nhaphoc" in k or "hoc" == k) and not any(x in k for x in _KHONG_CON_HOC)]
+    return dang or [v for v, k in khoa.items() if not any(x in k for x in _KHONG_CON_HOC)]
 
 
 def khung_nguon_hoc_sinh(khoa: str):
@@ -559,7 +558,7 @@ def khung_nguon_hoc_sinh(khoa: str):
                     st.warning(f"Cột '{cot_nam}' không có giá trị năm học nào (VD 2026 - 2027).")
         # --- Trạng thái: mặc định CHỈ lấy học sinh đang học ---
         t1, t2 = st.columns([1, 2])
-        g_tt = _doan_cot(cot, ["trangthaihoc", "tinhtranghoc", "trangthai", "tinhtrang", "status"])
+        g_tt = _doan_cot(cot, ["tinhtranghoso", "trangthaihoc", "tinhtranghoc", "trangthai", "tinhtrang", "status"])
         with t1:
             ds_cot_tt = [KHONG_LOC] + cot
             cot_tt = st.selectbox("Cột TRẠNG THÁI", ds_cot_tt, index=ds_cot_tt.index(g_tt) if g_tt else 0,
@@ -577,9 +576,9 @@ def khung_nguon_hoc_sinh(khoa: str):
             with t2:
                 gt_tt = st.multiselect("Chỉ lấy học sinh có trạng thái", ds_tt, key=khoa_gt,
                                        format_func=lambda v: v or "(trống)",
-                                       help="Mặc định chọn các giá trị 'Đang học'. Bỏ trống = lấy tất cả.")
+                                       help="Mặc định: lấy tất cả TRỪ Không học tiếp, Rút hồ sơ, Nghỉ/Thôi học, Chuyển trường... Bỏ trống = lấy tất cả.")
             if not mac_dinh_tt:
-                st.caption(f"⚠️ Cột '{cot_tt}' không có giá trị nào giống 'Đang học' — chọn tay trạng thái cần lấy.")
+                st.caption(f"⚠️ Cột '{cot_tt}' không có giá trị nào còn học — chọn tay trạng thái cần lấy.")
         elif _doan_cot(cot, ["trangthai", "tinhtrang"]) is None:
             st.caption("⚠️ List không có cột Trạng thái — đang lấy TẤT CẢ học sinh (kể cả đã nghỉ / chuyển đi).")
         l1, l2 = st.columns([1, 2])
