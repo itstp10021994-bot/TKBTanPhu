@@ -333,6 +333,34 @@ def the_khung():
 
 
 COT_XOA = "🗑 Xoá"
+COT_CO_DINH = "Cố định trước (Thứ:Tiết,...)"
+
+
+def doc_co_dinh(raw) -> list[tuple[int, int]]:
+    """Cột 'Cố định trước' -> [(ngày, tiết)] (ngày 1 = Thứ 2 ... 6 = Thứ 7, 7 = CN).
+    Nhận 'T2:1', 'Thứ 2:1', 'CN:3' (ghi đúng thứ) và dạng cũ '1:1' (số ngày: 1 = Thứ 2).
+    Sai định dạng -> ValueError."""
+    kq = []
+    for cap in re.split(r"[,;]", _chuoi_o(raw)):
+        if not cap.strip():
+            continue
+        ngay, tiet = cap.rsplit(":", 1)
+        k = storage.khoa_cot(ngay)
+        if k == "cn":
+            d = 7
+        elif re.fullmatch(r"(t|thu)[2-7]", k):
+            d = int(k[-1]) - 1
+        elif k.isdigit():
+            d = int(k)
+        else:
+            raise ValueError(cap)
+        kq.append((d, int(tiet.strip())))
+    return kq
+
+
+def ghi_co_dinh(slots) -> str:
+    """[(ngày, tiết)] -> 'T2:1, T4:3' (ghi đúng thứ, dễ đọc)."""
+    return ", ".join(f"{'CN' if d == 7 else f'T{d + 1}'}:{p}" for d, p in sorted(set(slots)))
 
 
 def bang_nhap(df: pd.DataFrame, key: str, nut: str = "💾 Lưu thay đổi", **kw) -> pd.DataFrame:
@@ -440,6 +468,74 @@ def lam_sach_bang_nhap(df: pd.DataFrame) -> pd.DataFrame:
         if not pd.api.types.is_numeric_dtype(df[c]) or df[c].isna().all():  # object / str (pandas mới)
             df[c] = df[c].apply(lambda v: "" if _o_trong(v) else str(v).strip())
     return df
+
+
+def khung_co_dinh_tiet():
+    """Chọn nhanh tiết cố định cho môn lựa chọn / CLB / sinh hoạt... -> ghi vào cột 'Cố định trước'."""
+    ss = st.session_state
+    df = ss.activities
+    if df is None or df.empty or "Tên hoạt động" not in df.columns:
+        return
+    if COT_CO_DINH not in df.columns:
+        df = df.assign(**{COT_CO_DINH: ""})
+    ten = [t for t in df["Tên hoạt động"].map(_chuoi_o) if t]
+    if not ten:
+        return
+    hang = {t: r for t, (_, r) in zip(df["Tên hoạt động"].map(_chuoi_o), df.iterrows()) if t}
+    nhieu_lop = lambda t: "," in _chuoi_o(hang[t].get("Lớp")) or bool(_chuoi_o(hang[t].get("Mã đồng bộ (CLB/tự chọn)")))
+    ten = sorted(dict.fromkeys(ten), key=lambda t: (not nhieu_lop(t), t))   # môn liên lớp / CLB lên đầu
+    so_ngay, so_tiet = int(ss.get("cfg_num_days", 6)), int(ss.get("cfg_periods_per_day", 5))
+    o_chon = [(d, p) for d in range(1, so_ngay + 1) for p in range(1, so_tiet + 1)]
+    nhan = lambda o: f"{DAY_NAMES[o[0]]} · Tiết {o[1]}"
+    for tb in ss.pop("_cd_tb", []):
+        (st.success if tb.startswith("✅") else st.warning)(tb)
+    with st.expander("📌 Cố định tiết cho môn lựa chọn, câu lạc bộ, sinh hoạt…", expanded=False):
+        st.caption("Chọn 1 hay nhiều hoạt động (VD tất cả các dòng Môn lựa chọn của khối 10), chọn Thứ – Tiết rồi bấm "
+                   "Lưu. Số tiết chọn phải bằng Số tiết/tuần của hoạt động. Hoạt động nhiều lớp / có mã đồng bộ "
+                   "được xếp lên đầu danh sách.")
+        chon = st.multiselect("Hoạt động", ten, key="cd_hd",
+                              format_func=lambda t: f"{t} — {_chuoi_o(hang[t].get('Lớp'))} "
+                                                    f"({_chuoi_o(hang[t].get('Số tiết/tuần'))} tiết)")
+        if chon:
+            try:
+                hien_tai = doc_co_dinh(hang[chon[0]].get(COT_CO_DINH))
+            except Exception:
+                hien_tai = []
+            khoa = "cd_o_" + str(abs(hash(tuple(chon))))
+            o = st.multiselect("Thứ – tiết cố định", o_chon, key=khoa, format_func=nhan,
+                               default=[x for x in hien_tai if x in o_chon])
+            can = {t: int(pd.to_numeric(hang[t].get("Số tiết/tuần"), errors="coerce") or 0) for t in chon}
+            sai = [t for t, n in can.items() if o and n != len(o)]
+            if sai:
+                st.warning(f"Đang chọn {len(o)} tiết nhưng {', '.join(f'{t} cần {can[t]}' for t in sai)} tiết/tuần.")
+            sua_so = st.checkbox("Cập nhật Số tiết/tuần = số tiết đã chọn", value=False, key="cd_sua_so",
+                                 disabled=not sai)
+            b1, b2 = st.columns(2)
+            luu = b1.button("📌 Lưu tiết cố định", type="primary", width="stretch", disabled=bool(not o or (sai and not sua_so)))
+            bo = b2.button("🧹 Bỏ cố định các hoạt động đã chọn", width="stretch")
+            if luu or bo:
+                moi = df.copy()
+                dong = moi["Tên hoạt động"].map(_chuoi_o).isin(chon)
+                moi[COT_CO_DINH] = moi[COT_CO_DINH].map(_chuoi_o)
+                moi.loc[dong, COT_CO_DINH] = "" if bo else ghi_co_dinh(o)
+                if luu and sua_so:
+                    moi.loc[dong, "Số tiết/tuần"] = len(o)
+                ss.activities = moi
+                ss.pop("editor_activities", None)
+                ss["_cd_tb"] = [f"✅ Đã bỏ cố định {int(dong.sum())} hoạt động." if bo else
+                                f"✅ Đã cố định {int(dong.sum())} hoạt động vào {ghi_co_dinh(o)}."]
+                st.rerun()
+        co = df[df[COT_CO_DINH].map(_chuoi_o) != ""]
+        if not co.empty:
+            def _dep(v):
+                try:
+                    return ", ".join(nhan(x) for x in doc_co_dinh(v))
+                except Exception:
+                    return f"⚠️ sai định dạng: {v}"
+            st.markdown(f"**Đang cố định {len(co)} hoạt động:**")
+            st.dataframe(pd.DataFrame({"Hoạt động": co["Tên hoạt động"], "Lớp": co["Lớp"],
+                                       "Tiết cố định": co[COT_CO_DINH].map(_dep)}),
+                         hide_index=True, width="stretch", height=min(35 * len(co) + 40, 320))
 
 
 def excel_io_row(state_key: str, label: str, transform=None):
@@ -3160,7 +3256,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     "5", "Môn học & phân công giảng dạy",
                     "Mỗi dòng = 1 khối cần xếp lịch. <b>Lớp</b>: nhiều lớp cách nhau dấu phẩy cho môn tự chọn "
                     "liên lớp. <b>GV phụ</b>: điền nếu đồng giảng. <b>Mã đồng bộ</b>: các dòng cùng mã sẽ luôn "
-                    "học cùng giờ. <b>Cố định trước</b>: dạng <code>Thứ:Tiết</code>, VD <code>2:2,4:4</code>.",
+                    "học cùng giờ. <b>Cố định trước</b>: dạng <code>Thứ:Tiết</code>, VD <code>T2:1, T4:3</code> "
+                    "(Thứ 2 tiết 1, Thứ 4 tiết 3) — dễ nhất là dùng khung <b>📌 Cố định tiết</b> bên dưới bảng.",
                 )
                 excel_io_row("activities", "Mon_hoc_phan_cong")
                 st.session_state.activities = bang_nhap(
@@ -3177,9 +3274,12 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         "GV phụ (đồng giảng)": st.column_config.SelectboxColumn(options=[""] + teacher_names),
                         "Loại phòng cần": st.column_config.SelectboxColumn(options=[""] + room_types),
                         "Mã đồng bộ (CLB/tự chọn)": st.column_config.TextColumn(),
-                        "Cố định trước (Thứ:Tiết,...)": st.column_config.TextColumn(),
+                        COT_CO_DINH: st.column_config.TextColumn(
+                            help="VD T2:1, T4:3 = Thứ 2 tiết 1 và Thứ 4 tiết 3 (số tiết phải bằng Số tiết/tuần). "
+                                 "Dạng cũ 1:1 vẫn dùng được (1 = Thứ 2)."),
                     },
                 )
+                khung_co_dinh_tiet()
 
         # ---------------------------------------------------------------------
         # TAB 4 — Ràng buộc + nút xếp lịch
@@ -3331,16 +3431,14 @@ if module == "📅 Xếp Thời Khoá Biểu":
             sync_key = _chuoi_o(row.get("Mã đồng bộ (CLB/tự chọn)")) or None
 
             fixed_slots = []
-            raw_fixed = _chuoi_o(row.get("Cố định trước (Thứ:Tiết,...)"))
+            raw_fixed = _chuoi_o(row.get(COT_CO_DINH))
             if raw_fixed:
                 try:
-                    for pair in raw_fixed.split(","):
-                        d_str, p_str = pair.strip().split(":")
-                        fixed_slots.append(Slot(day=int(d_str), period=int(p_str)))
+                    fixed_slots = [Slot(day=d, period=p) for d, p in doc_co_dinh(raw_fixed)]
                 except Exception:
                     errors.append(
                         f"Hoạt động '{row['Tên hoạt động']}': cột 'Cố định trước' sai định dạng "
-                        f"'{raw_fixed}' — cần dạng Thứ:Tiết, VD 2:2,4:4"
+                        f"'{raw_fixed}' — cần dạng Thứ:Tiết, VD T2:1, T4:3 (Thứ 2 tiết 1, Thứ 4 tiết 3)"
                     )
                     continue
 
