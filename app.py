@@ -332,23 +332,72 @@ def the_khung():
     return st.container(border=True, key=f"the_{_DEM_KHUNG[0]}")
 
 
+COT_XOA = "🗑 Xoá"
+
+
 def bang_nhap(df: pd.DataFrame, key: str, nut: str = "💾 Lưu thay đổi", **kw) -> pd.DataFrame:
     """Bảng nhập liệu trong FORM: sửa / thêm / xoá dòng thoải mái, app KHÔNG chạy lại sau mỗi ô —
     chỉ cập nhật 1 lần khi bấm Lưu. -> bảng đã lưu (chưa bấm Lưu: bảng cũ)."""
     ss = st.session_state
+    # Sau mỗi lần xoá dòng, bảng dùng khoá widget MỚI (key__vN) để không áp lại thay đổi / nút cũ.
+    # ss[key] giữ số phiên bản làm dấu: nơi khác ss.pop(key) (VD vừa nhập Excel) -> tạo bảng mới.
+    ver = ss.get(f"_bang_ver_{key}", 0)
+    if ss.pop(f"_bang_vua_xoa_{key}", False):
+        ss[key] = ver
+    elif ver and ss.get(key) != ver:
+        ver += 1
+        ss[f"_bang_ver_{key}"] = ss[key] = ver
+    wkey = f"{key}__v{ver}" if ver else key
     lam_moi = ss.setdefault("_bang_lam_moi", set())
     if key in lam_moi:   # lần trước vừa Lưu: bỏ thay đổi cũ của bảng sửa để không áp lại lần 2
         lam_moi.discard(key)
-        ss.pop(key, None)
-    with st.form(f"form_{key}", border=False, enter_to_submit=False):
-        moi = st.data_editor(df, key=key, **kw)
-        c1, c2 = st.columns([1, 3], vertical_alignment="center")
+        ss.pop(wkey, None)
+    sau_xoa = ss.pop(f"_bang_kq_{key}", None)   # vừa xoá dòng -> hiện bảng mới
+    if sau_xoa is not None:
+        df, thong_bao = sau_xoa
+        st.toast(thong_bao, icon="✅")
+    co_xoa = kw.get("num_rows") == "dynamic" and COT_XOA not in df.columns
+    if co_xoa:   # cột tick 🗑 để xoá dòng — dễ thấy hơn biểu tượng thùng rác ẩn của bảng
+        df_sua = df.copy()
+        df_sua.insert(0, COT_XOA, False)
+        kw["column_config"] = {**(kw.get("column_config") or {}), COT_XOA: st.column_config.CheckboxColumn(
+            COT_XOA, help="Tick các dòng cần xoá rồi bấm '🗑️ Xoá dòng đã đánh dấu' (hoặc Lưu).",
+            default=False, width="small")}
+        if kw.get("column_order"):
+            kw["column_order"] = [COT_XOA, *kw["column_order"]]
+    else:
+        df_sua = df
+    with st.form(f"form_{wkey}", border=False, enter_to_submit=False):
+        moi = st.data_editor(df_sua, key=wkey, **kw)
+        if co_xoa:
+            c1, c0, c2 = st.columns([1, 1, 2], vertical_alignment="center")
+            xoa = c0.form_submit_button("🗑️ Xoá dòng đã đánh dấu", width="stretch")
+        else:
+            c1, c2 = st.columns([1, 3], vertical_alignment="center")
+            xoa = False
         luu = c1.form_submit_button(nut, type="primary", width="stretch")
-        c2.caption("Sửa, thêm (dòng cuối) hoặc xoá dòng (chọn ô đầu dòng → 🗑) — bảng chỉ cập nhật khi bấm Lưu.")
-    if not luu:
+        c2.caption("Sửa, thêm (dòng cuối); muốn xoá thì tick cột 🗑 Xoá ở đầu dòng rồi bấm Xoá — "
+                   "bảng chỉ cập nhật khi bấm nút." if co_xoa else
+                   "Sửa, thêm (dòng cuối) hoặc xoá dòng (chọn ô đầu dòng → 🗑) — bảng chỉ cập nhật khi bấm Lưu.")
+    if not (luu or xoa):
         return df
     lam_moi.add(key)
-    st.toast("Đã lưu bảng", icon="✅")
+    if co_xoa:   # (nhánh xoá dòng chạy lại app ở dưới)
+        danh_dau = moi[COT_XOA].fillna(False).astype(bool)
+        so_xoa = int(danh_dau.sum())
+        moi = moi[~danh_dau].drop(columns=[COT_XOA]).reset_index(drop=True)
+        if xoa and not so_xoa:
+            st.toast("Chưa tick dòng nào ở cột 🗑 Xoá — đã lưu các thay đổi khác", icon="⚠️")
+        elif so_xoa:
+            ss[f"_bang_kq_{key}"] = (moi, f"Đã xoá {so_xoa} dòng và lưu bảng")
+            ss[f"_bang_ver_{key}"] = ver + 1
+            ss[f"_bang_vua_xoa_{key}"] = True
+            lam_moi.discard(key)
+            st.rerun()
+        else:
+            st.toast("Đã lưu bảng", icon="✅")
+    else:
+        st.toast("Đã lưu bảng", icon="✅")
     return moi
 
 
