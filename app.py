@@ -472,6 +472,19 @@ def nam_hoc_hien_tai() -> str:
 
 
 KHOA_NAM_HOC = "nguon_hs_nam_hoc"   # năm học đã chọn — lưu cùng cấu hình
+_KHONG_CON_HOC = ("nghi", "thoi", "chuyen", "baoluu", "bohoc", "huy", "rut", "xoa", "ratruong", "totnghiep",
+                  "chua", "cho", "khong", "dung")
+
+
+def gia_tri_dang_hoc(gia_tri: list[str]) -> list[str]:
+    """Các giá trị Trạng thái nghĩa là 'đang học': ưu tiên giá trị chứa 'đang học' / 'active';
+    nếu không có thì lấy 'đã nhập học' / 'đang theo học'... (loại nghỉ, thôi, chuyển, bảo lưu...)."""
+    khoa = {v: storage.khoa_cot(v) for v in gia_tri}
+    dang = [v for v, k in khoa.items() if ("danghoc" in k or "dangtheohoc" in k or k in ("active", "studying"))
+            and not any(x in k.replace("danghoc", "") for x in _KHONG_CON_HOC)]
+    if dang:
+        return dang
+    return [v for v, k in khoa.items() if ("nhaphoc" in k or "hoc" == k) and not any(x in k for x in _KHONG_CON_HOC)]
 
 
 def khung_nguon_hoc_sinh(khoa: str):
@@ -544,10 +557,35 @@ def khung_nguon_hoc_sinh(khoa: str):
             else:
                 with n2:
                     st.warning(f"Cột '{cot_nam}' không có giá trị năm học nào (VD 2026 - 2027).")
+        # --- Trạng thái: mặc định CHỈ lấy học sinh đang học ---
+        t1, t2 = st.columns([1, 2])
+        g_tt = _doan_cot(cot, ["trangthaihoc", "tinhtranghoc", "trangthai", "tinhtrang", "status"])
+        with t1:
+            ds_cot_tt = [KHONG_LOC] + cot
+            cot_tt = st.selectbox("Cột TRẠNG THÁI", ds_cot_tt, index=ds_cot_tt.index(g_tt) if g_tt else 0,
+                                  key=f"{khoa}_cot_tt",
+                                  help="Cột ghi tình trạng học sinh (Đang học / Nghỉ học / Chuyển trường...).")
+        gt_tt = []
+        if cot_tt != KHONG_LOC:
+            ds_tt = sorted({_chuoi_o(v) for v in df[cot_tt]})
+            mac_dinh_tt = gia_tri_dang_hoc(ds_tt)
+            khoa_gt = f"{khoa}_gt_tt"
+            if st.session_state.get(f"{khoa_gt}_cot") != cot_tt or any(
+                    v not in ds_tt for v in st.session_state.get(khoa_gt, [])):
+                st.session_state[khoa_gt] = mac_dinh_tt   # đổi cột / dữ liệu mới -> chọn lại 'đang học'
+                st.session_state[f"{khoa_gt}_cot"] = cot_tt
+            with t2:
+                gt_tt = st.multiselect("Chỉ lấy học sinh có trạng thái", ds_tt, key=khoa_gt,
+                                       format_func=lambda v: v or "(trống)",
+                                       help="Mặc định chọn các giá trị 'Đang học'. Bỏ trống = lấy tất cả.")
+            if not mac_dinh_tt:
+                st.caption(f"⚠️ Cột '{cot_tt}' không có giá trị nào giống 'Đang học' — chọn tay trạng thái cần lấy.")
+        elif _doan_cot(cot, ["trangthai", "tinhtrang"]) is None:
+            st.caption("⚠️ List không có cột Trạng thái — đang lấy TẤT CẢ học sinh (kể cả đã nghỉ / chuyển đi).")
         l1, l2 = st.columns([1, 2])
         with l1:
             cot_loc = st.selectbox("Lọc thêm theo cột", [KHONG_LOC] + cot, key=f"{khoa}_cot_loc",
-                                   help="VD chỉ lấy học sinh có Trạng thái = Đã nhập học.")
+                                   help="Lọc thêm theo 1 cột bất kỳ (VD Hệ đào tạo, Cơ sở...).")
         gia_tri_loc = []
         if cot_loc != KHONG_LOC:
             with l2:
@@ -556,11 +594,14 @@ def khung_nguon_hoc_sinh(khoa: str):
         chon = df[df[cot_lop].astype(str).str.strip() != ""]
         if nam_chon:
             chon = chon[chon[cot_nam].map(chuan_nam_hoc) == nam_chon]
+        if cot_tt != KHONG_LOC and gt_tt:
+            chon = chon[chon[cot_tt].map(_chuoi_o).isin(gt_tt)]
         if cot_loc != KHONG_LOC and gia_tri_loc:
             chon = chon[chon[cot_loc].astype(str).isin(gia_tri_loc)]
         so_lop = chon[cot_lop].astype(str).str.strip().value_counts()
         st.markdown(f"**{len(chon)} học sinh · {len(so_lop)} lớp**"
                     + (f" năm học **{nam_chon}**" if nam_chon else "")
+                    + (f" · trạng thái **{', '.join(v or '(trống)' for v in gt_tt)}**" if gt_tt else "")
                     + " sau khi lọc (bỏ dòng không có lớp).")
         if len(so_lop):
             st.dataframe(
