@@ -7,6 +7,7 @@ Deploy:      đẩy lên GitHub rồi deploy trên https://share.streamlit.io
 """
 
 import hashlib
+import functools
 import html
 import io
 import json
@@ -42,7 +43,7 @@ import teams
 from models import TimetableResult
 
 st.set_page_config(page_title="Thời khoá biểu — THPT Tân Phú", layout="wide", page_icon="🗓️",
-                   initial_sidebar_state="expanded")
+                   initial_sidebar_state="auto")
 
 DAY_NAMES = {1: "Thứ 2", 2: "Thứ 3", 3: "Thứ 4", 4: "Thứ 5", 5: "Thứ 6", 6: "Thứ 7", 7: "CN"}
 
@@ -51,16 +52,17 @@ DAY_NAMES = {1: "Thứ 2", 2: "Thứ 3", 3: "Thứ 4", 4: "Thứ 5", 5: "Thứ 6
 # =======================================================================
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap');
 :root{
-    --navy:#22385E; --navy-2:#2F4A78; --chinh:#2B9BF0; --chinh-d:#1A7FD6; --chinh-50:#E7F3FE; --mint:#3CC7A8;
-    --coral:#F4846B; --coral-50:#FDEDE8; --yellow:#FFC94D; --yellow-50:#FFF6DD; --sky:#5AA9F0; --sky-50:#E8F3FD;
-    --pink:#F7A8B8; --peach:#FBD3C0;
-    --page:#F4F6FA; --card:#FFFFFF; --line:#E8ECF3; --line-2:#F1F4F8;
-    --text:#1F2A44; --text-2:#4A5672; --muted:#8A94AB;
-    --shadow:0 6px 20px -8px rgba(34,56,94,.18); --shadow-h:0 12px 28px -10px rgba(34,56,94,.26);
+    --navy:#0B3A5B; --navy-2:#0E4F7A; --chinh:#0EA5E9; --chinh-d:#0284C7; --chinh-50:#E0F2FE; --mint:#06B6D4;
+    --coral:#F97362; --coral-50:#FEF0EE; --yellow:#7DD3FC; --yellow-50:#F0F9FF; --sky:#38BDF8; --sky-50:#E0F2FE;
+    --pink:#BAE6FD; --peach:#E0F2FE;
+    --page:#F3F8FD; --card:#FFFFFF; --line:#DCE9F5; --line-2:#EEF5FB;
+    --text:#0F2537; --text-2:#3E566B; --muted:#7B8FA3;
+    --shadow:0 1px 2px rgba(11,58,91,.06), 0 8px 24px -12px rgba(11,58,91,.22);
+    --shadow-h:0 2px 4px rgba(11,58,91,.08), 0 18px 36px -14px rgba(2,132,199,.35);
 }
-html, body, .stApp{ font-family:"Nunito","Segoe UI","Helvetica Neue",Arial,sans-serif; color:var(--text); }
+html, body, .stApp, .stApp button, .stApp input, .stApp textarea{ font-family:"Be Vietnam Pro","Segoe UI","Helvetica Neue",Arial,sans-serif; color:var(--text); }
 .stApp{ background:
     radial-gradient(420px 320px at 100% 0%, rgba(251,211,192,.75), transparent 70%),
     radial-gradient(380px 300px at 0% 100%, rgba(247,168,184,.45), transparent 70%),
@@ -239,6 +241,112 @@ td.tkb-tiet{ background:linear-gradient(180deg, var(--chinh-50), #fff); box-shad
 td.tkb-chi-gio{ color:var(--muted); font-size:.74rem; }
 td.tkb-nghi{ background:repeating-linear-gradient(135deg,#FAFBFD,#FAFBFD 6px,#F1F4F8 6px,#F1F4F8 12px); color:var(--muted); font-size:.74rem; text-align:center; }
 hr.tkb-ngan{ border:none; border-top:1px dashed var(--line); margin:6px 0; }
+
+/* =================== GIAO DIỆN 2.5: xanh da trời · gọn · 3D =================== */
+.stApp{ background:
+    radial-gradient(900px 420px at 100% -10%, rgba(56,189,248,.18), transparent 60%),
+    radial-gradient(700px 380px at -10% 110%, rgba(14,165,233,.10), transparent 60%),
+    linear-gradient(180deg, #F5FAFF 0%, var(--page) 100%); background-attachment:fixed; }
+.stApp h1, .stApp h2, .stApp h3, .stApp h4{ letter-spacing:-.2px; }
+/* thanh trên cùng: thấp, trong suốt, ẩn nút Deploy */
+[data-testid="stHeader"]{ height:2.4rem; background:transparent; }
+[data-testid="stToolbarActions"], [data-testid="stDecoration"]{ display:none !important; }
+[data-testid="stMainBlockContainer"]{ padding-top:2.6rem; padding-left:2rem; padding-right:2rem; max-width:1440px; }
+
+/* băng tiêu đề: 1 dòng gọn */
+.app-hero{ background:linear-gradient(115deg, #0369A1 0%, #0284C7 45%, #38BDF8 100%); border-radius:16px;
+    padding:12px 20px; margin:0 0 12px 0; display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+    box-shadow:0 14px 30px -18px rgba(2,132,199,.75), inset 0 1px 0 rgba(255,255,255,.25); }
+.app-hero::before{ right:-60px; top:-90px; background:radial-gradient(circle, rgba(255,255,255,.28), transparent 65%); }
+.app-hero::after{ right:220px; bottom:-90px; background:radial-gradient(circle, rgba(125,211,252,.45), transparent 65%); }
+.app-hero h1{ font-size:1.12rem !important; font-weight:800 !important; }
+.app-hero p{ color:#E0F2FE; font-size:.8rem; margin:0; flex:1 1 320px; }
+.hero-chips{ margin-top:0; }
+.hero-chip{ background:rgba(255,255,255,.16); font-size:.74rem; font-weight:600; padding:3px 10px; backdrop-filter:blur(4px); }
+.hero-chip:nth-child(1){ background:#fff; color:var(--chinh-d); border-color:#fff; }
+
+/* ô số liệu: gọn, ngang, cùng tông xanh, nổi 3D khi rê chuột */
+.o-so-lieu{ grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin:0 0 14px 0; perspective:900px; }
+.o-sl{ border-radius:16px; padding:12px 14px; display:grid; grid-template-columns:40px 1fr; column-gap:12px; align-items:center;
+    background:var(--card) !important; color:var(--text) !important; border:1px solid var(--line);
+    box-shadow:var(--shadow); transition:transform .25s ease, box-shadow .25s ease; transform-style:preserve-3d; }
+.o-sl:hover{ transform:translateY(-3px) rotateX(4deg); box-shadow:var(--shadow-h); }
+.o-sl .bieu-tuong{ grid-row:1 / span 3; width:40px; height:40px; margin:0; font-size:1.1rem; border-radius:12px;
+    background:linear-gradient(135deg, var(--chinh-50), #fff); box-shadow:inset 0 0 0 1px var(--line); }
+.o-sl .so{ font-size:1.05rem; font-weight:800; color:var(--navy); }
+.o-sl .bieu-tuong{ color:#fff; font-weight:800; }
+.o-sl .nhan{ font-size:.78rem; font-weight:600; color:var(--text-2); opacity:1; margin:0; }
+.o-sl .phu{ font-size:.7rem; color:var(--muted); opacity:1; margin:0; }
+.o-sl::after{ display:none; }
+.o-sl.sky .bieu-tuong, .o-sl.navy .bieu-tuong{ background:linear-gradient(135deg, #38BDF8, #0284C7); }
+.o-sl.mint .bieu-tuong{ background:linear-gradient(135deg, #67E8F9, #06B6D4); }
+.o-sl.coral .bieu-tuong{ background:linear-gradient(135deg, #BAE6FD, #7DD3FC); }
+.o-sl.yellow .bieu-tuong{ background:linear-gradient(135deg, #E0F2FE, #BAE6FD); }
+
+/* thẻ nội dung: kính mờ + nổi 3D nhẹ */
+[class*="st-key-the_"]{ border-radius:18px !important; border:1px solid rgba(220,233,245,.9) !important;
+    background:rgba(255,255,255,.92) !important; backdrop-filter:blur(6px); padding:18px 20px 12px 20px !important;
+    transition:box-shadow .2s ease, transform .2s ease; }
+[class*="st-key-the_"]:hover{ transform:translateY(-1px); }
+.section-badge{ border-radius:10px; min-width:28px; height:28px; font-weight:800;
+    background:linear-gradient(135deg, var(--chinh), var(--chinh-d)); }
+.section-title h3{ font-weight:800 !important; font-size:1.02rem !important; }
+.section-sub{ font-size:.83rem; margin:2px 0 10px 38px; }
+
+/* thanh tab ngang: nhỏ, dính trên cùng khi cuộn, kính mờ */
+.stTabs [data-baseweb="tab-list"], .stTabs [role="tablist"]{ gap:4px; padding:4px; border-radius:12px;
+    background:rgba(255,255,255,.85); backdrop-filter:blur(10px); border:1px solid var(--line);
+    position:sticky; top:2.6rem; z-index:20; }
+.stTabs [data-testid="stTab"]{ padding:5px 12px !important; border-radius:9px; font-weight:600; min-height:0; height:auto; }
+.stTabs [data-testid="stTab"] p{ font-size:.84rem; }
+.stTabs [data-testid="stTab"][aria-selected="true"]{ background:linear-gradient(135deg, var(--chinh), var(--chinh-d));
+    box-shadow:0 6px 14px -8px rgba(2,132,199,.9); }
+
+/* nút */
+.stButton>button, .stDownloadButton>button, .stFormSubmitButton>button{ border-radius:10px !important; font-weight:600 !important;
+    min-height:2.3rem; }
+.stButton>button p, .stDownloadButton>button p, .stFormSubmitButton>button p{ font-weight:600 !important; }
+
+/* thanh bên dọc: hẹp, gọn */
+section[data-testid="stSidebar"]{ width:236px !important; min-width:236px !important;
+    background:linear-gradient(180deg, #FFFFFF 0%, #F5FAFF 100%); }
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"]{ padding:0 !important; }
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"]{ padding:0 .7rem 1rem .7rem !important; }
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"]{ height:2.2rem; min-height:2.2rem; padding:.4rem .6rem 0 .6rem !important; margin:0 !important; }
+[data-testid="stAppDeployButton"], .stAppDeployButton{ display:none !important; }
+.sidebar-brand{ font-size:.92rem; font-weight:800; padding:10px 12px; margin-bottom:6px; border-radius:12px;
+    background:linear-gradient(135deg, #0284C7, #38BDF8); color:#fff !important; box-shadow:0 10px 20px -14px rgba(2,132,199,.9); }
+.sidebar-brand *{ color:#fff !important; }
+.sidebar-brand .phien-ban{ background:rgba(255,255,255,.22); color:#fff !important; }
+section[data-testid="stSidebar"] [role="radiogroup"] label{ padding:7px 10px !important; border-radius:10px !important; }
+section[data-testid="stSidebar"] [role="radiogroup"] label p{ font-size:.85rem; font-weight:600; }
+section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p,
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"] p{ font-weight:700; }
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p{ font-size:.74rem; line-height:1.35; }
+section[data-testid="stSidebar"] hr{ margin:.5rem 0 !important; }
+section[data-testid="stSidebar"] .stButton>button{ min-height:2rem; padding:.2rem .6rem; }
+
+/* bảng TKB, chỉ số */
+table.tkb thead th{ background:linear-gradient(180deg, #0369A1, #0284C7); }
+table.tkb tr.tkb-buoi td{ background:var(--chinh-50); color:var(--chinh-d); }
+[data-testid="stMetric"]{ border:1px solid var(--line); border-radius:14px; padding:10px 14px; }
+[data-testid="stMetricValue"]{ font-weight:800; font-size:1.6rem !important; }
+[data-testid="stExpander"] details{ border-radius:12px !important; }
+[data-testid="stExpander"] summary p{ font-weight:700; }
+
+/* ===== cửa sổ phân hệ: nổi 3D, nền phía sau làm mờ ===== */
+.stDialog{ backdrop-filter:blur(6px); }
+[role="dialog"]{ background:#fff !important; border-radius:20px !important; border:1px solid rgba(255,255,255,.7);
+    box-shadow:0 40px 80px -30px rgba(11,58,91,.55), 0 0 0 1px rgba(14,165,233,.08) !important;
+    animation:mo-3d .38s cubic-bezier(.2,.9,.25,1.15); transform-origin:50% 0%; }
+@keyframes mo-3d{ from{ opacity:0; transform:perspective(1100px) rotateX(-14deg) translateY(24px) scale(.96); }
+                  to{ opacity:1; transform:perspective(1100px) rotateX(0) translateY(0) scale(1); } }
+[role="dialog"] h2{ font-weight:800 !important; color:var(--navy) !important; }
+
+/* thẻ mở phân hệ (nút lớn) */
+.st-key-mo_pk button, [class*="st-key-mo_"] button{ background:linear-gradient(135deg, #F0F9FF, #fff) !important;
+    border:1px dashed #7DD3FC !important; color:var(--chinh-d) !important; }
+[class*="st-key-mo_"] button:hover{ transform:translateY(-2px) rotateX(6deg); }
 </style>
 """, unsafe_allow_html=True)
 
@@ -387,6 +495,9 @@ def bang_nhap(df: pd.DataFrame, key: str, nut: str = "💾 Lưu thay đổi", **
     co_xoa = kw.get("num_rows") == "dynamic" and COT_XOA not in df.columns
     if co_xoa:   # cột tick 🗑 để xoá dòng — dễ thấy hơn biểu tượng thùng rác ẩn của bảng
         df_sua = df.copy()
+        for _c in df_sua.columns:   # ô chữ trống hiện rỗng (không hiện chữ None)
+            if not pd.api.types.is_numeric_dtype(df_sua[_c]) and not pd.api.types.is_bool_dtype(df_sua[_c]):
+                df_sua[_c] = df_sua[_c].astype(object).where(df_sua[_c].notna(), "")
         df_sua.insert(0, COT_XOA, False)
         kw["column_config"] = {**(kw.get("column_config") or {}), COT_XOA: st.column_config.CheckboxColumn(
             COT_XOA, help="Tick các dòng cần xoá rồi bấm '🗑️ Xoá dòng đã đánh dấu' (hoặc Lưu).",
@@ -480,6 +591,22 @@ MON_CHUAN = {   # mã môn -> tên môn chuẩn (dùng khi tên hoạt động k
 }
 
 
+def ten_mon_tiet(lesson, ten_lop: dict | None = None) -> str:
+    """Tên môn chuẩn của 1 tiết đã xếp (không tên GV, không tên lớp) — dùng ở mọi chỗ hiển thị / xuất file."""
+    ss = st.session_state
+    acts = ss.get("activities")
+    khoa = (id(acts), 0 if acts is None else len(acts))
+    bo = ss.get("_ma_mon_cache")
+    if not bo or bo[0] != khoa:
+        ma = ({_chuoi_o(t): _chuoi_o(m) for t, m in zip(acts["Tên hoạt động"], acts["Môn"])}
+              if acts is not None and {"Tên hoạt động", "Môn"} <= set(acts.columns) else {})
+        bo = ss["_ma_mon_cache"] = (khoa, ma)
+    if ten_lop is None:
+        ten_lop = {c.id: c.name for c in (ss.get("result_classes") or [])}
+    return _ten_mon_nho(lesson.activity_name, tuple(ten_lop.get(x, x) for x in lesson.class_ids),
+                        bo[1].get(lesson.activity_name, ""))
+
+
 def ten_mon_chuan(ten_hd: str, lop: list[str], ma_mon: str = "") -> str:
     """'Toán 10A1' -> 'Toán'; 'Tiếng Anh 6.1 (C.Như)' -> 'Tiếng Anh'; 'Môn lựa chọn 1 khối 10' ->
     'Môn lựa chọn 1': bỏ tên lớp, phần trong ngoặc, 'khối N'. Không còn gì -> tra MON_CHUAN theo mã môn."""
@@ -489,6 +616,11 @@ def ten_mon_chuan(ten_hd: str, lop: list[str], ma_mon: str = "") -> str:
     t = re.sub(r"\b(khối|khoi|lớp|lop)\s*\d+(\s*[-–,]\s*\d+)*\b", " ", t, flags=re.I)
     t = " ".join(t.split()).strip(" -–,")
     return t or MON_CHUAN.get(storage.khoa_cot(ma_mon), str(ma_mon or ten_hd))
+
+
+@functools.lru_cache(maxsize=8192)
+def _ten_mon_nho(ten_hd: str, lop: tuple, ma_mon: str) -> str:
+    return ten_mon_chuan(ten_hd, list(lop), ma_mon)
 
 
 def khung_co_dinh_tiet():
@@ -510,7 +642,8 @@ def khung_co_dinh_tiet():
     nhan = lambda o: f"{DAY_NAMES[o[0]]} · Tiết {o[1]}"
     for tb in ss.pop("_cd_tb", []):
         (st.success if tb.startswith("✅") else st.warning)(tb)
-    with st.expander("📌 Cố định tiết cho môn lựa chọn, câu lạc bộ, sinh hoạt…", expanded=False):
+    @st.dialog("📌 Cố định tiết — môn lựa chọn, câu lạc bộ, sinh hoạt", width="large")
+    def _dlg_co_dinh():
         st.caption("Chọn 1 hay nhiều hoạt động (VD tất cả các dòng Môn lựa chọn của khối 10), chọn Thứ – Tiết rồi bấm "
                    "Lưu. Số tiết chọn phải bằng Số tiết/tuần của hoạt động. Hoạt động nhiều lớp / có mã đồng bộ "
                    "được xếp lên đầu danh sách.")
@@ -557,6 +690,8 @@ def khung_co_dinh_tiet():
             st.dataframe(pd.DataFrame({"Hoạt động": co["Tên hoạt động"], "Lớp": co["Lớp"],
                                        "Tiết cố định": co[COT_CO_DINH].map(_dep)}),
                          hide_index=True, width="stretch", height=min(35 * len(co) + 40, 320))
+    if st.button("📌 Cố định tiết cho môn lựa chọn, câu lạc bộ, sinh hoạt…", key="mo_co_dinh", width="stretch"):
+        _dlg_co_dinh()
 
 
 def excel_io_row(state_key: str, label: str, transform=None):
@@ -655,9 +790,11 @@ def gia_tri_dang_hoc(gia_tri: list[str]) -> list[str]:
 def khung_nguon_hoc_sinh(khoa: str):
     """Khung (thu gọn) đọc List học sinh từ SharePoint tuyển sinh, chọn cột Lớp / Họ tên / Mã HS,
     lọc tuỳ chọn, rồi đưa vào bảng học sinh dự thi và/hoặc bổ sung bảng Lớp học."""
-    with st.expander("☁️ Lấy danh sách học sinh & lớp từ SharePoint tuyển sinh", expanded=False):
-        for tb in st.session_state.pop(f"_{khoa}_tb", []):
-            (st.warning if tb.startswith("⚠️") else st.success)(tb)
+    for tb in st.session_state.pop(f"_{khoa}_tb", []):
+        (st.warning if tb.startswith("⚠️") else st.success)(tb)
+
+    @st.dialog("☁️ Lấy học sinh & lớp từ SharePoint tuyển sinh", width="large")
+    def _dlg_nguon_hs():
         try:
             nguon = storage.ket_noi_nguon_hoc_sinh(st.secrets)
         except storage.LoiLuuTru as e:
@@ -846,6 +983,8 @@ def khung_nguon_hoc_sinh(khoa: str):
                 tb.append(f"⚠️ Không đoán được khối của: {', '.join(loi)} — thêm tay vào bảng Lớp học.")
             st.session_state[f"_{khoa}_tb"] = tb
             st.rerun()
+    if st.button("☁️ Lấy danh sách học sinh & lớp từ SharePoint tuyển sinh…", key=f"mo_nguon_hs_{khoa}", width="stretch"):
+        _dlg_nguon_hs()
 
 
 # ---------------------------------------------------------------------
@@ -1242,10 +1381,11 @@ def tao_tep_dang_teams(ss, ten_truong: str, moc) -> tuple[list[tuple[str, bytes]
         gio_lop, sheet_lop = {}, {}
         for c in classes:
             luoi, gio = luoi_tkb(kq, classes, cfg, lambda l, cid=c.id: cid in l.class_ids,
-                                 lambda l: f"{l.activity_name} ({ds_gv(l)})", gt, tuan)
+                                 lambda l: f"{ten_mon_tiet(l)} ({ds_gv(l)})", gt, tuan)
             gio_lop[c.id], sheet_lop[c.name] = gio, luoi
         tep.append((f"TKB_Lop_{hau_to}.pdf", timetable_to_pdf_bytes(
-            classes, cfg, kq.lessons, ngay, ten_gv, school_name=ten_truong, cell_times_by_class=gio_lop)))
+            classes, cfg, kq.lessons, ngay, ten_gv, school_name=ten_truong, cell_times_by_class=gio_lop,
+            ten_mon=ten_mon_tiet)))
         tep.append((f"TKB_Lop_{hau_to}.xlsx", _excel_nhieu_sheet(sheet_lop)))
 
         lop_gv, bai_gv, gio_gv, sheet_gv = [], [], {}, {}
@@ -1253,10 +1393,10 @@ def tao_tep_dang_teams(ss, ten_truong: str, moc) -> tuple[list[tuple[str, bytes]
             ma, ten = f"gv::{tid}", ten_gv.get(tid, tid)
             lop_gv.append(SchoolClass(id=ma, name=ten, grade=0))
             bai_gv += [l.model_copy(update={"class_ids": [ma], "teacher_ids": [],
-                                            "activity_name": f"{l.activity_name} — {ds_lop(l)}"})
+                                            "activity_name": f"{ten_mon_tiet(l)} — {ds_lop(l)}"})
                        for l in kq.lessons if tid in l.teacher_ids]
             luoi, gio = luoi_tkb(kq, classes, cfg, lambda l, t=tid: t in l.teacher_ids,
-                                 lambda l: f"{l.activity_name} — {ds_lop(l)}", gt, tuan)
+                                 lambda l: f"{ten_mon_tiet(l)} — {ds_lop(l)}", gt, tuan)
             gio_gv[ma], sheet_gv[ten] = gio, luoi
         if lop_gv:
             tep.append((f"TKB_GiaoVien_{hau_to}.pdf", timetable_to_pdf_bytes(
@@ -1286,7 +1426,7 @@ def anh_tkb_lop(ss, ds_ten_lop: list[str], ten_truong: str) -> list[tuple[str, b
             continue
         _, gio = luoi_tkb(kq, classes, cfg, lambda l, cid=c.id: cid in l.class_ids, lambda l: "", gt, tuan)
         pdf = timetable_to_pdf_bytes([c], cfg, kq.lessons, ngay, ten_gv, school_name=ten_truong,
-                                     cell_times_by_class={c.id: gio})
+                                     cell_times_by_class={c.id: gio}, ten_mon=ten_mon_tiet)
         png = teams.pdf_sang_png(pdf)
         if png:
             anh.append((f"Lớp {c.name}", png))
@@ -2325,7 +2465,7 @@ teacher_to_dept = {
 # =======================================================================
 with st.sidebar:
     st.markdown(
-        '<div class="sidebar-brand">🏫 Hệ thống Quản lý<br/>Trường học'
+        '<div class="sidebar-brand">🏫 Quản lý Trường học'
         f'<span class="phien-ban">v{phien_ban.PHIEN_BAN}</span></div>',
         unsafe_allow_html=True,
     )
@@ -2457,7 +2597,7 @@ with st.sidebar:
 
 MO_TA_MODULE = {   # 1 câu ngắn dưới tiêu đề mỗi module
     "📅 Xếp Thời Khoá Biểu": ("📅 Xếp thời khoá biểu",
-        "Nhập dữ liệu ở các tab ① ② ③ → tab <b>🗓️ Xếp lịch & Kết quả</b> → xuất file, 📢 công bố."),
+        "Nhập dữ liệu ở các tab ① ② ③ → tab <b>④ Xếp lịch & Kết quả</b> → xuất file, 📢 công bố."),
     "🪑 Xếp Phòng Thi": ("🪑 Xếp phòng thi & coi thi", "Thi học kỳ / kiểm tra và thi tốt nghiệp khối 12."),
     "🔄 Phân Công Dạy Thay": ("🔄 Phân công dạy thay",
         "Chọn ngày và giáo viên nghỉ — app gợi ý giáo viên trống tiết, ưu tiên cùng môn."),
@@ -2478,12 +2618,16 @@ if LA_ADMIN and module == "📅 Xếp Thời Khoá Biểu":
     _tong_tiet = int(pd.to_numeric(_ss.activities.get("Số tiết/tuần"), errors="coerce").fillna(0).sum())
     _kq = _ss.get("result")
     _da_xep = _kq is not None and _kq.status not in ("INFEASIBLE", "ERROR")
-    hien_o_so_lieu([
-        ("sky", "🏫", _so_dong(_ss.classes, "Tên lớp"), "Lớp học", ""),
-        ("coral", "👩‍🏫", _so_dong(_ss.teachers, "Tên giáo viên"), "Giáo viên", ""),
-        ("yellow", "📚", _so_dong(_ss.activities, "Tên hoạt động"), "Phân công", f"{_tong_tiet} tiết/tuần"),
-        ("navy", "🗓️", len(_kq.lessons) if _da_xep else "—", "Tiết đã xếp",
-         "Đã có thời khoá biểu" if _da_xep else "Chưa xếp lịch"),
+    _co = lambda ok: "✓ " if ok else ""
+    _n_lop, _n_gv = _so_dong(_ss.classes, "Tên lớp"), _so_dong(_ss.teachers, "Tên giáo viên")
+    _n_pc = _so_dong(_ss.activities, "Tên hoạt động")
+    hien_o_so_lieu([   # 4 bước làm TKB — mỗi ô là 1 tab bên dưới
+        ("sky", "①", f"{_ss.get('cfg_num_days', 6)} ngày · {_ss.get('cfg_periods_per_day', 5)} tiết",
+         "Cấu hình chung", f"Sáng {_ss.get('cfg_morning_count', 3)} tiết · thời gian biểu"),
+        ("sky", "②", f"{_co(_n_lop and _n_gv)}{_n_lop} lớp · {_n_gv} GV", "Dữ liệu trường", "Tổ · GV · Lớp · Phòng"),
+        ("sky", "③", f"{_co(_n_pc)}{_n_pc} phân công", "Môn học & phân công", f"{_tong_tiet} tiết/tuần"),
+        ("navy", "④", f"{_co(_da_xep)}{len(_kq.lessons)} tiết" if _da_xep else "Chưa xếp", "Xếp lịch & kết quả",
+         "Đã có thời khoá biểu" if _da_xep else "Bấm Xếp thời khoá biểu ở tab ④"),
     ])
 
 # ---------------------------------------------------------------------
@@ -2992,10 +3136,10 @@ if module == "📅 Xếp Thời Khoá Biểu":
     generate = regenerate = False
     if LA_ADMIN:
         tab_cfg, tab_data, tab_activities, tab_constraints = st.tabs([
-            "⚙️ Cấu hình chung",
-            "🏢 Tổ / GV / Lớp / Phòng",
-            "📚 Môn học & phân công",
-            "🗓️ Xếp lịch & Kết quả",
+            "① Cấu hình chung",
+            "② Tổ / GV / Lớp / Phòng",
+            "③ Môn học & phân công",
+            "④ Xếp lịch & Kết quả",
         ])
         # kết quả hiện ngay bên dưới nút "Xếp thời khoá biểu" (cùng tab)
         tab_result = tab_constraints
@@ -3071,7 +3215,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 thu_hien_co = DAY_OPTIONS[:int(num_days)]
                 so_tiet_chieu_toi_da = max(int(periods_per_day) - int(morning_count), 0)
 
-                with st.expander("⚡ Tạo nhanh thời gian biểu cho nhiều khối / nhiều ngày", expanded=False):
+                @st.dialog("⚡ Tạo nhanh thời gian biểu", width="large")
+                def _dlg_tao_tgb():
                     with st.form("form_tao_gio_hoc"):
                         g1, g2 = st.columns(2)
                         with g1:
@@ -3136,6 +3281,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
                             ).reset_index(drop=True)
                             st.session_state.pop("editor_grade_times", None)
                             st.rerun()
+                if st.button("⚡ Tạo nhanh thời gian biểu cho nhiều khối / nhiều ngày…", key="mo_tao_tgb", width="stretch"):
+                    _dlg_tao_tgb()
 
                 excel_io_row("grade_times", "Thoi_gian_bieu", transform=chuan_hoa_bang_gio)
                 st.session_state.grade_times = bang_nhap(
@@ -3691,16 +3838,11 @@ if module == "📅 Xếp Thời Khoá Biểu":
             # thứ tự dòng hiển thị: chèn dòng ngăn "BUỔI SÁNG"/"BUỔI CHIỀU"
             hang_hien_thi = thu_tu_tiet_co_ngan_buoi(config)
 
-            _ma_mon_hd = {
-                _chuoi_o(r.get("Tên hoạt động")): _chuoi_o(r.get("Môn"))
-                for _, r in st.session_state.activities.iterrows()
-            } if "Môn" in st.session_state.activities.columns else {}
             _ten_lop_id = {c.id: c.name for c in classes}
 
             def mon_cua(lesson) -> str:
                 """Tên môn chuẩn của 1 tiết (không tên GV, không tên lớp)."""
-                return ten_mon_chuan(lesson.activity_name, [_ten_lop_id.get(x, x) for x in lesson.class_ids],
-                                     _ma_mon_hd.get(lesson.activity_name, ""))
+                return ten_mon_tiet(lesson, _ten_lop_id)
 
             def xay_grid_cho_lop(c, chi_mon: bool = False):
                 row_labels = [
@@ -3726,7 +3868,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                             teacher_display = ", ".join(
                                 teacher_id_to_name.get(tid, tid) for tid in lesson.teacher_ids
                             )
-                            text = mon_cua(lesson) if chi_mon else f"{lesson.activity_name} ({teacher_display})"
+                            text = mon_cua(lesson) if chi_mon else f"{mon_cua(lesson)} ({teacher_display})"
                             gio = cell_times_by_class[c.id].get((lesson.day, lesson.period))
                             grid.loc[row_label, col_label] = f"{text} · {gio}" if gio else text
                 return grid
@@ -3744,73 +3886,41 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 return luoi[(luoi != "").any(axis=1)]
 
             # ---------------- Xuất kết quả: PDF & Excel ----------------
-            exp_c1, exp_c2, exp_c3, exp_c4 = st.columns(4)
-            with exp_c1:
-                pdf_bytes = timetable_to_pdf_bytes(
-                    classes, config, result.lessons, day_col_labels, teacher_id_to_name,
-                    dept_free_sessions=result.department_free_sessions,
-                    school_name=school_name,
-                    period_labels_by_class=period_labels_by_class,
-                    cell_times_by_class=cell_times_by_class,
-                    off_slots_by_class=off_slots_by_class,
-                )
+            # Hiển thị + xuất: 1 công tắc 'Hiện tên giáo viên' dùng chung cho xem theo lớp và file xuất
+            x1, x2, x3 = st.columns([1.3, 1, 1], vertical_alignment="center")
+            co_gv = x1.toggle("👤 Hiện tên giáo viên trong ô", value=False, key="tkb_hien_gv",
+                              help="Tắt: mỗi ô chỉ ghi tên môn chuẩn. Áp dụng cho xem theo lớp, PDF và Excel.")
+            with x2:
                 st.download_button(
-                    "📄 Xuất PDF thời khoá biểu", data=pdf_bytes,
-                    file_name="thoi_khoa_bieu.pdf", mime="application/pdf",
-                    type="primary", width="stretch",
-                )
-            with exp_c2:
-                xls_buf = io.BytesIO()
-                with pd.ExcelWriter(xls_buf, engine="openpyxl") as writer:
-                    for c in classes:
-                        xay_grid_cho_lop(c).to_excel(writer, sheet_name=c.name[:31])
-                st.download_button(
-                    "📊 Xuất Excel thời khoá biểu", data=xls_buf.getvalue(),
-                    file_name="thoi_khoa_bieu.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    width="stretch",
-                )
-            with exp_c3:
-                st.download_button(
-                    "📘 PDF lớp — chỉ tên môn",
+                    "📄 Xuất PDF TKB lớp",
                     data=timetable_to_pdf_bytes(
                         classes, config, result.lessons, day_col_labels, teacher_id_to_name,
+                        dept_free_sessions=result.department_free_sessions if co_gv else None,
                         school_name=school_name, period_labels_by_class=period_labels_by_class,
                         cell_times_by_class=cell_times_by_class, off_slots_by_class=off_slots_by_class,
-                        ten_hien_thi=mon_cua),
-                    file_name="tkb_lop_ten_mon.pdf", mime="application/pdf", width="stretch",
-                    help="TKB từng lớp, mỗi ô chỉ ghi tên môn (không ghi giáo viên).")
-            with exp_c4:
-                xls_mon = io.BytesIO()
-                with pd.ExcelWriter(xls_mon, engine="openpyxl") as writer:
+                        ten_hien_thi=None if co_gv else mon_cua, ten_mon=mon_cua),
+                    file_name="thoi_khoa_bieu_lop.pdf", mime="application/pdf", type="primary", width="stretch",
+                    help="Mỗi lớp 1 trang ngang.")
+            with x3:
+                xls_buf = io.BytesIO()
+                with pd.ExcelWriter(xls_buf, engine="openpyxl") as writer:
                     xay_luoi_toan_truong().to_excel(writer, sheet_name="Toàn trường")
                     for c in classes:
-                        xay_grid_cho_lop(c, chi_mon=True).to_excel(writer, sheet_name=c.name[:31])
+                        xay_grid_cho_lop(c, chi_mon=not co_gv).to_excel(writer, sheet_name=c.name[:31])
                 st.download_button(
-                    "📘 Excel lớp — chỉ tên môn", data=xls_mon.getvalue(), file_name="tkb_lop_ten_mon.xlsx",
+                    "📊 Xuất Excel TKB", data=xls_buf.getvalue(), file_name="thoi_khoa_bieu.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
-                    help="Sheet 'Toàn trường' (dòng = Thứ · Tiết, cột = lớp) + 1 sheet mỗi lớp; chỉ tên môn.")
+                    help="Sheet 'Toàn trường' (dòng = Thứ · Tiết, cột = lớp) + mỗi lớp 1 sheet.")
 
-            st.write("")
-            che_do_xem = st.radio("Xem theo", ["🏫 Lớp", "📘 Lớp — chỉ tên môn", "🗂️ Toàn trường — tên môn",
-                                               "👤 Giáo viên"], horizontal=True,
-                                  key="tkb_che_do_xem", label_visibility="collapsed")
-            if che_do_xem == "📘 Lớp — chỉ tên môn":
-                ten_lop_chon = st.selectbox("Chọn lớp", [c.name for c in classes], key="tkb_chon_lop_mon")
+            che_do_xem = st.radio(
+                "Xem theo", ["🏫 Theo lớp", "🗂️ Toàn trường", "👤 Theo giáo viên"], horizontal=True,
+                key="tkb_xem", label_visibility="collapsed")
+            if che_do_xem == "🏫 Theo lớp":
+                ten_lop_chon = st.selectbox("Chọn lớp", [c.name for c in classes], key="tkb_chon_lop")
                 c = next(x for x in classes if x.name == ten_lop_chon)
-                st.markdown(bang_tkb_html(xay_grid_cho_lop(c, chi_mon=True)), unsafe_allow_html=True)
-            elif che_do_xem == "🗂️ Toàn trường — tên môn":
+                st.markdown(bang_tkb_html(xay_grid_cho_lop(c, chi_mon=not co_gv)), unsafe_allow_html=True)
+            elif che_do_xem == "🗂️ Toàn trường":
                 st.dataframe(xay_luoi_toan_truong(), width="stretch", height=min(35 * 60, 900))
-            elif che_do_xem == "🏫 Lớp":
-                if len(classes) <= 12:
-                    class_tabs = st.tabs([c.name for c in classes])
-                    for tab, c in zip(class_tabs, classes):
-                        with tab:
-                            st.markdown(bang_tkb_html(xay_grid_cho_lop(c)), unsafe_allow_html=True)
-                else:
-                    ten_lop_chon = st.selectbox("Chọn lớp", [c.name for c in classes], key="tkb_chon_lop")
-                    c = next(x for x in classes if x.name == ten_lop_chon)
-                    st.markdown(bang_tkb_html(xay_grid_cho_lop(c)), unsafe_allow_html=True)
             else:
                 ds_tid = sorted(_gv_co_tiet, key=lambda t: teacher_id_to_name.get(t, t))
                 tid_chon = st.selectbox("Chọn giáo viên", ds_tid, key="tkb_chon_gv",
@@ -3819,7 +3929,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     lop_ten = {c.id: c.name for c in classes}
                     luoi_gv, _ = luoi_tkb(
                         result, classes, config, lambda l: tid_chon in l.teacher_ids,
-                        lambda l: f"{l.activity_name} — {', '.join(lop_ten.get(x, x) for x in l.class_ids)}",
+                        lambda l: f"{mon_cua(l)} — {', '.join(lop_ten.get(x, x) for x in l.class_ids)}",
                         st.session_state.get("grade_times"), tuan_bat_dau,
                     )
                     st.caption(f"{sum(1 for l in result.lessons if tid_chon in l.teacher_ids)} tiết/tuần")
@@ -4366,7 +4476,7 @@ elif module == "🔄 Phân Công Dạy Thay":
         if not ket_qua_tkb or ket_qua_tkb.status in ("INFEASIBLE", "ERROR"):
             st.info(
                 "⚠️ Chưa có thời khoá biểu nào được xếp thành công. Sang module "
-                "\"📅 Xếp Thời Khoá Biểu\" → tab \"🗓️ Xếp lịch & Kết quả\" → bấm "
+                "\"📅 Xếp Thời Khoá Biểu\" → tab \"④ Xếp lịch & Kết quả\" → bấm "
                 "\"🗓️ Xếp thời khoá biểu\" trước, rồi quay lại đây."
             )
         else:
@@ -4428,7 +4538,7 @@ elif module == "🔄 Phân Công Dạy Thay":
                         lop_ten = ", ".join(class_id_to_name.get(cid, cid) for cid in lesson.class_ids)
                         st.markdown(
                             f'<div class="constraint-row"><b>Tiết {lesson.period}</b> — Lớp {lop_ten} '
-                            f'— Môn: {lesson.activity_name}</div>',
+                            f'— Môn: {html.escape(ten_mon_tiet(lesson))}</div>',
                             unsafe_allow_html=True,
                         )
 
@@ -4459,7 +4569,7 @@ elif module == "🔄 Phân Công Dạy Thay":
                             gv_thay_ten = lua_chon.split(" ⭐")[0]
 
                         phan_cong_tam.append({
-                            "tiet": lesson.period, "lop": lop_ten, "mon": lesson.activity_name,
+                            "tiet": lesson.period, "lop": lop_ten, "mon": ten_mon_tiet(lesson),
                             "gv_nghi": gv_nghi_ten, "gv_thay": gv_thay_ten,
                         })
 
@@ -5068,7 +5178,7 @@ elif module == "👤 Lịch của tôi":
                 luoi, gio_o = luoi_tkb(
                     kq, st.session_state.result_classes, st.session_state.result_config,
                     lambda l: tid in l.teacher_ids,
-                    lambda l: f"{l.activity_name} — {', '.join(lop_ten.get(c, c) for c in l.class_ids)}",
+                    lambda l: f"{ten_mon_tiet(l)} — {', '.join(lop_ten.get(c, c) for c in l.class_ids)}",
                     gt_df, tuan,
                 )
                 so_tiet = sum(1 for l in kq.lessons if tid in l.teacher_ids)
@@ -5077,7 +5187,7 @@ elif module == "👤 Lịch của tôi":
                 bai_gv = [
                     l.model_copy(update={
                         "class_ids": ["__gv__"], "teacher_ids": [],
-                        "activity_name": f"{l.activity_name} — {', '.join(lop_ten.get(c, c) for c in l.class_ids)}",
+                        "activity_name": f"{ten_mon_tiet(l)} — {', '.join(lop_ten.get(c, c) for c in l.class_ids)}",
                     })
                     for l in kq.lessons if tid in l.teacher_ids
                 ]
@@ -5113,7 +5223,7 @@ elif module == "👤 Lịch của tôi":
                 luoi, gio_o = luoi_tkb(
                     kq, st.session_state.result_classes, st.session_state.result_config,
                     lambda l: lop_obj.id in l.class_ids,
-                    lambda l: f"{l.activity_name} ({', '.join(ten_gv_theo_id.get(t, t) for t in l.teacher_ids)})",
+                    lambda l: f"{ten_mon_tiet(l)} ({', '.join(ten_gv_theo_id.get(t, t) for t in l.teacher_ids)})",
                     gt_df, tuan,
                 )
                 st.markdown(bang_tkb_html(luoi), unsafe_allow_html=True)
@@ -5124,6 +5234,7 @@ elif module == "👤 Lịch của tôi":
                     data=timetable_to_pdf_bytes(
                         [lop_obj], cfg_kq, kq.lessons, {d: nhan_ngay_thuc_te(d, tuan) for d in cfg_kq.days},
                         ten_gv_theo_id, school_name=school_name, cell_times_by_class={lop_obj.id: gio_o},
+                        ten_mon=ten_mon_tiet,
                     ),
                 )
 
