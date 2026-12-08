@@ -77,6 +77,64 @@ def df_to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Data") -> bytes:
 from xml.sax.saxutils import escape as _xml_escape
 
 
+BANG_MAU_MON = ["#E0F2FE", "#DCFCE7", "#FEF3C7", "#FCE7F3", "#EDE9FE", "#FFE4E6", "#CCFBF1", "#FEF9C3",
+                "#E0E7FF", "#FFEDD5", "#ECFCCB", "#F3E8FF", "#CFFAFE", "#FAE8FF", "#E2E8F0", "#D1FAE5"]
+VIEN_MAU_MON = ["#0284C7", "#16A34A", "#D97706", "#DB2777", "#7C3AED", "#E11D48", "#0D9488", "#CA8A04",
+                "#4F46E5", "#EA580C", "#65A30D", "#9333EA", "#0891B2", "#C026D3", "#475569", "#059669"]
+
+
+def _mau_mon(ten: str, bang: dict) -> int:
+    """Mỗi môn 1 màu cố định trong trang (theo thứ tự gặp)."""
+    if ten not in bang:
+        bang[ten] = len(bang) % len(BANG_MAU_MON)
+    return bang[ten]
+
+
+def _ve_logo(c, x, y, r, logo: bytes | None):
+    """Logo trường (ảnh tải lên) hoặc biểu tượng mặc định: huy hiệu tròn hình mái trường + quyển sách."""
+    from reportlab.lib.utils import ImageReader
+    if logo:
+        try:
+            c.saveState()
+            c.setFillColor(colors.white)
+            c.circle(x, y, r + 3, stroke=0, fill=1)
+            c.drawImage(ImageReader(io.BytesIO(logo)), x - r, y - r, 2 * r, 2 * r, mask="auto",
+                        preserveAspectRatio=True, anchor="c")
+            c.restoreState()
+            return
+        except Exception:
+            pass
+    c.saveState()
+    c.setFillColor(colors.white)
+    c.circle(x, y, r, stroke=0, fill=1)
+    c.setFillColor(colors.HexColor("#0284C7"))
+    c.circle(x, y, r * 0.84, stroke=0, fill=1)
+    c.setFillColor(colors.white)   # mái trường
+    p = c.beginPath()
+    p.moveTo(x - r * 0.55, y + r * 0.05); p.lineTo(x, y + r * 0.5); p.lineTo(x + r * 0.55, y + r * 0.05); p.close()
+    c.drawPath(p, stroke=0, fill=1)
+    c.rect(x - r * 0.42, y - r * 0.45, r * 0.84, r * 0.5, stroke=0, fill=1)
+    c.setFillColor(colors.HexColor("#0284C7"))
+    c.rect(x - r * 0.1, y - r * 0.45, r * 0.2, r * 0.3, stroke=0, fill=1)   # cửa
+    c.circle(x, y + r * 0.2, r * 0.09, stroke=0, fill=1)
+    c.restoreState()
+
+
+def _chu_vua(c, text, font, size, max_w, min_size=6):
+    while size > min_size and c.stringWidth(text, font, size) > max_w:
+        size -= 0.5
+    return size
+
+
+def _xuong_dong(c, text, font, size, max_w, max_dong=3):
+    from reportlab.lib.utils import simpleSplit
+    dong = simpleSplit(text, font, size, max_w)
+    if len(dong) > max_dong:
+        dong = dong[:max_dong]
+        dong[-1] = dong[-1].rstrip() + "…"
+    return dong
+
+
 def timetable_to_pdf_bytes(
     classes, config, lessons, day_names, teacher_id_to_name,
     dept_free_sessions=None, school_name: str = "",
@@ -86,148 +144,247 @@ def timetable_to_pdf_bytes(
     tien_to_tieu_de: str = "Lớp",
     ten_hien_thi=None,
     ten_mon=None,
+    ap_dung_tu: str = "",
+    gvcn_by_class: dict | None = None,
+    logo: bytes | None = None,
 ) -> bytes:
-    """cell_times_by_class: {class_id: {(day, period): "07:15–08:00"}} — giờ học
-    ghi trong từng ô khi giờ của 1 tiết khác nhau giữa các ngày.
-    off_slots_by_class: {class_id: {(day, period)}} — ô mà khối của lớp đó
-    KHÔNG học theo thời gian biểu (hiện chữ 'nghỉ' thay vì '—')."""
+    """Mỗi lớp (hoặc GV) 1 trang A4 ngang: băng tiêu đề có logo, bảng nổi 3D, màu theo môn, chú thích môn.
+    ten_hien_thi(lesson): chỉ ghi chuỗi này (không tên GV); ten_mon(lesson): tên môn chuẩn (kèm tên GV bên dưới).
+    cell_times_by_class / off_slots_by_class: giờ ghi trong ô / ô khối không học."""
+    from reportlab.pdfgen import canvas as _cv
     _ensure_fonts()
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buf, pagesize=landscape(A4),
-        leftMargin=1.1 * cm, rightMargin=1.1 * cm, topMargin=1.1 * cm, bottomMargin=1.1 * cm,
-    )
-    usable_width = doc.width
-
-    base_styles = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "TitleVN", parent=base_styles["Title"], fontName="VN-Bold",
-        fontSize=18, textColor=NAVY_HEX, spaceAfter=4, alignment=0,
-    )
-    sub_style = ParagraphStyle(
-        "SubVN", parent=base_styles["Normal"], fontName="VN",
-        fontSize=10, textColor=TEXT_GRAY_HEX, spaceAfter=10,
-    )
-    class_title_style = ParagraphStyle(
-        "ClassVN", parent=base_styles["Heading2"], fontName="VN-Bold",
-        fontSize=13, textColor=colors.white, backColor=NAVY_HEX,
-        spaceAfter=8, spaceBefore=2, leftIndent=6, borderPadding=(6, 6, 6, 6),
-    )
-    cell_style = ParagraphStyle(
-        "CellVN", parent=base_styles["Normal"], fontName="VN",
-        fontSize=8, leading=10, textColor=TEXT_GRAY_HEX, alignment=1,
-    )
-    period_style = ParagraphStyle(
-        "PeriodVN", parent=cell_style, fontName="VN-Bold", textColor=NAVY_HEX,
-    )
-    header_cell_style = ParagraphStyle(
-        "HeadCellVN", parent=base_styles["Normal"], fontName="VN-Bold",
-        fontSize=9, leading=11, textColor=colors.white, alignment=1,
-    )
-
-    divider_style = ParagraphStyle(
-        "DividerVN", parent=base_styles["Normal"], fontName="VN-Bold",
-        fontSize=8.5, leading=11, textColor=NAVY_HEX, alignment=1,
-    )
-    DIVIDER_BG_HEX = colors.HexColor("#E7ECF3")
-
-    elements = []
+    W, H = landscape(A4)
+    c = _cv.Canvas(buf, pagesize=(W, H))
+    c.setTitle(("Thời khoá biểu " + (school_name or "")).strip())
+    M = 1.0 * cm
+    XANH, XANH_D, NAVY_ = colors.HexColor("#0EA5E9"), colors.HexColor("#0369A1"), colors.HexColor("#0B3A5B")
+    days = list(config.days)
     periods = list(range(1, config.periods_per_day + 1))
-    days = config.days
+    sang = [p for p in periods if p in config.morning_periods]
+    chieu = [p for p in periods if p in config.afternoon_periods]
+    khac = [p for p in periods if p not in sang and p not in chieu]
+    la_lop = tien_to_tieu_de.strip().lower() == "lớp"
 
-    def _rows_with_session_dividers():
-        morning = [p for p in periods if p in config.morning_periods]
-        afternoon = [p for p in periods if p in config.afternoon_periods]
-        other = [p for p in periods if p not in config.morning_periods and p not in config.afternoon_periods]
-        rows = []
-        if morning:
-            rows.append(("divider", "BUỔI SÁNG"))
-            rows.extend(("period", p) for p in morning)
-        if afternoon:
-            rows.append(("divider", "BUỔI CHIỀU"))
-            rows.extend(("period", p) for p in afternoon)
-        for p in other:
-            rows.append(("period", p))
-        return rows
+    for c_obj in classes:
+        labels = (period_labels_by_class or {}).get(c_obj.id, {})
+        times = (cell_times_by_class or {}).get(c_obj.id, {})
+        off = (off_slots_by_class or {}).get(c_obj.id, set())
+        o = {}
+        for l in lessons:
+            if c_obj.id in l.class_ids and l.day in days and l.period in periods:
+                if ten_hien_thi is not None:
+                    o[(l.day, l.period)] = (str(ten_hien_thi(l)), "")
+                else:
+                    mon = str(ten_mon(l) if ten_mon else l.activity_name)
+                    gv = ", ".join(teacher_id_to_name.get(t, t) for t in l.teacher_ids)
+                    o[(l.day, l.period)] = (mon, gv)
+        # hàng bỏ trống hoàn toàn (không tiết, không giờ, không học) -> bỏ để bảng gọn
+        def _co_dung(p):
+            return any((d, p) in o or (d, p) in times or (d, p) not in off for d in days)
+        hang = []
+        for nhan, ds in (("BUỔI SÁNG", sang), ("BUỔI CHIỀU", chieu), ("", khac)):
+            ds = [p for p in ds if _co_dung(p)]
+            if ds:
+                if nhan:
+                    hang.append(("ngan", nhan))
+                hang.extend(("tiet", p) for p in ds)
 
-    header_title = (f"{school_name} — " if school_name else "") + "Thời Khoá Biểu"
-    elements.append(Paragraph(header_title, title_style))
-    if dept_free_sessions:
-        free_txt = " · ".join(f"{k}: {v}" for k, v in dept_free_sessions.items())
-        elements.append(Paragraph(f"Buổi trống chung theo tổ chuyên môn: {free_txt}", sub_style))
-    else:
-        elements.append(Spacer(1, 6))
+        # ---------- băng tiêu đề ----------
+        hb = 2.55 * cm
+        top = H - M
+        c.setFillColor(colors.Color(0.04, 0.23, 0.36, alpha=0.18))   # bóng dưới băng
+        c.roundRect(M + 2, top - hb - 3, W - 2 * M, hb, 14, stroke=0, fill=1)
+        c.saveState()
+        pb = c.beginPath(); pb.roundRect(M, top - hb, W - 2 * M, hb, 14); c.clipPath(pb, stroke=0)
+        for i in range(24):   # nền chuyển màu xanh da trời
+            t = i / 23
+            c.setFillColor(colors.Color(0.012 + 0.21 * t, 0.41 + 0.33 * t, 0.63 + 0.31 * t))
+            c.rect(M + (W - 2 * M) * i / 24, top - hb, (W - 2 * M) / 24 + 0.5, hb, stroke=0, fill=1)
+        c.setFillColor(colors.Color(1, 1, 1, alpha=0.13))
+        c.circle(W - M - 2.2 * cm, top + 0.2 * cm, 2.4 * cm, stroke=0, fill=1)
+        c.circle(W - M - 9.5 * cm, top - hb - 0.5 * cm, 1.4 * cm, stroke=0, fill=1)
+        c.setFillColor(colors.Color(1, 1, 1, alpha=0.10))
+        c.rect(M, top - hb * 0.42, W - 2 * M, hb * 0.42, stroke=0, fill=1)
+        c.restoreState()
+        _ve_logo(c, M + 1.25 * cm, top - hb / 2, 0.85 * cm, logo)
+        c.setFillColor(colors.white)
+        c.setFont("VN-Bold", 21)
+        c.drawString(M + 2.45 * cm, top - 1.05 * cm, "THỜI KHOÁ BIỂU")
+        c.setFont("VN", 10)
+        dong2 = " · ".join(x for x in [school_name, f"Áp dụng từ {ap_dung_tu}" if ap_dung_tu else ""] if x)
+        c.drawString(M + 2.47 * cm, top - 1.6 * cm, dong2 or "Năm học hiện hành")
+        gvcn = (gvcn_by_class or {}).get(c_obj.id) or (gvcn_by_class or {}).get(c_obj.name)
+        if gvcn:
+            c.setFont("VN", 9)
+            c.setFillColor(colors.HexColor("#E0F2FE"))
+            c.drawString(M + 2.47 * cm, top - 2.12 * cm, f"Giáo viên chủ nhiệm: {gvcn}")
+        # huy hiệu tên lớp / GV (thẻ trắng nổi)
+        nhan_lon = f"LỚP {c_obj.name}" if la_lop else str(c_obj.name)
+        bw = 6.2 * cm
+        bx, by, bh = W - M - bw - 0.5 * cm, top - hb + 0.42 * cm, hb - 0.84 * cm
+        c.setFillColor(colors.Color(0, 0.2, 0.35, alpha=0.25))
+        c.roundRect(bx + 2, by - 3, bw, bh, 10, stroke=0, fill=1)
+        c.setFillColor(colors.white)
+        c.roundRect(bx, by, bw, bh, 10, stroke=0, fill=1)
+        c.setFillColor(XANH_D)
+        if not la_lop:
+            c.setFont("VN", 7.5)
+            c.drawCentredString(bx + bw / 2, by + bh - 0.42 * cm, tien_to_tieu_de.upper())
+        fs = _chu_vua(c, nhan_lon, "VN-Bold", 20 if la_lop else 14, bw - 0.6 * cm)
+        c.setFont("VN-Bold", fs)
+        c.drawCentredString(bx + bw / 2, by + bh / 2 - fs / 3 - (2 if not la_lop else 0), nhan_lon)
 
-    for idx, c in enumerate(classes):
-        elements.append(Paragraph(f"{tien_to_tieu_de} {c.name}".strip(), class_title_style))
-
-        labels_for_c = (period_labels_by_class or {}).get(c.id, {})
-        times_for_c = (cell_times_by_class or {}).get(c.id, {})
-        off_for_c = (off_slots_by_class or {}).get(c.id, set())
-
-        grid = {p: {d: "" for d in days} for p in periods}
-        for lesson in lessons:
-            if c.id in lesson.class_ids and lesson.period in grid and lesson.day in grid[lesson.period]:
-                if ten_hien_thi is not None:   # chỉ tên môn, không ghi GV
-                    grid[lesson.period][lesson.day] = _xml_escape(str(ten_hien_thi(lesson)))
-                    continue
-                t_names = ", ".join(teacher_id_to_name.get(tid, tid) for tid in lesson.teacher_ids)
-                text = _xml_escape(str(ten_mon(lesson) if ten_mon else lesson.activity_name))
-                if t_names:
-                    text += f"<br/><font size=7 color='#5A6B80'>{t_names}</font>"
-                grid[lesson.period][lesson.day] = text
-
-        header_row = [Paragraph("Tiết", header_cell_style)] + [
-            Paragraph(day_names.get(d, str(d)), header_cell_style) for d in days
-        ]
-        data_rows = [header_row]
-        divider_row_indices = []
-        for item_type, val in _rows_with_session_dividers():
-            if item_type == "divider":
-                data_rows.append([Paragraph(val, divider_style)] + [""] * len(days))
-                divider_row_indices.append(len(data_rows) - 1)
+        # ---------- bảng ----------
+        y0 = top - hb - 0.45 * cm
+        chan = 1.55 * cm   # chỗ cho chú thích + chân trang
+        rong_tiet = 2.3 * cm
+        x0 = M
+        rong = W - 2 * M
+        rong_ngay = (rong - rong_tiet) / max(len(days), 1)
+        cao_dau, cao_ngan = 0.78 * cm, 0.5 * cm
+        so_tiet = sum(1 for h in hang if h[0] == "tiet")
+        so_ngan = len(hang) - so_tiet
+        cao_o = max(min((y0 - M - chan - cao_dau - so_ngan * cao_ngan) / max(so_tiet, 1), 1.55 * cm), 0.62 * cm)
+        cao_bang = cao_dau + so_ngan * cao_ngan + so_tiet * cao_o
+        # bóng đổ 3D (nhiều lớp mờ dần) + khung bo góc
+        for k, a in ((7, .05), (5, .07), (3, .10), (1.5, .14)):
+            c.setFillColor(colors.Color(0.04, 0.23, 0.36, alpha=a))
+            c.roundRect(x0 + k * 0.6, y0 - cao_bang - k, rong, cao_bang, 12, stroke=0, fill=1)
+        c.setFillColor(colors.white)
+        c.roundRect(x0, y0 - cao_bang, rong, cao_bang, 12, stroke=0, fill=1)
+        # hàng tiêu đề ngày
+        c.saveState()
+        p_ = c.beginPath(); p_.roundRect(x0, y0 - cao_bang, rong, cao_bang, 12); c.clipPath(p_, stroke=0)
+        c.setFillColor(XANH_D)
+        c.rect(x0, y0 - cao_dau, rong, cao_dau, stroke=0, fill=1)
+        c.setFillColor(colors.Color(1, 1, 1, alpha=0.12))
+        c.rect(x0, y0 - cao_dau * 0.45, rong, cao_dau * 0.45, stroke=0, fill=1)
+        c.setFillColor(colors.white)
+        c.setFont("VN-Bold", 9.5)
+        c.drawCentredString(x0 + rong_tiet / 2, y0 - cao_dau / 2 - 3.3, "Tiết")
+        for j, d in enumerate(days):
+            cx = x0 + rong_tiet + rong_ngay * (j + 0.5)
+            ten_ngay = str(day_names.get(d, d))
+            c.setFont("VN-Bold", _chu_vua(c, ten_ngay, "VN-Bold", 10, rong_ngay - 6))
+            c.drawCentredString(cx, y0 - cao_dau / 2 - 3.4, ten_ngay)
+        y = y0 - cao_dau
+        mau = {}
+        dem_mon = {}
+        for loai, v in hang:
+            if loai == "ngan":
+                c.setFillColor(colors.HexColor("#E0F2FE"))
+                c.rect(x0, y - cao_ngan, rong, cao_ngan, stroke=0, fill=1)
+                c.setFillColor(XANH_D)
+                c.setFont("VN-Bold", 7.5)
+                c.drawString(x0 + 0.35 * cm, y - cao_ngan / 2 - 2.6, ("☀  " if "SÁNG" in v else "☾  ") + v)
+                y -= cao_ngan
                 continue
-            p = val
-            p_label = labels_for_c.get(p, f"Tiết {p}")
-            row = [Paragraph(p_label, period_style)]
-            for d in days:
-                text = grid[p][d]
-                gio = times_for_c.get((d, p))
-                if gio:
-                    gio_html = f"<font size=6.5 color='#2C5282'>{gio}</font>"
-                    text = f"{text}<br/>{gio_html}" if text else gio_html
-                if not text:
-                    text = "<font color='#A0AABB'>nghỉ</font>" if (d, p) in off_for_c else "—"
-                row.append(Paragraph(text, cell_style))
-            data_rows.append(row)
+            p = v
+            # cột tiết: số tiết trong vòng tròn + giờ
+            c.setFillColor(colors.HexColor("#F5FAFF"))
+            c.rect(x0, y - cao_o, rong_tiet, cao_o, stroke=0, fill=1)
+            nhan_t = labels.get(p, f"Tiết {p}")
+            gio_t = nhan_t.split("(", 1)[1].rstrip(")") if "(" in nhan_t else ""
+            c.setFillColor(XANH)
+            c.circle(x0 + 0.5 * cm, y - cao_o / 2, 0.27 * cm, stroke=0, fill=1)
+            c.setFillColor(colors.white)
+            c.setFont("VN-Bold", 9)
+            c.drawCentredString(x0 + 0.5 * cm, y - cao_o / 2 - 3.2, str(p))
+            c.setFillColor(NAVY_)
+            c.setFont("VN-Bold", 8)
+            c.drawString(x0 + 0.9 * cm, y - cao_o / 2 + (1 if gio_t else -3), f"Tiết {p}")
+            if gio_t:
+                c.setFont("VN", 6.6)
+                c.setFillColor(colors.HexColor("#E11D48"))
+                c.drawString(x0 + 0.9 * cm, y - cao_o / 2 - 7, gio_t.replace("–", "-"))
+            for j, d in enumerate(days):
+                cx = x0 + rong_tiet + rong_ngay * j
+                pad = 2.2
+                if (d, p) in o:
+                    mon, gv = o[(d, p)]
+                    k = _mau_mon(mon, mau)
+                    dem_mon[mon] = dem_mon.get(mon, 0) + 1
+                    c.setFillColor(colors.HexColor("#D4E3F0"))   # bóng ô (nổi nhẹ)
+                    c.roundRect(cx + pad + 0.8, y - cao_o + pad - 1.2, rong_ngay - 2 * pad, cao_o - 2 * pad, 5, stroke=0, fill=1)
+                    c.setFillColor(colors.HexColor(BANG_MAU_MON[k]))
+                    c.roundRect(cx + pad, y - cao_o + pad, rong_ngay - 2 * pad, cao_o - 2 * pad, 5, stroke=0, fill=1)
+                    c.setFillColor(colors.HexColor(VIEN_MAU_MON[k]))
+                    c.roundRect(cx + pad, y - cao_o + pad, 2.6, cao_o - 2 * pad, 1.3, stroke=0, fill=1)
+                    gio = times.get((d, p), "")
+                    fs = 9.5 if cao_o > 1.0 * cm else 8.2
+                    dong = _xuong_dong(c, mon, "VN-Bold", fs, rong_ngay - 12, 2)
+                    phu = [x for x in (gv, gio) if x]
+                    tong_cao = len(dong) * (fs + 1) + len(phu) * 8
+                    ty = y - cao_o / 2 + tong_cao / 2 - fs + 1
+                    c.setFillColor(NAVY_)
+                    c.setFont("VN-Bold", fs)
+                    for dd in dong:
+                        c.drawCentredString(cx + rong_ngay / 2 + 1, ty, dd)
+                        ty -= fs + 1
+                    for x_, mau_x in zip(phu, ["#475569", "#E11D48"] if gv else ["#E11D48"]):
+                        c.setFont("VN", 6.8)
+                        c.setFillColor(colors.HexColor(mau_x))
+                        c.drawCentredString(cx + rong_ngay / 2 + 1, ty + 1,
+                                            _xuong_dong(c, x_, "VN", 6.8, rong_ngay - 10, 1)[0])
+                        ty -= 8
+                elif (d, p) in off:
+                    c.setFillColor(colors.HexColor("#F8FAFC"))
+                    c.rect(cx, y - cao_o, rong_ngay, cao_o, stroke=0, fill=1)
+                    c.setStrokeColor(colors.HexColor("#E2E8F0")); c.setLineWidth(0.5)
+                    for t in range(-int(cao_o), int(rong_ngay), 9):
+                        x1, y1 = cx + max(t, 0), y - cao_o + max(-t, 0)
+                        x2 = cx + min(t + cao_o, rong_ngay)
+                        c.line(x1, y1, x2, y1 + (x2 - x1))
+                elif (d, p) in times:
+                    c.setFont("VN", 6.8)
+                    c.setFillColor(colors.HexColor("#94A3B8"))
+                    c.drawCentredString(cx + rong_ngay / 2, y - cao_o / 2 - 2, times[(d, p)])
+            c.setStrokeColor(colors.HexColor("#E2ECF5")); c.setLineWidth(0.6)
+            c.line(x0, y - cao_o, x0 + rong, y - cao_o)
+            y -= cao_o
+        c.setStrokeColor(colors.HexColor("#E2ECF5")); c.setLineWidth(0.6)
+        for j in range(len(days) + 1):
+            xx = x0 + rong_tiet + rong_ngay * j
+            c.line(xx, y0 - cao_dau, xx, y0 - cao_bang)
+        c.restoreState()
+        c.setStrokeColor(colors.HexColor("#BAE6FD")); c.setLineWidth(1)
+        c.roundRect(x0, y0 - cao_bang, rong, cao_bang, 12, stroke=1, fill=0)
 
-        has_time_labels = any(
-            "(" in (labels_for_c.get(p, "")) for p in periods
-        )
-        period_col_w = (3.1 if has_time_labels else 1.8) * cm
-        day_col_w = (usable_width - period_col_w) / max(len(days), 1)
-        col_widths = [period_col_w] + [day_col_w] * len(days)
-
-        table_style_cmds = [
-            ("BACKGROUND", (0, 0), (-1, 0), NAVY_HEX),
-            ("GRID", (0, 0), (-1, -1), 0.6, MID_GRAY_HEX),
-            ("BOX", (0, 0), (-1, -1), 1.0, NAVY_HEX),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, LIGHT_GRAY_HEX]),
-            ("TOPPADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ]
-        for r in divider_row_indices:
-            table_style_cmds.append(("SPAN", (0, r), (-1, r)))
-            table_style_cmds.append(("BACKGROUND", (0, r), (-1, r), DIVIDER_BG_HEX))
-
-        table = Table(data_rows, colWidths=col_widths, repeatRows=1)
-        table.setStyle(TableStyle(table_style_cmds))
-        elements.append(table)
-        if idx < len(classes) - 1:
-            elements.append(PageBreak())
-
-    doc.build(elements)
+        # ---------- chú thích môn + chân trang ----------
+        yc = y0 - cao_bang - 0.55 * cm
+        xc = M
+        c.setFont("VN-Bold", 8)
+        c.setFillColor(NAVY_)
+        tong = sum(dem_mon.values())
+        c.drawString(xc, yc, f"Tổng: {tong} tiết/tuần")
+        xc += c.stringWidth(f"Tổng: {tong} tiết/tuần", "VN-Bold", 8) + 12
+        for mon in sorted(dem_mon, key=lambda m: -dem_mon[m]):
+            nhan = f"{mon} ({dem_mon[mon]})"
+            w = c.stringWidth(nhan, "VN", 7.4) + 16
+            if xc + w > W - M:
+                yc -= 0.42 * cm
+                xc = M
+            k = _mau_mon(mon, mau)
+            c.setFillColor(colors.HexColor(BANG_MAU_MON[k]))
+            c.roundRect(xc, yc - 3, w, 11, 5, stroke=0, fill=1)
+            c.setFillColor(colors.HexColor(VIEN_MAU_MON[k]))
+            c.circle(xc + 6, yc + 2.5, 2.4, stroke=0, fill=1)
+            c.setFillColor(NAVY_)
+            c.setFont("VN", 7.4)
+            c.drawString(xc + 11, yc, nhan)
+            xc += w + 5
+        c.setFont("VN", 6.8)
+        c.setFillColor(colors.HexColor("#94A3B8"))
+        chan_trai = "Hệ thống Quản lý Trường học" + (" · " + school_name if school_name else "")
+        c.drawString(M, M * 0.55, chan_trai[:180])
+        c.drawRightString(W - M, M * 0.55, "In từ app Thời khoá biểu")
+        c.showPage()
+    if not classes:
+        c.setFont("VN", 12)
+        c.drawString(M, H / 2, "Không có dữ liệu thời khoá biểu.")
+        c.showPage()
+    c.save()
     return buf.getvalue()
 
 

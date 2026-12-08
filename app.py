@@ -7,6 +7,7 @@ Deploy:      đẩy lên GitHub rồi deploy trên https://share.streamlit.io
 """
 
 import hashlib
+import base64
 import functools
 import html
 import io
@@ -346,9 +347,17 @@ table.tkb tr.tkb-buoi td{ background:var(--chinh-50); color:var(--chinh-d); }
 [role="dialog"] h2{ font-weight:800 !important; color:var(--navy) !important; }
 
 /* thẻ mở phân hệ (nút lớn) */
-.st-key-mo_pk button, [class*="st-key-mo_"] button{ background:linear-gradient(135deg, #F0F9FF, #fff) !important;
-    border:1px dashed #7DD3FC !important; color:var(--chinh-d) !important; }
-[class*="st-key-mo_"] button:hover{ transform:translateY(-2px) rotateX(6deg); }
+/* nút công cụ (hàng nút cạnh tiêu đề, nút mở cửa sổ): cùng 1 kiểu, cùng cỡ, nổi 3D */
+[class*="st-key-cc_"] button, [class*="st-key-mo_"] button{
+    background:linear-gradient(180deg, #FFFFFF 0%, #EFF8FF 100%) !important; border:1px solid #BAE6FD !important;
+    color:var(--chinh-d) !important; min-height:2.1rem !important; height:2.1rem; padding:.15rem .5rem !important;
+    box-shadow:0 2px 0 #D6ECFB, 0 8px 14px -10px rgba(2,132,199,.55) !important; white-space:nowrap; }
+[class*="st-key-cc_"] button p, [class*="st-key-mo_"] button p{ color:var(--chinh-d) !important; font-weight:600 !important;
+    font-size:.82rem !important; overflow:hidden; text-overflow:ellipsis; }
+[class*="st-key-cc_"] button:hover, [class*="st-key-mo_"] button:hover{ transform:translateY(-2px);
+    box-shadow:0 4px 0 #BAE6FD, 0 12px 18px -10px rgba(2,132,199,.6) !important; }
+[class*="st-key-cc_"] [data-testid="stHorizontalBlock"]{ gap:.45rem; }
+[class*="st-key-cc_"] [data-testid="stVerticalBlock"]{ gap:.45rem; }
 
 /* =================== MẬT ĐỘ GỌN (2.5.1): chữ nhỏ, khoảng cách hẹp, ô vừa =================== */
 html{ font-size:14px; }
@@ -524,6 +533,7 @@ def the_khung():
 
 COT_XOA = "🗑 Xoá"
 COT_CO_DINH = "Cố định trước (Thứ:Tiết,...)"
+DONG_TONG = "∑ TỔNG tiết/tuần"   # dòng cộng cuối bảng số tiết (chỉ để xem)
 O_TRONG = "—"   # giá trị hiển thị của ô chọn bỏ trống trong bảng nhập
 
 
@@ -583,7 +593,7 @@ def bang_nhap(df: pd.DataFrame, key: str, nut: str = "💾 Lưu thay đổi", **
                 df_sua[_c] = df_sua[_c].astype(object).where(df_sua[_c].notna(), "")
         df_sua.insert(0, COT_XOA, False)
         kw["column_config"] = {**(kw.get("column_config") or {}), COT_XOA: st.column_config.CheckboxColumn(
-            "🗑", help="Tick các dòng cần xoá rồi bấm '🗑️ Xoá dòng đã đánh dấu' (hoặc Lưu).",
+            "Xoá", help="Tick các dòng cần xoá rồi bấm '🗑️ Xoá dòng đã đánh dấu' (hoặc Lưu).",
             default=False, width=52)}
         if kw.get("column_order"):
             kw["column_order"] = [COT_XOA, *kw["column_order"]]
@@ -612,6 +622,9 @@ def bang_nhap(df: pd.DataFrame, key: str, nut: str = "💾 Lưu thay đổi", **
             _cc["width"] = int(min(max(_dai * 7.4 + 30, 58), 340))
     if cfg_cot:
         kw["column_config"] = cfg_cot
+    _tong_rong = sum(v.get("width") for v in cfg_cot.values() if isinstance(v, dict) and isinstance(v.get("width"), int))
+    if kw.get("width") == "stretch" and _tong_rong and _tong_rong + 80 < 900:
+        kw["width"] = "content"   # giữ đúng độ rộng cột theo nội dung, không kéo giãn cho đầy khung
     kw.setdefault("row_height", 30)
     with st.form(f"form_{wkey}", border=False, enter_to_submit=False):
         moi = st.data_editor(df_sua, key=wkey, **kw)
@@ -679,6 +692,39 @@ def section_header(number: str, title: str, subtitle: str = ""):
     <div class="section-title"><div class="section-badge">{number}</div><h3>{title}</h3></div>
     {sub_html}
     """, unsafe_allow_html=True)
+
+
+def dau_muc(number: str, title: str, subtitle: str = "", so_nut: int = 2, khoa: str = "") -> list:
+    """Tiêu đề mục bên trái, ô nút bên phải (lưới 2 cột, các nút cùng cỡ) -> danh sách ô để đặt nút."""
+    trai, phai = st.columns([2.2, 1], vertical_alignment="center")
+    with trai:
+        section_header(number, title, subtitle)
+    o = []
+    with phai.container(key=f"cc_{khoa or number}"):
+        for _ in range((so_nut + 1) // 2):
+            o.extend(st.columns(2))
+    return o[:so_nut]
+
+
+def tham_so_in() -> dict:
+    """Thông tin in trên mẫu TKB: ngày áp dụng, GVCN từng lớp, logo trường."""
+    ss = st.session_state
+    gvcn = {}
+    gv = ss.get("teachers")
+    if gv is not None and {"Tên giáo viên", "Lớp chủ nhiệm"} <= set(gv.columns):
+        for ten, lops in zip(gv["Tên giáo viên"], gv["Lớp chủ nhiệm"]):
+            for l in pcg.tach_lop(lops):
+                gvcn.setdefault(l, _chuoi_o(ten))
+    lop_id = {c.id: c.name for c in (ss.get("result_classes") or [])}
+    gvcn.update({cid: gvcn[ten] for cid, ten in lop_id.items() if ten in gvcn})
+    logo = None
+    if ss.get("cfg_logo"):
+        try:
+            logo = base64.b64decode(ss["cfg_logo"])
+        except Exception:
+            logo = None
+    d = ss.get("tuan_bat_dau")
+    return dict(ap_dung_tu=d.strftime("%d/%m/%Y") if d else "", gvcn_by_class=gvcn, logo=logo)
 
 
 def lam_sach_bang_nhap(df: pd.DataFrame) -> pd.DataFrame:
@@ -1108,7 +1154,8 @@ def khung_nguon_hoc_sinh(khoa: str):
                 tb.append(f"⚠️ Không đoán được khối của: {', '.join(loi)} — thêm tay vào bảng Lớp học.")
             st.session_state[f"_{khoa}_tb"] = tb
             st.rerun()
-    if st.button("☁️ Lấy danh sách học sinh & lớp từ SharePoint tuyển sinh…", key=f"mo_nguon_hs_{khoa}", width="stretch"):
+    if st.button("☁️ Lấy từ SharePoint…", key=f"mo_nguon_hs_{khoa}", width="stretch",
+                 help="Lấy danh sách học sinh & lớp từ SharePoint tuyển sinh"):
         _dlg_nguon_hs()
 
 
@@ -1510,7 +1557,7 @@ def tao_tep_dang_teams(ss, ten_truong: str, moc) -> tuple[list[tuple[str, bytes]
             gio_lop[c.id], sheet_lop[c.name] = gio, luoi
         tep.append((f"TKB_Lop_{hau_to}.pdf", timetable_to_pdf_bytes(
             classes, cfg, kq.lessons, ngay, ten_gv, school_name=ten_truong, cell_times_by_class=gio_lop,
-            ten_mon=ten_mon_tiet)))
+            ten_mon=ten_mon_tiet, **tham_so_in())))
         tep.append((f"TKB_Lop_{hau_to}.xlsx", _excel_nhieu_sheet(sheet_lop)))
 
         lop_gv, bai_gv, gio_gv, sheet_gv = [], [], {}, {}
@@ -1526,7 +1573,7 @@ def tao_tep_dang_teams(ss, ten_truong: str, moc) -> tuple[list[tuple[str, bytes]
         if lop_gv:
             tep.append((f"TKB_GiaoVien_{hau_to}.pdf", timetable_to_pdf_bytes(
                 lop_gv, cfg, bai_gv, ngay, {}, school_name=ten_truong, cell_times_by_class=gio_gv,
-                tien_to_tieu_de="Thời khoá biểu GV")))
+                tien_to_tieu_de="Thời khoá biểu GV", **tham_so_in())))
             tep.append((f"TKB_GiaoVien_{hau_to}.xlsx", _excel_nhieu_sheet(sheet_gv)))
     else:
         ghi_chu.append("Chưa có thời khoá biểu xếp thành công — không đăng tệp thời khoá biểu.")
@@ -1551,7 +1598,7 @@ def anh_tkb_lop(ss, ds_ten_lop: list[str], ten_truong: str) -> list[tuple[str, b
             continue
         _, gio = luoi_tkb(kq, classes, cfg, lambda l, cid=c.id: cid in l.class_ids, lambda l: "", gt, tuan)
         pdf = timetable_to_pdf_bytes([c], cfg, kq.lessons, ngay, ten_gv, school_name=ten_truong,
-                                     cell_times_by_class={c.id: gio}, ten_mon=ten_mon_tiet)
+                                     cell_times_by_class={c.id: gio}, ten_mon=ten_mon_tiet, **tham_so_in())
         png = teams.pdf_sang_png(pdf)
         if png:
             anh.append((f"Lớp {c.name}", png))
@@ -3282,7 +3329,34 @@ if module == "📅 Xếp Thời Khoá Biểu":
         # ---------------------------------------------------------------------
         with tab_cfg:
             with the_khung():
-                section_header("1", "Cấu hình lịch học")
+                o_ch = dau_muc("1", "Cấu hình lịch học", "<ul><li><i>Tên trường, ngày áp dụng và logo được in trên mẫu TKB.</i></li></ul>",
+                               so_nut=2, khoa="cauhinh")
+
+                @st.dialog("🖼️ Logo trường (in trên thời khoá biểu)", width="medium")
+                def _dlg_logo():
+                    st.markdown("- Ảnh **PNG / JPG**, nên là ảnh vuông, nền trong suốt.\n- *Ảnh được thu nhỏ còn 300 px.*")
+                    if st.session_state.get("cfg_logo"):
+                        st.image(base64.b64decode(st.session_state["cfg_logo"]), width=120)
+                    f_logo = st.file_uploader("Chọn ảnh logo", type=["png", "jpg", "jpeg"], key="up_logo",
+                                              label_visibility="collapsed")
+                    l1, l2 = st.columns(2)
+                    if f_logo is not None and l1.button("💾 Dùng ảnh này", type="primary", width="stretch"):
+                        from PIL import Image
+                        anh = Image.open(f_logo).convert("RGBA")
+                        anh.thumbnail((300, 300))
+                        b_ = io.BytesIO(); anh.save(b_, format="PNG")
+                        st.session_state["cfg_logo"] = base64.b64encode(b_.getvalue()).decode()
+                        st.rerun()
+                    if st.session_state.get("cfg_logo") and l2.button("🗑️ Bỏ logo", width="stretch"):
+                        st.session_state["cfg_logo"] = ""
+                        st.rerun()
+
+                if o_ch[0].button("🖼️ Logo trường…", key="mo_logo", width="stretch"):
+                    _dlg_logo()
+                if st.session_state.get("cfg_logo"):
+                    o_ch[1].image(base64.b64decode(st.session_state["cfg_logo"]), width=40)
+                else:
+                    o_ch[1].caption("*Chưa có logo — dùng biểu tượng mặc định*")
                 c1, c2, c3 = st.columns(3)
                 with c1:
                     num_days = st.selectbox("Số ngày học/tuần", [5, 6], key="cfg_num_days")
@@ -3307,11 +3381,12 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 max_seconds = st.slider(
                     "Thời gian tối đa cho solver tìm lời giải (giây)", 5, 120, key="cfg_max_seconds"
                 )
-                school_name = st.text_input(
-                    "Tên trường (hiển thị trên PDF xuất ra, không bắt buộc)",
+                c4, c5 = st.columns(2)
+                school_name = c4.text_input(
+                    "Tên trường (in trên mẫu TKB)",
                     key="cfg_school_name",
                 )
-                st.session_state.tuan_bat_dau = st.date_input(
+                st.session_state.tuan_bat_dau = c5.date_input(
                     "📆 Ngày bắt đầu áp dụng TKB (Thứ 2 của tuần đầu tiên áp dụng)",
                     value=st.session_state.tuan_bat_dau,
                     help="Ngày này vừa là mốc TKB bắt đầu có hiệu lực, vừa dùng để hiện ngày thực tế "
@@ -3319,11 +3394,11 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 )
 
             with the_khung():
-                section_header(
+                o_tg = dau_muc(
                     "2", "Thời gian biểu theo từng khối",
                     "<ul><li>Mỗi khối, mỗi ngày học những tiết nào, giờ nào. <i>Khối chưa khai báo = học đủ các tiết.</i></li>"
                     f"<li>Buổi chiều đánh số tiếp buổi sáng: tiết {int(morning_count) + 1} là tiết 1 buổi chiều.</li>"
-                    "<li>Lớp có giờ riêng (VD lớp ESL): ghi <b>tên lớp</b> vào cột Khối, VD <i>6.1</i>.</li></ul>",
+                    "<li>Lớp có giờ riêng (VD lớp ESL): ghi <b>tên lớp</b> vào cột Khối, VD <i>6.1</i>.</li></ul>", so_nut=4, khoa="tgb",
                 )
                 st.session_state.grade_times = chuan_hoa_bang_gio(st.session_state.grade_times)
 
@@ -3430,7 +3505,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         st.session_state.grade_times = moi_tg
                         st.rerun()
 
-                q1, q2, q3, q4, _ = st.columns([1.3, 1.1, 1.1, 1.1, 2.4])
+                q1, q2, q3, q4 = o_tg
                 if q1.button("⚡ Tạo nhanh…", key="mo_tao_tgb", width="stretch",
                              help="Sinh giờ học cho nhiều khối / nhiều ngày một lần."):
                     _dlg_tao_tgb()
@@ -3471,8 +3546,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
         # ---------------------------------------------------------------------
         with tab_data:
             with the_khung():
-                section_header("1", "Tổ chuyên môn")
-                excel_io_row("departments", "To_chuyen_mon")
+                excel_io_row("departments", "To_chuyen_mon", cot=dau_muc("1", "Tổ chuyên môn", khoa="to"))
                 st.session_state.departments = bang_nhap(
                     st.session_state.departments, num_rows="dynamic", width="stretch",
                     key="editor_departments",
@@ -3481,12 +3555,11 @@ if module == "📅 Xếp Thời Khoá Biểu":
             dept_names = [d for d in st.session_state.departments["Tên tổ"].dropna().tolist() if d.strip()]
 
             with the_khung():
-                section_header(
+                o_gv = dau_muc(
                     "2", "Giáo viên",
                     "<ul><li><b>Email</b>: email trường — GV đăng nhập, xem lịch của mình.</li>"
-                    "<li><b>Lớp chủ nhiệm</b>: GV xem thêm TKB lớp này. <b>Quyền</b>: <i>có hiệu lực sau khi 📢 Công bố</i>.</li></ul>",
-                )
-                excel_io_row("teachers", "Giao_vien", transform=chuan_hoa_bang_gv)
+                    "<li><b>Lớp chủ nhiệm</b>: GV xem thêm TKB lớp này. <b>Quyền</b>: <i>có hiệu lực sau khi 📢 Công bố</i>.</li></ul>", khoa="gv")
+                excel_io_row("teachers", "Giao_vien", transform=chuan_hoa_bang_gv, cot=o_gv)
                 st.session_state.teachers = bang_nhap(
                     st.session_state.teachers, num_rows="dynamic", width="stretch",
                     key="editor_teachers",
@@ -3505,14 +3578,14 @@ if module == "📅 Xếp Thời Khoá Biểu":
             teacher_names = [t for t in st.session_state.teachers["Tên giáo viên"].dropna().tolist() if t.strip()]
 
             with the_khung():
-                section_header(
+                o_lop = dau_muc(
                     "3", "Lớp học",
                     "<ul><li><b>Nhóm thứ tự</b>: GV dạy nhiều nhóm thì dạy nhóm số nhỏ trước trong ngày. "
                     "<i>Không cần thì để tất cả = 1.</i></li>"
-                    "<li><b>Nhóm giờ học</b>: lớp có giờ riêng (VD lớp ESL); để trống = theo giờ của khối.</li></ul>",
-                )
-                excel_io_row("classes", "Lop_hoc", transform=chuan_hoa_bang_lop)
-                khung_nguon_hoc_sinh("nguon_hs_lop")
+                    "<li><b>Nhóm giờ học</b>: lớp có giờ riêng (VD lớp ESL); để trống = theo giờ của khối.</li></ul>", so_nut=3, khoa="lop")
+                excel_io_row("classes", "Lop_hoc", transform=chuan_hoa_bang_lop, cot=o_lop[:2])
+                with o_lop[2]:
+                    khung_nguon_hoc_sinh("nguon_hs_lop")
                 st.session_state.classes = chuan_hoa_bang_lop(st.session_state.classes)
                 st.session_state.classes = bang_nhap(
                     st.session_state.classes, num_rows="dynamic", width="stretch",
@@ -3530,11 +3603,10 @@ if module == "📅 Xếp Thời Khoá Biểu":
             class_names = [c for c in st.session_state.classes["Tên lớp"].dropna().tolist() if c.strip()]
 
             with the_khung():
-                section_header(
+                o_ph = dau_muc(
                     "4", "Phòng đặc biệt (không bắt buộc)",
-                    "<ul><li>Chỉ khai báo phòng có giới hạn, VD <i>1 phòng máy → không xếp 2 lớp Tin cùng lúc</i>.</li></ul>",
-                )
-                excel_io_row("rooms", "Phong_dac_biet")
+                    "<ul><li>Chỉ khai báo phòng có giới hạn, VD <i>1 phòng máy → không xếp 2 lớp Tin cùng lúc</i>.</li></ul>", khoa="phong")
+                excel_io_row("rooms", "Phong_dac_biet", cot=o_ph)
                 st.session_state.rooms = bang_nhap(
                     st.session_state.rooms, num_rows="dynamic", width="stretch",
                     key="editor_rooms",
@@ -3557,14 +3629,14 @@ if module == "📅 Xếp Thời Khoá Biểu":
 
             # ---------- A. Số tiết từng môn ----------
             with the_khung():
-                section_header(
+                o_so = dau_muc(
                     "5", "Số tiết từng môn theo lớp",
                     "<ul><li>Mỗi dòng 1 môn, mỗi cột 1 lớp; ô = <b>số tiết/tuần</b>. Ô trống = lớp không học môn đó.</li>"
-                    "<li><i>Điền nhanh cho cả khối</i> bằng nút ⚡; dòng <b>TỔNG</b> và bảng <b>Theo khối</b> tự tính.</li></ul>",
-                )
+                    "<li><i>Điền nhanh cho cả khối</i> bằng nút ⚡; dòng <b>TỔNG</b> cuối bảng tự cộng.</li></ul>",
+                    so_nut=3, khoa="sotiet")
                 t_lop, t_khoi = st.tabs(["✏️ Theo lớp", "📊 Theo khối"])
                 with t_lop:
-                    b1, b2, b3, _ = st.columns([1.3, 1.1, 1.1, 3.5])
+                    b1, b2, b3 = o_so
 
                     @st.dialog("⚡ Điền nhanh số tiết cho cả khối", width="medium")
                     def _dlg_dien_khoi():
@@ -3580,7 +3652,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                             ss_.pop("editor_so_tiet", None)
                             st.rerun()
 
-                    if b1.button("⚡ Điền nhanh theo khối…", key="mo_dien_khoi", width="stretch"):
+                    if b1.button("⚡ Điền theo khối…", key="mo_dien_khoi", width="stretch"):
                         _dlg_dien_khoi()
                     excel_io_row("so_tiet", "So_tiet_mon", cot=(b2, b3))
                     cfg_so = {"Môn": st.column_config.TextColumn("Môn", required=True, pinned=True)}
@@ -3588,15 +3660,16 @@ if module == "📅 Xếp Thời Khoá Biểu":
                                                                   help=f"Số tiết/tuần của lớp {l}")
                                    for l in lop_cot})
                     hien_so = _so_sang_chu(ss_.so_tiet, lop_cot)
+                    tong = pcg.tong_theo_lop(ss_.so_tiet)   # dòng TỔNG cuối bảng (như hàm SUM), tự tính lại khi lưu
+                    hien_so = pd.concat([hien_so, pd.DataFrame([{"Môn": DONG_TONG, **{l: str(int(tong.get(l, 0)))
+                                                                                    for l in lop_cot}}])],
+                                        ignore_index=True)
                     moi_so = bang_nhap(hien_so, num_rows="dynamic", width="stretch", key="editor_so_tiet",
                                        column_config=cfg_so)
                     if moi_so is not hien_so:
+                        moi_so = moi_so[moi_so["Môn"].map(_chuoi_o) != DONG_TONG]
                         ss_.so_tiet = pcg.can_lop(moi_so, lop_cot)
                         dong_bo_phan_cong()
-                    tong = pcg.tong_theo_lop(ss_.so_tiet)
-                    if len(tong):
-                        st.dataframe(pd.DataFrame([tong.values], columns=list(tong.index), index=["TỔNG tiết/tuần"]),
-                                     width="stretch", height=68)
                 with t_khoi:
                     st.dataframe(pcg.theo_khoi(ss_.so_tiet), hide_index=True, width="stretch",
                                  height=min(32 * (len(ss_.so_tiet) + 2) + 10, 720))
@@ -3604,13 +3677,13 @@ if module == "📅 Xếp Thời Khoá Biểu":
 
             # ---------- B. Phân công giảng dạy ----------
             with the_khung():
-                section_header(
+                o_pc = dau_muc(
                     "6", "Phân công giảng dạy của giáo viên",
                     "<ul><li>Mỗi dòng: <b>giáo viên</b> dạy <b>môn</b> cho các <b>lớp</b> (cách nhau dấu phẩy).</li>"
                     "<li><b>Số tiết</b> để trống = dạy trọn môn theo bảng trên; chỉ điền khi nhiều GV chia nhau 1 môn.</li>"
                     "<li><b>Học chung</b> ✔ = các lớp học cùng giờ như 1 nhóm (môn lựa chọn, CLB, năng khiếu).</li></ul>",
-                )
-                excel_io_row("phan_cong", "Phan_cong_GV")
+                    khoa="pc")
+                excel_io_row("phan_cong", "Phan_cong_GV", cot=o_pc)
                 hien_pc = _so_sang_chu(ss_.phan_cong, ["Số tiết"])
                 moi_pc = bang_nhap(
                     hien_pc, num_rows="dynamic", width="stretch", key="editor_phan_cong",
@@ -4112,7 +4185,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         dept_free_sessions=result.department_free_sessions if co_gv else None,
                         school_name=school_name, period_labels_by_class=period_labels_by_class,
                         cell_times_by_class=cell_times_by_class, off_slots_by_class=off_slots_by_class,
-                        ten_hien_thi=None if co_gv else mon_cua, ten_mon=mon_cua),
+                        ten_hien_thi=None if co_gv else mon_cua, ten_mon=mon_cua, **tham_so_in()),
                     file_name="thoi_khoa_bieu_lop.pdf", mime="application/pdf", type="primary", width="stretch",
                     help="Mỗi lớp 1 trang ngang.")
             with x3:
@@ -5415,7 +5488,7 @@ elif module == "👤 Lịch của tôi":
                             [SchoolClass(id="__gv__", name=ten_gv, grade=0)], cfg_kq, bai_gv,
                             {d: nhan_ngay_thuc_te(d, tuan) for d in cfg_kq.days}, {},
                             school_name=school_name, cell_times_by_class={"__gv__": gio_o},
-                            tien_to_tieu_de="Thời khoá biểu GV",
+                            tien_to_tieu_de="Thời khoá biểu GV", **tham_so_in(),
                         ),
                     )
                 with d2:
@@ -5448,7 +5521,7 @@ elif module == "👤 Lịch của tôi":
                     data=timetable_to_pdf_bytes(
                         [lop_obj], cfg_kq, kq.lessons, {d: nhan_ngay_thuc_te(d, tuan) for d in cfg_kq.days},
                         ten_gv_theo_id, school_name=school_name, cell_times_by_class={lop_obj.id: gio_o},
-                        ten_mon=ten_mon_tiet,
+                        ten_mon=ten_mon_tiet, **tham_so_in(),
                     ),
                 )
 

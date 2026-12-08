@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.6.0"
+PHIEN_BAN = "2.6.1"
 NGAY_PHAT_HANH = "08/12/2026"
 
 LICH_SU = [
+    ("2.6.1", "08/12/2026", ["Mẫu TKB in mới: mỗi lớp 1 trang A4, băng tiêu đề có logo trường, GVCN, bảng nổi 3D, màu theo môn, chú thích số tiết; tải logo ở Cấu hình chung.", "Nút công cụ cùng kiểu, xếp cạnh tiêu đề mục; dòng TỔNG cuối bảng số tiết (tự cộng); cột bảng giữ đúng độ rộng."]),
     ("2.6.0", "08/12/2026", ["Phân công mới: bảng Số tiết từng môn theo lớp (xem theo khối, tổng tiết) + bảng Phân công giảng dạy của GV; danh sách xếp lịch tự sinh, giữ tiết cố định.", "Thời gian biểu: chỉ hiện bảng theo khối; Tạo nhanh / Sửa bảng / Nhập Excel mở trong cửa sổ nổi.", "Nút 📤 Nhập Excel mở cửa sổ nổi (mọi bảng); cột bảng rộng theo nội dung, viền nổi 3D; diễn giải ngắn gọn, gạch đầu dòng."]),
     ("2.5.1", "08/12/2026", ["Giao diện gọn hơn: chữ nhỏ lại, khoảng cách hẹp, ô nhập / nút / dòng bảng thấp hơn; ô Nhập Excel gọn 1 dòng.", "Bảng nhập: cột 🗑 hẹp, ô chọn bỏ trống hiện '—' (không còn None), cột vừa khung; gom 4 dòng ràng buộc luôn bật thành 1 dòng."]),
     ("2.5.0", "08/12/2026", ["Giao diện mới: tông xanh da trời, font Be Vietnam Pro, thanh bên và thanh tab gọn (tab dính khi cuộn), thẻ nổi 3D.", "Phân hệ con (Cố định tiết, Lấy học sinh từ SharePoint, Tạo nhanh thời gian biểu) mở trong cửa sổ nổi 3D, nền mờ.", "Tên môn chuẩn, không kèm tên GV ở mọi nơi (xem, PDF, Excel, Teams, Lịch của tôi, dạy thay); gom xem/xuất kết quả: 1 công tắc Hiện tên GV, 2 nút xuất, 3 chế độ xem.", "Module Xếp TKB: 4 bước đánh số ① ② ③ ④, ô tổng quan theo từng bước; bảng nhập không còn hiện chữ None."]),
