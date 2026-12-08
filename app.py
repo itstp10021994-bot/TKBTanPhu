@@ -1180,7 +1180,7 @@ def khung_nguon_hoc_sinh(khoa: str):
                 if k is None:
                     loi.append(ten)
                     continue
-                moi.append({"Tên lớp": ten, "Khối": k, "Nhóm thứ tự": 1, "Nhóm giờ học": ""})
+                moi.append({"Tên lớp": ten, "Khối": k, "Phân hệ": _doan_phan_he(ten), "Nhóm thứ tự": 1})
             if moi:
                 st.session_state.classes = pd.concat([bang, pd.DataFrame(moi)], ignore_index=True)
                 st.session_state.pop("editor_classes", None)
@@ -1243,15 +1243,30 @@ def _thu_tu_khoa(k):
     return (0, k, "") if isinstance(k, int) else (1, 0, str(k))
 
 
-COT_LOP = ["Tên lớp", "Khối", "Nhóm thứ tự", "Nhóm giờ học"]
+COT_LOP = ["Tên lớp", "Khối", "Phân hệ", "Nhóm thứ tự"]
+PHAN_HE = ["IEP", "ESL"]
+
+
+def _doan_phan_he(*gia_tri) -> str:
+    """'ESL' nếu 1 trong các giá trị có chữ ESL (VD Nhóm giờ học '6 ESL', tên lớp '6 ESL'), ngược lại 'IEP'."""
+    for v in gia_tri:
+        k = storage.khoa_cot(_chuoi_o(v))
+        if "esl" in k:
+            return "ESL"
+        if "iep" in k:
+            return "IEP"
+    return "IEP"
 
 
 def chuan_hoa_bang_lop(df: pd.DataFrame) -> pd.DataFrame:
-    """Thêm cột 'Nhóm giờ học' (không bắt buộc) nếu bảng cũ chưa có."""
+    """Bảng lớp: cột Phân hệ (IEP / ESL, mặc định IEP). Bảng cũ có cột 'Nhóm giờ học' -> tự đổi sang Phân hệ."""
     df = df.copy()
-    if "Nhóm giờ học" not in df.columns:
-        df["Nhóm giờ học"] = ""
-    df["Nhóm giờ học"] = df["Nhóm giờ học"].apply(lambda v: "" if _o_trong(v) else " ".join(str(v).split()))
+    cu = df["Nhóm giờ học"] if "Nhóm giờ học" in df.columns else pd.Series([""] * len(df), index=df.index)
+    ph = df["Phân hệ"] if "Phân hệ" in df.columns else pd.Series([""] * len(df), index=df.index)
+    ten = df["Tên lớp"] if "Tên lớp" in df.columns else pd.Series([""] * len(df), index=df.index)
+    df["Phân hệ"] = [p_.upper() if _chuoi_o(p_).upper() in PHAN_HE else _doan_phan_he(c_, t_)
+                     for p_, c_, t_ in zip(ph.map(_chuoi_o), cu, ten)]
+    df = df.drop(columns=["Nhóm giờ học"], errors="ignore")
     return df[[c for c in COT_LOP if c in df.columns] + [c for c in df.columns if c not in COT_LOP]]
 
 
@@ -1669,7 +1684,8 @@ SAMPLE_CLASSES = pd.DataFrame([
     {"Tên lớp": "12A1", "Khối": 12, "Nhóm thứ tự": 2},
     {"Tên lớp": "6A1", "Khối": 6, "Nhóm thứ tự": 3},
     {"Tên lớp": "7A1", "Khối": 7, "Nhóm thứ tự": 3},
-], columns=COT_LOP).assign(**{"Nhóm giờ học": ""})
+], columns=[c for c in COT_LOP if c != "Phân hệ"]).assign(
+    **{"Phân hệ": lambda d: d["Tên lớp"].map(lambda t: "ESL" if "ESL" in str(t) else "IEP")})[COT_LOP]
 
 SAMPLE_ROOMS = pd.DataFrame([
     {"Tên phòng": "Phòng máy 1", "Loại phòng": "computer_lab", "Số phòng cùng loại": 1},
@@ -3443,15 +3459,17 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     "2", "Thời gian biểu theo từng khối",
                     "<ul><li>Mỗi khối, mỗi ngày học những tiết nào, giờ nào. <i>Khối chưa khai báo = học đủ các tiết.</i></li>"
                     f"<li>Buổi chiều đánh số tiếp buổi sáng: tiết {int(morning_count) + 1} là tiết 1 buổi chiều.</li>"
-                    "<li>Lớp có giờ riêng (VD lớp ESL): ghi <b>tên lớp</b> vào cột Khối, VD <i>6.1</i>.</li></ul>", so_nut=4, khoa="tgb",
+                    "<li>Giờ riêng: cột Khối ghi <b>khối + phân hệ</b> (VD <i>6 ESL</i>) hoặc <b>tên lớp</b> (VD <i>6.1</i>).</li></ul>", so_nut=4, khoa="tgb",
                 )
                 st.session_state.grade_times = chuan_hoa_bang_gio(st.session_state.grade_times)
 
                 grades_known = sorted({
                     int(g) for g in pd.to_numeric(st.session_state.classes["Khối"], errors="coerce").dropna()
                 }) or list(range(1, 13))
-                grades_known += sorted({
-                    str(v) for v in chuan_hoa_bang_lop(st.session_state.classes)["Nhóm giờ học"] if str(v).strip()
+                _lop_ph = chuan_hoa_bang_lop(st.session_state.classes)
+                grades_known += sorted({   # nhóm giờ theo phân hệ, VD '6 ESL' (khối có lớp ESL)
+                    f"{int(k)} ESL" for k, p_ in zip(pd.to_numeric(_lop_ph["Khối"], errors="coerce"), _lop_ph["Phân hệ"])
+                    if p_ == "ESL" and pd.notna(k)
                 })
                 thu_hien_co = DAY_OPTIONS[:int(num_days)]
                 so_tiet_chieu_toi_da = max(int(periods_per_day) - int(morning_count), 0)
@@ -3532,8 +3550,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     column_config={
                         "Khối": st.column_config.TextColumn(
                             required=True,
-                            help="Số khối (VD 10) — áp dụng cho mọi lớp của khối; TÊN LỚP (VD 6.1) — chỉ lớp đó; "
-                                 "hoặc tên NHÓM GIỜ HỌC (VD 6 ESL) — các lớp khai báo nhóm đó ở bảng Lớp học."),
+                            help="Số khối (VD 10) — mọi lớp của khối; KHỐI + PHÂN HỆ (VD 6 ESL) — các lớp ESL của khối; TÊN LỚP (VD 6.1) — chỉ lớp đó."),
                         "Thứ": st.column_config.SelectboxColumn(
                             options=[THU_TAT_CA] + DAY_OPTIONS, required=True,
                             help="'Tất cả các ngày' = dùng chung cả tuần; dòng của ngày cụ thể được ưu tiên.",
@@ -3597,7 +3614,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         "1", "Lớp học",
                         "<ul><li><b>Nhóm thứ tự</b>: GV dạy nhiều nhóm thì dạy nhóm số nhỏ trước trong ngày. "
                         "<i>Không cần thì để tất cả = 1.</i></li>"
-                        "<li><b>Nhóm giờ học</b>: lớp có giờ riêng (VD lớp ESL); để trống = theo giờ của khối.</li></ul>", so_nut=3, khoa="lop", hep=True)
+                        "<li><b>Phân hệ</b>: <b>IEP</b> hoặc <b>ESL</b>. Lớp ESL dùng giờ của dòng <i>“6 ESL”</i> (khối + ESL) ở Thời gian biểu nếu có.</li></ul>", so_nut=3, khoa="lop", hep=True)
                     excel_io_row("classes", "Lop_hoc", transform=chuan_hoa_bang_lop, cot=o_lop[:2])
                     with o_lop[2]:
                         khung_nguon_hoc_sinh("nguon_hs_lop")
@@ -3609,10 +3626,10 @@ if module == "📅 Xếp Thời Khoá Biểu":
                             "Tên lớp": st.column_config.TextColumn(required=True),
                             "Khối": st.column_config.NumberColumn(min_value=1, max_value=12, step=1, required=True),
                             "Nhóm thứ tự": st.column_config.NumberColumn(min_value=0, max_value=9, step=1, required=True),
-                            "Nhóm giờ học": st.column_config.TextColumn(
-                                help="Không bắt buộc. Lớp có giờ học KHÁC các lớp cùng khối (VD lớp ESL) thì ghi "
-                                     "tên nhóm, VD '6 ESL', rồi khai báo giờ của nhóm đó ở Thời gian biểu (cột "
-                                     "Khối ghi đúng tên nhóm). Để trống = theo giờ của khối."),
+                            "Phân hệ": st.column_config.SelectboxColumn(
+                                options=PHAN_HE, required=True, width=90,
+                                help="IEP hoặc ESL. Giờ học lớp ESL: dòng 'khối + ESL' (VD 6 ESL) ở Thời gian biểu; "
+                                     "chưa khai báo thì theo giờ của khối."),
                         },
                     )
                 class_names = [c for c in st.session_state.classes["Tên lớp"].dropna().tolist() if c.strip()]
@@ -3859,12 +3876,10 @@ if module == "📅 Xếp Thời Khoá Biểu":
         class_ids = dedupe_ids([slugify(n, "lop_") for n in class_df["Tên lớp"]])
         class_name_to_id = dict(zip(class_df["Tên lớp"], class_ids))
         classes = [
-            SchoolClass(id=cid, name=name, grade=int(grade), order_group=int(og), time_group=(tg or None))
-            for cid, name, grade, og, tg in zip(
-                class_ids, class_df["Tên lớp"], class_df["Khối"], class_df["Nhóm thứ tự"],
-                class_df["Nhóm giờ học"]
-            )
+            SchoolClass(id=cid, name=name, grade=int(grade), order_group=int(og), time_group=None)
+            for cid, name, grade, og in zip(class_ids, class_df["Tên lớp"], class_df["Khối"], class_df["Nhóm thứ tự"])
         ]
+        phan_he_lop = dict(zip(class_ids, class_df["Phân hệ"]))
 
         room_df = st.session_state.rooms.dropna(subset=["Loại phòng"])
         room_df = room_df[room_df["Loại phòng"].astype(str).str.strip() != ""]
@@ -3936,16 +3951,13 @@ if module == "📅 Xếp Thời Khoá Biểu":
         )
         errors.extend(loi_lich)
         nhom_co_gio = {k for k, _ in lich_hoc}
-        for c in classes:   # cột Khối ghi đúng TÊN LỚP (VD 6.1) -> lớp đó dùng giờ riêng
+        for c in classes:   # giờ học của lớp: dòng TÊN LỚP (VD 6.1) > dòng khối + phân hệ (VD 6 ESL) > khối
             ten = " ".join(str(c.name).split())
-            if not c.time_group and ten in nhom_co_gio:
+            nhom_ph = f"{c.grade} {phan_he_lop.get(c.id, 'IEP')}"
+            if ten in nhom_co_gio:
                 c.time_group = ten
-        for c in classes:
-            if c.time_group and c.time_group not in nhom_co_gio:
-                errors.append(
-                    f"Lớp {c.name}: Nhóm giờ học '{c.time_group}' chưa có dòng nào ở Thời gian biểu "
-                    f"(cột Khối ghi '{c.time_group}') — khai báo giờ cho nhóm này hoặc để trống ô Nhóm giờ học."
-                )
+            elif nhom_ph in nhom_co_gio:
+                c.time_group = nhom_ph
         grade_day_periods = []
         for (khoi, d), tiet_dict in sorted(lich_hoc.items(), key=lambda x: (_thu_tu_khoa(x[0][0]), x[0][1])):
             vuot = [t for t in tiet_dict if t > int(periods_per_day)]
