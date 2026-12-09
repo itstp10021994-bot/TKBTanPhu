@@ -222,8 +222,10 @@ def xuat_lich_khoi(lich: pd.DataFrame, tai_lop: pd.DataFrame | None, ds_khoi: li
 # ---------------------------------------------------------------------------
 _MAU_COT = [(274, 423), (444, 593), (618, 768), (788, 937), (962, 1111)]
 _MAU_TAG = (1031, 31, 1153, 68)
-_VUNG = (96, 1130)   # chiều ngang vùng thẻ trên bảng đen
-_MAU_TIEU_DE = (404, 8, 909, 72)
+_VUNG = (98, 1132)
+_CO_GHI = 14.5   # cỡ chữ ghi chú
+_GHI_RONG = 890   # bề rộng dòng ghi chú (tránh phấn + sách góc phải)   # chiều ngang vùng thẻ trên bảng đen
+_MAU_TIEU_DE = (300, 8, 1010, 72)
 
 
 def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de: str = "LỊCH KIỂM TRA CUỐI HKI",
@@ -281,19 +283,34 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
         pg.insert_font(fontname="vn", fontfile=font)
         pg.insert_font(fontname="vnb", fontfile=font_dam)
         x0, y0, x1, y1 = _MAU_TIEU_DE
-        co = _vua(tieu_de, f_d, 34, x1 - x0)
+        co = _vua(tieu_de, f_d, 30, x1 - x0)
         w = f_d.text_length(tieu_de, fontsize=co)
         xt = (x0 + x1) / 2 - w / 2
-        pg.insert_text((xt + 2, 58 + 3), tieu_de, fontname="vnb", fontsize=co, color=(0.17, 0.50, 0.68))
-        pg.insert_text((xt, 58), tieu_de, fontname="vnb", fontsize=co, color=(1, 1, 1))
+        pg.insert_text((xt + 2, 47 + 2.5), tieu_de, fontname="vnb", fontsize=co, color=(0.02, 0.10, 0.35))
+        pg.insert_text((xt, 47), tieu_de, fontname="vnb", fontsize=co, color=(1, 1, 1))
         if nam_hoc:
-            w = f_d.text_length(nam_hoc, fontsize=19)
-            pg.insert_text(((x0 + x1) / 2 - w / 2, 93), nam_hoc, fontname="vnb", fontsize=19, color=(1, 0.79, 0.02))
+            w = f_d.text_length(nam_hoc, fontsize=16)
+            pg.insert_text(((x0 + x1) / 2 - w / 2, 73), nam_hoc, fontname="vnb", fontsize=16, color=(1, 0.80, 0.10))
         ten = f"LỚP {t['lop']}"
         _giua(pg, _MAU_TAG, [(ten, "vnb", f_d, _vua(ten, f_d, 17, _MAU_TAG[2] - _MAU_TAG[0] - 8))], navy)
         dai = t.get("dai", [])[:3]
-        n_ghi = len(t.get("ghi_chu", []))
-        y_het = 760 - 16 * min(n_ghi, 6)   # đáy vùng thẻ (chừa chỗ ghi chú)
+        # ghi chú (chữ to, tự xuống dòng, tránh góc phấn / sách bên phải)
+        dong_ghi = []
+        for g in t.get("ghi_chu", [])[:4]:
+            dam = g.startswith("Ghi chú")
+            f_g = f_d if dam else f_t
+            tu_, cur = str(g).split(), ""
+            for w_ in tu_:
+                thu_ = f"{cur} {w_}".strip()
+                if f_g.text_length(thu_, fontsize=_CO_GHI) > _GHI_RONG and cur:
+                    dong_ghi.append((cur, dam))
+                    cur = "    " + w_
+                else:
+                    cur = thu_
+            if cur:
+                dong_ghi.append((cur, dam))
+        dong_ghi = dong_ghi[:5]
+        y_het = 738 - (_CO_GHI + 6) * len(dong_ghi)   # đáy vùng thẻ
         y_dau = 196
         cao_dai = (y_het - y_dau) / max(1, len(dai))
         mau_thu = [(0.96, 0.75, 0.28), (0.65, 1.0, 0.76), (1.0, 0.45, 0.45), (1.0, 0.97, 0.48), (1.0, 0.67, 0.49)]
@@ -314,7 +331,7 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                 hang.append((nhan, la_sang, k))
             the_y0 = by0 + 76
             tong_k = sum(k for *_, k in hang)
-            cao = min(74.0, (by1 - the_y0 - 26 - 10 * (tong_k - 2)) / tong_k)
+            cao = min(92.0, (by1 - the_y0 - 26 - 10 * (tong_k - 2)) / tong_k)
             for j, c in enumerate(da):
                 cx0 = x_dau + j * (rong + gap)
                 cx1 = cx0 + rong
@@ -353,20 +370,18 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                     for kk, b in enumerate(ds):
                         r = pymupdf.Rect(cx0, hy0 + kk * (cao + 10), cx1, hy0 + kk * (cao + 10) + cao)
                         hop3d(pg, r, (1.0, 0.95, 0.70), (0.85, 0.55, 0.0), bo=0.16)
-                        lon = cao > 56
-                        dong = [(b["gio"], "vnb", f_d, _vua(b["gio"], f_d, 14 if lon else 11, r.width - 12),
-                                 (0.70, 0.25, 0.0)),
-                                (b["mon"], "vnb", f_d, _vua(b["mon"], f_d, 17 if lon else 12.5, r.width - 12))]
+                        to = 1.0 if cao <= 56 else 1.25 if cao <= 80 else 1.45
+                        dong = [(b["gio"], "vnb", f_d, _vua(b["gio"], f_d, 11 * to, r.width - 12), (0.70, 0.25, 0.0)),
+                                (b["mon"], "vnb", f_d, _vua(b["mon"], f_d, 13.5 * to, r.width - 12))]
                         if b.get("co_mat") and cao > 50:
-                            dong.append((f"có mặt {b['co_mat']}", "vn", f_t, 9.5, (0.30, 0.36, 0.45)))
+                            dong.append((f"có mặt {b['co_mat']}", "vn", f_t, 8 * to, (0.30, 0.36, 0.45)))
                         _giua(pg, r, dong, navy)
                 y = hy1 + 26
-        y = y_het + 4
-        for g in t.get("ghi_chu", [])[:6]:
-            co = _vua(g, f_t if not g.startswith("Ghi chú") else f_d, 10.5, 1111 - 100)
-            pg.insert_text((100, y), g, fontname="vnb" if g.startswith("Ghi chú") else "vn", fontsize=co,
-                           color=(1, 0.88, 0.45) if g.startswith("Ghi chú") else (1, 1, 1))
-            y += co + 5
+        y = y_het + _CO_GHI + 4
+        for txt, dam in dong_ghi:
+            pg.insert_text((104, y), txt, fontname="vnb" if dam else "vn", fontsize=_CO_GHI,
+                           color=(1, 0.88, 0.45) if dam else (1, 1, 1))
+            y += _CO_GHI + 6
     try:
         ra.subset_fonts()   # chỉ nhúng các chữ đã dùng -> file nhẹ
     except Exception:  # noqa: BLE001

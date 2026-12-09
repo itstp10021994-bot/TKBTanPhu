@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.27.2"
+PHIEN_BAN = "2.28.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.28.0", "09/12/2026", ["Lịch kiểm tra từng lớp dùng nền mẫu mới của trường (bảng đen khung vàng): chữ thứ in sẵn đã xoá để ghi thứ song ngữ theo lịch, chữ chân trang gõ lại bằng chữ thật cho nét; tiêu đề gọn trong dải đầu trang; thẻ thi to hơn; ghi chú chữ to, tự xuống dòng."]),
     ("2.27.2", "09/12/2026", ["Lịch kiểm tra từng lớp: thứ song ngữ (THỨ NĂM / THURSDAY), chia 2 hàng SÁNG / CHIỀU (Morning / Afternoon), bỏ dòng thời gian ra về."]),
     ("2.27.1", "09/12/2026", ["Lịch kiểm tra từng lớp: các ngày thi xếp liên tiếp, không chia tuần (VD Thứ Năm 17/12 → Thứ Tư 23/12), tiêu đề thứ + ngày tự vẽ theo lịch, thẻ rộng hơn."]),
     ("2.27.0", "09/12/2026", ["Lịch kiểm tra từng lớp dạng gọn: mỗi lớp 1 trang, từng tuần / từng thứ chỉ ghi giờ làm bài + môn lớp đó kiểm tra (thẻ nổi 3D, có giờ có mặt), ngày không thi ghi “Học theo TKB”; ghi chú cuối trang: Môn Công nghệ, Tin học…: kiểm tra tại lớp theo thời khoá biểu từ ngày … đến ngày …"]),
