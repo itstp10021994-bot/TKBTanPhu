@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.26.0"
+PHIEN_BAN = "2.26.1"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.26.1", "09/12/2026", ["Lịch kiểm tra từng lớp: cột trái ghi khung giờ học thật của lớp thay cho “Tiết n” (ngày nào giờ khác thì ghi giờ ngay trong ô), nghỉ trưa có giờ; chỉ giữ nền bảng đen của mẫu, các ô vẽ lại dạng nổi 3D (bóng đổ, gờ, vệt sáng)."]),
     ("2.26.0", "09/12/2026", ["Tab 📅 mục 5: 🖨️ In lịch kiểm tra từng lớp theo mẫu bảng đen của trường — mỗi lớp mỗi tuần 1 trang; môn thi đặt đúng các tiết trùng giờ làm bài (theo thời gian biểu của lớp, có giờ có mặt), phân màu thi tại lớp / chung khối / môn lựa chọn (chỉ lớp có HS đăng ký) / kiểm tra theo TKB; ghi chú của lịch (tự học, học bình thường, đi ăn sớm…) vào đúng tiết; tiết còn lại ghi môn theo thời khoá biểu thực tế."]),
     ("2.25.1", "09/12/2026", ["Môn lựa chọn theo lịch: bảng 🚪 Phòng ưu tiên từng khối (VD khối 10: P.101, P.102…) — khối dùng lần lượt các phòng đã chọn, phòng đã có buổi khác cùng giờ thì bỏ qua; nút điền nhanh phòng của các lớp trong khối; lưu cùng dữ liệu."]),
     ("2.25.0", "09/12/2026", ["Tab 📚 có mục 📅 Xếp môn lựa chọn theo lịch — từng khối: mỗi buổi thi trong lịch chia số phòng cho từng khối theo số học sinh, buổi cùng giờ đánh số phòng nối tiếp, SBD chung cả kỳ thi; mỗi khối mẫu in / sơ đồ / Excel riêng; tên phòng thật sửa được; tab 📅 đối chiếu số phòng môn lựa chọn."]),

@@ -3816,7 +3816,7 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
                 for ds_p, r, ht in thi:
                     for p in ds_p:
                         o.pop(p, None)
-                khoi_ds = [{"tu": p, "den": p, **v} for p, v in sorted(o.items())]
+                khoi_ds = [{"tu": p, "den": p, "gio": gio.get(p, ""), **v} for p, v in sorted(o.items())]
                 for ds_p, r, ht in thi:
                     nhom = [[ds_p[0]]]
                     for p in ds_p[1:]:
@@ -3835,7 +3835,11 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
             if any(c_.get("loai") == "lc" for v in cot.values() for c_ in v):
                 ghi.append("• Môn lựa chọn: chỉ học sinh đăng ký môn dự kiểm tra; học sinh còn lại tự học tại lớp.")
             ghi.append("• Học sinh kiểm tra xong, còn thời gian trống thì tự học, tự ôn bài tại lớp.")
-            trang.append({"lop": lop, "ngay": [d.strftime("%d.%m") for d in ngay5], "khoi": cot, "ghi_chu": ghi})
+            gio_tuan = [gio_lop(lop, khoi, d.isoweekday()) for d in ngay5]
+            truc = {p: Counter(g_.get(p) for g_ in gio_tuan if g_.get(p)).most_common(1)[0][0]
+                    for p in range(1, 10) if any(g_.get(p) for g_ in gio_tuan)}
+            trang.append({"lop": lop, "ngay": [d.strftime("%d.%m") for d in ngay5], "khoi": cot, "ghi_chu": ghi,
+                          "gio": truc})
     return trang
 
 
