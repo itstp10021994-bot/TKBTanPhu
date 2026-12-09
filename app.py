@@ -920,6 +920,45 @@ def mon_lua_chon_theo_lop(pc: pd.DataFrame | None) -> pd.DataFrame:
                          for l in pcg.thu_tu_lop(list(bang))])
 
 
+def pdf_gv_tham_so(kq, classes, ds_tid: list, ten_gv: dict) -> dict:
+    """Dữ liệu in TKB giáo viên đẹp: mỗi GV 1 trang; ô = môn (đậm, màu theo môn) + lớp (+ phòng) + giờ;
+    tiêu đề ghi tổ, số tiết, số buổi; chú thích lớp dạy. -> kwargs cho timetable_to_pdf_bytes."""
+    lop_ten = {c.id: c.name for c in classes}
+    to_cua = {}
+    gv_df = st.session_state.get("teachers")
+    if gv_df is not None and {"Tên giáo viên", "Tổ chuyên môn"} <= set(gv_df.columns):
+        to_cua = {_chuoi_o(t): _chuoi_o(d) for t, d in zip(gv_df["Tên giáo viên"], gv_df["Tổ chuyên môn"])}
+    lop_gv, bai, phu, thong, lop_day = [], [], {}, {}, {}
+    for tid in ds_tid:
+        ma, ten = f"gv::{tid}", ten_gv.get(tid, tid)
+        ls = [l for l in kq.lessons if tid in l.teacher_ids]
+        lop_gv.append(SchoolClass(id=ma, name=ten, grade=0))
+        dem_lop, chung = Counter(), [0]
+        for l in ls:
+            bai.append(l.model_copy(update={"class_ids": [ma], "teacher_ids": [], "activity_name": ten_mon_gv(l)}))
+            lops = pcg.thu_tu_lop([lop_ten.get(c, c) for c in l.class_ids])
+            ph = phong_tiet(l)
+            if len(lops) == 1:
+                dem_lop.update(lops)
+                nhan = f"Lớp {lops[0]}"
+            else:
+                chung[0] += 1
+                khoi_ = sorted({pcg.khoi_cua(x) for x in lops if pcg.khoi_cua(x)})
+                nhan = ", ".join(lops) if len(lops) <= 3 else "Khối " + ", ".join(map(str, khoi_))
+            phu[(ma, l.day, l.period)] = nhan + (f" – {ph}" if ph else "")
+        buoi = len({(l.day, l.period in kq_cfg_sang()) for l in ls})
+        thong[ma] = " · ".join(x for x in [to_cua.get(ten, ""), f"{len({(l.day, l.period) for l in ls})} tiết/tuần",
+                                         f"{buoi} buổi"] if x)
+        lop_day[ma] = " · ".join([f"{l} ({n})" for l, n in sorted(dem_lop.items(), key=lambda x: pcg.khoa_lop_sx(x[0]))]
+                                 + ([f"học chung nhiều lớp ({chung[0]})"] if chung[0] else []))
+    return dict(lop_gv=lop_gv, bai=bai, phu_theo_o=phu, thong_tin_by_class=thong, lop_day_by_class=lop_day)
+
+
+def kq_cfg_sang() -> set:
+    cfg = st.session_state.get("result_config")
+    return set(cfg.morning_periods) if cfg is not None else set(range(1, 6))
+
+
 def ten_mon_gv(lesson) -> str:
     """Tên môn trên TKB của GV: môn chuẩn + môn cụ thể nếu là khung chạy lớp (VD 'Môn LC 1 · Vật lí')."""
     ct = mon_cu_the_tiet(lesson)
@@ -1920,20 +1959,20 @@ def tao_tep_dang_teams(ss, ten_truong: str, moc) -> tuple[list[tuple[str, bytes]
             ten_mon=ten_mon_tiet, **tham_so_in())))
         tep.append((f"TKB_Lop_{hau_to}.xlsx", _excel_nhieu_sheet(sheet_lop)))
 
-        lop_gv, bai_gv, gio_gv, sheet_gv = [], [], {}, {}
-        for tid in sorted({t for l in kq.lessons for t in l.teacher_ids}, key=lambda t: ten_gv.get(t, t)):
+        gio_gv, sheet_gv = {}, {}
+        ds_tid = sorted({t for l in kq.lessons for t in l.teacher_ids}, key=lambda t: pcg.khoa_gv(ten_gv.get(t, t)))
+        for tid in ds_tid:
             ma, ten = f"gv::{tid}", ten_gv.get(tid, tid)
-            lop_gv.append(SchoolClass(id=ma, name=ten, grade=0))
-            bai_gv += [l.model_copy(update={"class_ids": [ma], "teacher_ids": [],
-                                            "activity_name": f"{ten_mon_gv(l)} — {ds_lop(l)}"})
-                       for l in kq.lessons if tid in l.teacher_ids]
             luoi, gio = luoi_tkb(kq, classes, cfg, lambda l, t=tid: t in l.teacher_ids,
                                  lambda l: f"{ten_mon_gv(l)} — {ds_lop(l)}", gt, tuan)
             gio_gv[ma], sheet_gv[ten] = gio, luoi
-        if lop_gv:
+        if ds_tid:
+            ts_ = pdf_gv_tham_so(kq, classes, ds_tid, ten_gv)
             tep.append((f"TKB_GiaoVien_{hau_to}.pdf", timetable_to_pdf_bytes(
-                lop_gv, cfg, bai_gv, ngay, {}, school_name=ten_truong, cell_times_by_class=gio_gv,
-                tien_to_tieu_de="Thời khoá biểu GV", **tham_so_in())))
+                ts_["lop_gv"], cfg, ts_["bai"], ngay, {}, school_name=ten_truong, cell_times_by_class=gio_gv,
+                tien_to_tieu_de="Thời khoá biểu GV", phu_theo_o=ts_["phu_theo_o"],
+                thong_tin_by_class=ts_["thong_tin_by_class"], lop_day_by_class=ts_["lop_day_by_class"],
+                **tham_so_in())))
             tep.append((f"TKB_GiaoVien_{hau_to}.xlsx", _excel_nhieu_sheet(sheet_gv)))
     else:
         ghi_chu.append("Chưa có thời khoá biểu xếp thành công — không đăng tệp thời khoá biểu.")
@@ -4721,7 +4760,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
 
             # ---------------- Xuất kết quả: PDF & Excel ----------------
             # Hiển thị + xuất: 1 công tắc 'Hiện tên giáo viên' dùng chung cho xem theo lớp và file xuất
-            x1, x2, x3 = st.columns([1.3, 1, 1], vertical_alignment="center")
+            x1, x2, x4, x3 = st.columns([1.3, 1, 1, 1], vertical_alignment="center")
             co_gv = x1.toggle("👤 Hiện tên giáo viên trong ô", value=False, key="tkb_hien_gv",
                               help="Tắt: mỗi ô chỉ ghi tên môn chuẩn. Áp dụng cho xem theo lớp, PDF và Excel.")
             with x2:
@@ -4735,6 +4774,33 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         ten_hien_thi=None if co_gv else mon_cua, ten_mon=mon_cua, **tham_so_in()),
                     file_name="thoi_khoa_bieu_lop.pdf", mime="application/pdf", type="primary", width="stretch",
                     help="Mỗi lớp 1 trang ngang.")
+            with x4:
+                _khoa_pdf_gv = (id(result), len(result.lessons), bool(st.session_state.get("cfg_in_nen", True)))
+                _pdf_gv = st.session_state.get("_pdf_gv")
+                if _pdf_gv and _pdf_gv[0] == _khoa_pdf_gv:
+                    st.download_button("⬇️ Tải PDF TKB giáo viên", data=_pdf_gv[1], file_name="thoi_khoa_bieu_giao_vien.pdf",
+                                       mime="application/pdf", width="stretch", key="tai_pdf_gv")
+                elif st.button("👩‍🏫 Tạo PDF TKB giáo viên", width="stretch", key="tao_pdf_gv",
+                               help="Mỗi giáo viên 1 trang ngang: môn, lớp, phòng, giờ; tổ, số tiết, số buổi."):
+                    with st.spinner("Đang tạo PDF cho từng giáo viên..."):
+                        _ten_gv = {slugify(n, "gv_"): n for n in st.session_state.teachers["Tên giáo viên"].dropna().astype(str)
+                                   if n.strip()}
+                        _ten_gv.update(teacher_id_to_name)
+                        _lop_ten = {c.id: c.name for c in classes}
+                        _ds = sorted({t for l in result.lessons for t in l.teacher_ids},
+                                     key=lambda t: pcg.khoa_gv(_ten_gv.get(t, t)))
+                        _gio = {}
+                        for _t in _ds:
+                            _, _gio[f"gv::{_t}"] = luoi_tkb(
+                                result, classes, config, lambda l, t=_t: t in l.teacher_ids,
+                                lambda l: ten_mon_gv(l), st.session_state.get("grade_times"), tuan_bat_dau)
+                        _ts = pdf_gv_tham_so(result, classes, _ds, _ten_gv)
+                        st.session_state["_pdf_gv"] = (_khoa_pdf_gv, timetable_to_pdf_bytes(
+                            _ts["lop_gv"], config, _ts["bai"], day_col_labels, {}, school_name=school_name,
+                            cell_times_by_class=_gio, tien_to_tieu_de="Thời khoá biểu GV",
+                            phu_theo_o=_ts["phu_theo_o"], thong_tin_by_class=_ts["thong_tin_by_class"],
+                            lop_day_by_class=_ts["lop_day_by_class"], **tham_so_in()))
+                    st.rerun()
             with x3:
                 xls_buf = io.BytesIO()
                 with pd.ExcelWriter(xls_buf, engine="openpyxl") as writer:
@@ -6019,25 +6085,20 @@ elif module == "👤 Lịch của tôi":
                 so_tiet = sum(1 for l in kq.lessons if tid in l.teacher_ids)
                 st.caption(f"Tổng số tiết/tuần: **{so_tiet}**")
                 st.markdown(bang_tkb_html(luoi), unsafe_allow_html=True)
-                bai_gv = [
-                    l.model_copy(update={
-                        "class_ids": ["__gv__"], "teacher_ids": [],
-                        "activity_name": f"{ten_mon_gv(l)} — {', '.join(lop_ten.get(c, c) for c in l.class_ids)}",
-                    })
-                    for l in kq.lessons if tid in l.teacher_ids
-                ]
                 cfg_kq = st.session_state.result_config
                 d1, d2, _ = st.columns([1, 1, 2])
                 with d1:
                     st.download_button(
                         "📄 PDF", width="stretch", mime="application/pdf",
                         file_name=f"tkb_{slugify(ten_gv)}.pdf", key="pdf_tkb_toi",
-                        data=timetable_to_pdf_bytes(
-                            [SchoolClass(id="__gv__", name=ten_gv, grade=0)], cfg_kq, bai_gv,
+                        data=(lambda ts_: timetable_to_pdf_bytes(
+                            ts_["lop_gv"], cfg_kq, ts_["bai"],
                             {d: nhan_ngay_thuc_te(d, tuan) for d in cfg_kq.days}, {},
-                            school_name=school_name, cell_times_by_class={"__gv__": gio_o},
-                            tien_to_tieu_de="Thời khoá biểu GV", **tham_so_in(),
-                        ),
+                            school_name=school_name, cell_times_by_class={f"gv::{tid}": gio_o},
+                            tien_to_tieu_de="Thời khoá biểu GV", phu_theo_o=ts_["phu_theo_o"],
+                            thong_tin_by_class=ts_["thong_tin_by_class"], lop_day_by_class=ts_["lop_day_by_class"],
+                            **tham_so_in(),
+                        ))(pdf_gv_tham_so(kq, st.session_state.result_classes, [tid], {tid: ten_gv})),
                     )
                 with d2:
                     st.download_button(

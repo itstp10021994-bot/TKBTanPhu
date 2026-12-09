@@ -179,6 +179,9 @@ def timetable_to_pdf_bytes(
     nen: bytes | None = None,
     phong=None,
     mon_cu_the=None,
+    phu_theo_o: dict | None = None,
+    thong_tin_by_class: dict | None = None,
+    lop_day_by_class: dict | None = None,
 ) -> bytes:
     """Mỗi lớp (hoặc GV) 1 trang A4 ngang: băng tiêu đề có logo, bảng nổi 3D, màu theo môn, chú thích môn.
     ten_hien_thi(lesson): chỉ ghi chuỗi này (không tên GV); ten_mon(lesson): tên môn chuẩn (kèm tên GV bên dưới).
@@ -232,6 +235,10 @@ def timetable_to_pdf_bytes(
                     if cu and cu[0] == mon:   # môn chạy lớp: nhiều GV cùng giờ -> gộp "GV: môn cụ thể"
                         gv = "; ".join(dict.fromkeys([x for x in (cu[1].split("; ") + [gv]) if x]))
                     o[(l.day, l.period)] = (mon, gv)
+        if phu_theo_o:   # TKB giáo viên: dòng phụ = lớp dạy (+ phòng) thay cho tên GV
+            for (d, p) in list(o):
+                if (c_obj.id, d, p) in phu_theo_o:
+                    o[(d, p)] = (o[(d, p)][0], phu_theo_o[(c_obj.id, d, p)])
         # hàng bỏ trống hoàn toàn (không tiết, không giờ, không học) -> bỏ để bảng gọn
         def _co_dung(p):
             return any((d, p) in o or (d, p) in times or (d, p) not in off for d in days)
@@ -263,11 +270,16 @@ def timetable_to_pdf_bytes(
         _ve_logo(c, M + 1.25 * cm, top - hb / 2, 0.85 * cm, logo)
         c.setFillColor(colors.white)
         c.setFont("VN-Bold", 21)
-        c.drawString(M + 2.45 * cm, top - 1.05 * cm, "THỜI KHOÁ BIỂU")
+        c.drawString(M + 2.45 * cm, top - 1.05 * cm, "THỜI KHOÁ BIỂU" if la_lop else "THỜI KHOÁ BIỂU GIÁO VIÊN")
         c.setFont("VN", 10)
         dong2 = " · ".join(x for x in [school_name, f"Áp dụng từ {ap_dung_tu}" if ap_dung_tu else ""] if x)
         c.drawString(M + 2.47 * cm, top - 1.6 * cm, dong2 or "Năm học hiện hành")
-        gvcn = (gvcn_by_class or {}).get(c_obj.id) or (gvcn_by_class or {}).get(c_obj.name)
+        gvcn = (gvcn_by_class or {}).get(c_obj.id) or (gvcn_by_class or {}).get(c_obj.name) if la_lop else None
+        tt_gv = (thong_tin_by_class or {}).get(c_obj.id)
+        if tt_gv:
+            c.setFont("VN", 9)
+            c.setFillColor(colors.HexColor("#E0F2FE"))
+            c.drawString(M + 2.47 * cm, top - 2.12 * cm, tt_gv)
         if gvcn:
             c.setFont("VN", 9)
             c.setFillColor(colors.HexColor("#E0F2FE"))
@@ -283,14 +295,15 @@ def timetable_to_pdf_bytes(
         c.setFillColor(XANH_D)
         if not la_lop:
             c.setFont("VN", 7.5)
-            c.drawCentredString(bx + bw / 2, by + bh - 0.42 * cm, tien_to_tieu_de.upper())
+            c.drawCentredString(bx + bw / 2, by + bh - 0.42 * cm,
+                                "GIÁO VIÊN" if "gv" in tien_to_tieu_de.lower() else tien_to_tieu_de.upper())
         fs = _chu_vua(c, nhan_lon, "VN-Bold", 20 if la_lop else 14, bw - 0.6 * cm)
         c.setFont("VN-Bold", fs)
         c.drawCentredString(bx + bw / 2, by + bh / 2 - fs / 3 - (2 if not la_lop else 0), nhan_lon)
 
         # ---------- bảng ----------
         y0 = top - hb - 0.45 * cm
-        chan = 1.55 * cm   # chỗ cho chú thích + chân trang
+        chan = 1.55 * cm + (0.45 * cm if (lop_day_by_class or {}).get(c_obj.id) else 0)   # chú thích + chân trang
         rong_tiet = 2.3 * cm
         x0 = M
         rong = W - 2 * M
@@ -375,11 +388,13 @@ def timetable_to_pdf_bytes(
                     for dd in dong:
                         c.drawCentredString(cx + rong_ngay / 2 + 1, ty, dd)
                         ty -= fs + 1
-                    for x_, mau_x in zip(phu, ["#475569", "#E11D48"] if gv else ["#E11D48"]):
-                        c.setFont("VN", 6.8)
-                        c.setFillColor(colors.HexColor(mau_x))
+                    for i_, (x_, mau_x) in enumerate(zip(phu, ["#475569", "#E11D48"] if gv else ["#E11D48"])):
+                        lop_dam = (not la_lop) and gv and i_ == 0   # TKB GV: dòng lớp in đậm theo màu môn
+                        f_, s_ = ("VN-Bold", 7.4) if lop_dam else ("VN", 6.8)
+                        c.setFont(f_, s_)
+                        c.setFillColor(colors.HexColor(VIEN_MAU_MON[k] if lop_dam else mau_x))
                         c.drawCentredString(cx + rong_ngay / 2 + 1, ty + 1,
-                                            _xuong_dong(c, x_, "VN", 6.8, rong_ngay - 10, 1)[0])
+                                            _xuong_dong(c, x_, f_, s_, rong_ngay - 10, 1)[0])
                         ty -= 8
                 elif (d, p) in off:
                     c.setFillColor(_m("#F8FAFC", 0.55 if anh_nen else 1))
@@ -427,6 +442,16 @@ def timetable_to_pdf_bytes(
             c.setFont("VN", 7.4)
             c.drawString(xc + 11, yc, nhan)
             xc += w + 5
+        lop_day = (lop_day_by_class or {}).get(c_obj.id)
+        if lop_day:   # TKB GV: các lớp dạy + số tiết từng lớp
+            yc -= 0.45 * cm
+            c.setFont("VN-Bold", 7.6)
+            c.setFillColor(NAVY_)
+            c.drawString(M, yc, "Lớp dạy:")
+            c.setFont("VN", 7.4)
+            c.setFillColor(colors.HexColor("#334155"))
+            c.drawString(M + c.stringWidth("Lớp dạy: ", "VN-Bold", 7.6) + 2, yc,
+                         _xuong_dong(c, lop_day, "VN", 7.4, W - 2 * M - 2 * cm, 1)[0])
         c.setFont("VN", 6.8)
         c.setFillColor(colors.HexColor("#94A3B8"))
         chan_trai = "Hệ thống Quản lý Trường học" + (" · " + school_name if school_name else "")
