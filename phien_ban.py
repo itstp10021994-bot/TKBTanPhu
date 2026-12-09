@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.6.4"
+PHIEN_BAN = "2.6.5"
 NGAY_PHAT_HANH = "08/12/2026"
 
 LICH_SU = [
+    ("2.6.5", "09/12/2026", ["Thời gian biểu hiển thị theo mẫu thông báo của trường: gộp các khối cùng giờ (VD Khối 6 IEP · 7 · 8 · 9), có dòng ra chơi / nghỉ giữa tiết và lưu ý ngày khác giờ."]),
     ("2.6.4", "08/12/2026", ["Bảng Lớp học: cột Phân hệ (IEP / ESL) thay cho Nhóm giờ học; lớp ESL dùng giờ dòng 'khối + ESL' (VD 6 ESL) ở Thời gian biểu, dữ liệu cũ tự chuyển."]),
     ("2.6.3", "08/12/2026", ["Các khung đặt 2 cột bằng nhau đầu và đuôi; thanh tab không còn dính đè lên tiêu đề khi cuộn; khung Cấu hình thêm tóm tắt buổi học + ô logo; bảng Lớp cao vừa khung."]),
     ("2.6.2", "08/12/2026", ["Bố cục gọn: Cấu hình + Thời gian biểu cạnh nhau; Lớp bên trái, Tổ + Phòng bên phải; 4 bước thành nhãn trong băng tiêu đề; nút Xếp TKB cạnh tiêu đề; gộp Cố định tiết / Nâng cao vào hàng nút Phân công; nút Lưu / Xoá gọn, bỏ dòng hướng dẫn lặp."]),
