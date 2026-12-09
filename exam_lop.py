@@ -350,3 +350,22 @@ def doi_ten_phong(kq: dict, ten_moi: list[str], theo_goc: bool = False) -> dict:
     ph["Phòng"] = moi
     hs["Phòng"] = hs["Phòng"].map(lambda p: cu.get(p, p))
     return {**kq, "phong": ph, "hoc_sinh": hs}
+
+
+def chia_phong_theo_ti_le(n_k: dict, so_phong: int) -> dict:
+    """{khối: số HS} + tổng số phòng -> {khối: số phòng} theo tỉ lệ (dư lớn nhất), mỗi khối >= 1."""
+    n_k = {k: n for k, n in n_k.items() if n}
+    if not n_k:
+        return {}
+    tong = sum(n_k.values())
+    if not so_phong or so_phong < len(n_k):
+        return {k: 0 for k in n_k}
+    tho = {k: so_phong * n / tong for k, n in n_k.items()}
+    ra = {k: max(1, int(v)) for k, v in tho.items()}
+    while sum(ra.values()) < so_phong:
+        k = max(tho, key=lambda x: tho[x] - ra[x])
+        ra[k] += 1
+    while sum(ra.values()) > so_phong:
+        k = max((x for x in ra if ra[x] > 1), key=lambda x: ra[x] - tho[x])
+        ra[k] -= 1
+    return ra
