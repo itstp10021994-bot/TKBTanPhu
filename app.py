@@ -38,6 +38,7 @@ from exports import (
 import auth
 import phien_ban
 import phan_cong as pcg
+import chan_doan as cdg
 from phan_cong import MON_CHUAN, ten_mon_chuan  # noqa: F401
 import exam_rooms as er
 import exam_tn as tn
@@ -737,6 +738,59 @@ def section_header(number: str, title: str, subtitle: str = ""):
     <div class="section-title"><div class="section-badge">{number}</div><h3>{title}</h3></div>
     {sub_html}
     """, unsafe_allow_html=True)
+
+
+def hien_chan_doan(tu_kiem_tra: bool = False):
+    """Bảng chẩn đoán: lớp / giáo viên thiếu hay dư chỗ, hoạt động không đủ chỗ, tiết cố định trùng,
+    và nút thử nới từng ràng buộc tuỳ chọn."""
+    ss = st.session_state
+    cd = ss.get("_chan_doan")
+    if not cd:
+        return
+    with st.container(border=True, key="the_chan_doan"):
+        st.markdown("#### 🔍 Chẩn đoán dữ liệu")
+        if cd["tom_tat"]:
+            st.markdown("\n".join(f"- **{x}**" for x in cd["tom_tat"]))
+        else:
+            st.success("Số tiết của mọi lớp và giáo viên đều vừa với thời gian biểu, không có tiết cố định trùng. "
+                       + ("Có thể bấm Xếp." if tu_kiem_tra else
+                          "Nguyên nhân nằm ở các ràng buộc tuỳ chọn — bấm **🧪 Thử nới từng ràng buộc** để tìm."))
+        c1, c2 = st.columns(2)
+        lop = pd.DataFrame(cd["lop"])
+        gv = pd.DataFrame(cd["gv"])
+        with c1:
+            if not lop.empty:
+                loi = lop[lop["Chênh lệch"] <= 0]
+                st.markdown(f"**🏫 Lớp** — *Cần xếp* = tổng tiết/tuần · *Có thể học* = số tiết theo thời gian biểu "
+                            f"({len(loi)} lớp thiếu / vừa khít)")
+                st.dataframe(loi if not loi.empty else lop.head(8), hide_index=True, width="stretch",
+                             height=min(35 * (len(loi) if not loi.empty else 8) + 40, 320))
+                with st.expander(f"Xem tất cả {len(lop)} lớp"):
+                    st.dataframe(lop, hide_index=True, width="stretch")
+        with c2:
+            if not gv.empty:
+                loi = gv[gv["Chênh lệch"] <= 1]
+                st.markdown(f"**👩‍🏫 Giáo viên** — *Ô có thể dạy* = số tiết các lớp của GV cùng học "
+                            f"({sum(gv['Chênh lệch'] < 0)} GV quá tải)")
+                st.dataframe(loi if not loi.empty else gv.head(8), hide_index=True, width="stretch",
+                             height=min(35 * (len(loi) if not loi.empty else 8) + 40, 320))
+                with st.expander(f"Xem tất cả {len(gv)} giáo viên"):
+                    st.dataframe(gv, hide_index=True, width="stretch")
+        if cd["co_dinh"]:
+            st.markdown(f"**📌 Tiết cố định bị lỗi ({len(cd['co_dinh'])})**")
+            st.markdown("\n".join(f"- {x}" for x in cd["co_dinh"][:60]))
+        if cd["hd"]:
+            st.markdown(f"**📚 Hoạt động / nhóm không đủ chỗ ({len(cd['hd'])})**")
+            st.markdown("\n".join(f"- {x}" for x in cd["hd"][:60]))
+        du_lieu = ss.get("_cd_du_lieu")
+        if du_lieu and st.button("🧪 Thử nới từng ràng buộc (mất khoảng 1–2 phút)", key="thu_noi",
+                                 help="Tắt lần lượt từng ràng buộc tuỳ chọn và thử xếp lại để biết ràng buộc nào gây vướng."):
+            with st.spinner("Đang thử tắt từng ràng buộc…"):
+                ss["_cd_noi"] = cdg.thu_noi_rang_buoc(du_lieu[0], du_lieu[1], giay=20)
+        if ss.get("_cd_noi"):
+            st.markdown("**🧪 Kết quả thử nới ràng buộc**")
+            st.dataframe(pd.DataFrame(ss["_cd_noi"], columns=["Ràng buộc tắt thử", "Kết quả"]),
+                         hide_index=True, width="stretch")
 
 
 def dau_muc(number: str, title: str, subtitle: str = "", so_nut: int = 2, khoa: str = "", hep: bool = False) -> list:
@@ -3447,7 +3501,7 @@ def _the_tu_chon(ds_phong, sbd_chung):
 
 
 if module == "📅 Xếp Thời Khoá Biểu":
-    generate = regenerate = False
+    generate = regenerate = kiem_tra = False
     if LA_ADMIN:
         tab_cfg, tab_data, tab_activities, tab_constraints = st.tabs([
             "① Cấu hình chung",
@@ -3894,8 +3948,11 @@ if module == "📅 Xếp Thời Khoá Biểu":
             with the_khung():
                 o_x = dau_muc("⚖", "Ràng buộc & xếp lịch",
                               "<ul><li>Ràng buộc <b>cốt lõi</b> luôn bật; <i>ràng buộc tuỳ chọn tắt được nếu không xếp được.</i></li></ul>",
-                              so_nut=2, khoa="xep")
+                              so_nut=3, khoa="xep")
                 generate = o_x[0].button("🗓️ Xếp thời khoá biểu", type="primary", width="stretch")
+                kiem_tra = o_x[2].button("🔍 Kiểm tra dữ liệu", width="stretch",
+                                         help="Đối chiếu số tiết từng lớp / giáo viên với thời gian biểu, tìm tiết cố định trùng — "
+                                              "không cần xếp lịch.")
                 regenerate = o_x[1].button(
                     "🔀 Phương án khác", width="stretch",
                     disabled=not st.session_state.solutions_history,
@@ -4090,6 +4147,13 @@ if module == "📅 Xếp Thời Khoá Biểu":
     with (tab_constraints if LA_ADMIN else st.container()):
         if generate:
             data = build_input_from_tables()
+            _cd_truoc = cdg.chan_doan(data, constraint_flags) if data is not None else None
+            if _cd_truoc and _cd_truoc["tom_tat"]:   # lỗi số tiết / cố định thấy ngay -> báo luôn, không chạy bộ xếp
+                st.session_state.result = TimetableResult(status="INFEASIBLE", message="Dữ liệu chưa hợp lệ.")
+                st.session_state.solutions_history = []
+                st.session_state["_chan_doan"] = _cd_truoc
+                st.session_state["_cd_du_lieu"] = (data, dict(constraint_flags)); st.session_state.pop("_cd_noi", None)
+                data = None
             if data is not None:
                 with st.spinner("Đang xếp lịch bằng CP-SAT..."):
                     try:
@@ -4099,6 +4163,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         if result.status in ("INFEASIBLE", "ERROR"):
                             st.session_state.result = result
                             st.session_state.solutions_history = []
+                            st.session_state["_chan_doan"] = cdg.chan_doan(data, constraint_flags)
+                            st.session_state["_cd_du_lieu"] = (data, dict(constraint_flags)); st.session_state.pop("_cd_noi", None)
                         else:
                             st.session_state.solutions_history = [{
                                 "result": result, "classes": data.classes, "config": data.config,
@@ -4111,6 +4177,16 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         st.error(f"Lỗi ràng buộc dữ liệu: {e}")
                         st.session_state.result = None
                         st.session_state.solutions_history = []
+                        st.session_state["_chan_doan"] = cdg.chan_doan(data, constraint_flags)
+                        st.session_state["_cd_du_lieu"] = (data, dict(constraint_flags)); st.session_state.pop("_cd_noi", None)
+                        hien_chan_doan()
+
+        if LA_ADMIN and kiem_tra:
+            data = build_input_from_tables()
+            if data is not None:
+                st.session_state["_chan_doan"] = cdg.chan_doan(data, constraint_flags)
+                st.session_state["_cd_du_lieu"] = (data, dict(constraint_flags)); st.session_state.pop("_cd_noi", None)
+                hien_chan_doan(tu_kiem_tra=True)
 
         if regenerate and st.session_state.solutions_history:
             data = build_input_from_tables()
@@ -4154,8 +4230,16 @@ if module == "📅 Xếp Thời Khoá Biểu":
             else:
                 st.info("Chưa có thời khoá biểu nào được công bố.")
         elif result.status in ("INFEASIBLE", "ERROR"):
-            st.error(result.message)
-            st.info("**Gợi ý khắc phục:**\n\n" + "\n".join(f"- {g}" for g in goi_y_khi_khong_xep_duoc(result.status)))
+            if result.status == "INFEASIBLE":
+                st.error("❌ **Không thể xếp được** — dữ liệu hiện tại mâu thuẫn (đã kiểm chứng: không có lịch nào thoả "
+                         "mọi ràng buộc). Xem chẩn đoán bên dưới để biết lớp / giáo viên / tiết nào gây vướng.")
+            else:
+                st.error("⏳ **Hết thời gian mà chưa tìm ra lịch.** Có thể do dữ liệu quá chặt, hoặc cần thêm thời gian: "
+                         "tăng *Thời gian giải tối đa* ở tab ① rồi xếp lại. Xem chẩn đoán bên dưới.")
+            if LA_ADMIN:
+                hien_chan_doan()
+            with st.expander("💡 Gợi ý chung"):
+                st.markdown("\n".join(f"- {g}" for g in goi_y_khi_khong_xep_duoc(result.status)))
         else:
             history = st.session_state.solutions_history
             if len(history) > 1:
