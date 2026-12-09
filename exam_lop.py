@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
 import re
 
 import pandas as pd
@@ -372,26 +373,32 @@ def chia_phong_theo_ti_le(n_k: dict, so_phong: int) -> dict:
 
 
 def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], suc_chua: int = 24,
-                     ten_phong: str = "Phòng", phong_uu_tien: dict | None = None) -> dict:
+                     ten_phong: str = "Phòng", phong_uu_tien: dict | None = None, khoi_chi: list | None = None,
+                     phong_lop: dict | None = None, tn_map: dict | None = None, da_dung_ngoai: dict | None = None) -> dict:
     """Môn lựa chọn thi THEO TỪNG KHỐI theo lịch. hs_lc: (Họ và tên, Lớp, Môn thi 'Địa lí, Hóa học').
     ds_buoi: [{"mon", "ngay", "ca", "khoi": [10, 11, 12], "so_phong": N (0 = theo sức chứa)}].
-    Mỗi buổi: học sinh từng khối thi môn đó -> phòng riêng của khối (số phòng lịch chia theo tỉ lệ HS); các buổi
-    cùng ngày + ca đánh số phòng nối tiếp (không trùng phòng). SBD theo sbd_map (SBD chung cả kỳ thi).
-    phong_uu_tien: {khối: [tên phòng]} — khối dùng lần lượt các phòng này (bỏ qua phòng đã có buổi khác cùng giờ),
-    hết danh sách thì dùng tên tạm 'Phòng 01…'.
-    -> {"phong": (Khối, Môn, Ngày, Ca, Phòng, Sĩ số, SBD từ, SBD đến), "hoc_sinh": (SBD, Họ và tên, Lớp, Khối, Môn,
-        Ngày, Ca, Phòng, STT)}."""
+    Mỗi buổi: học sinh từng khối thi môn đó -> phòng riêng của khối (số phòng lịch chia theo tỉ lệ HS của các khối
+    thi cùng buổi); các buổi cùng ngày + ca không trùng phòng. SBD theo sbd_map (SBD chung cả kỳ thi).
+    - khoi_chi: chỉ xếp các khối này (xếp riêng từng khối); da_dung_ngoai {(ngày, ca): {phòng}} = phòng khối khác
+      đã dùng cùng giờ -> bỏ qua.
+    - phong_lop {lớp: tên phòng}: ƯU TIÊN phòng của các lớp HỌC môn đó (lớp có nhiều HS thi môn đó trước),
+      rồi tới phong_uu_tien {khối: [tên phòng]}, hết thì tên tạm 'Phòng 01…'.
+    - tn_map {khoa_hs: {môn TN (khoá)}}: (khối 12) HS thi TN đúng môn này và HS không thi TN môn này -> phòng riêng.
+    -> {"phong": (Khối, Môn, Nhóm, Ngày, Ca, Phòng, Sĩ số, SBD từ, SBD đến), "hoc_sinh": (SBD, Họ và tên, Lớp,
+        Khối, Môn, Nhóm, Ngày, Ca, Phòng, STT)}."""
     cot_ten = COT_TEN if COT_TEN in hs_lc.columns else "Họ và tên (không bắt buộc)"
     hs = hs_lc.reset_index(drop=True).copy()
     hs["_khoi"] = hs["Lớp"].map(khoi_cua)
-    hs["_mon"] = hs["Môn thi"].map(lambda v: {tn.khoa(tn.chuan_mon(m)) for m in tn.tach_mon(v)})
+    hs["_mon"] = hs["Môn thi"].map(lambda v: {tn.khoa(tn.chuan_mon(m)).replace("_", "") for m in tn.tach_mon(v)})
     gan = gan_sbd_theo_thu_tu([(i, khoa_hs(hs.at[i, cot_ten], hs.at[i, "Lớp"])) for i in hs.index], sbd_map or {})
-    da_dung: dict = {}   # (ngày, ca) -> tên phòng đã dùng
+    da_dung: dict = {k: set(v) for k, v in (da_dung_ngoai or {}).items()}   # (ngày, ca) -> phòng đã dùng
     uu = {int(k): [str(x).strip() for x in v if str(x).strip()] for k, v in (phong_uu_tien or {}).items()}
+    theo_lop = phong_lop is not None   # bật ưu tiên phòng của lớp học môn đó
+    phong_lop = {str(k).strip(): str(v).strip() for k, v in (phong_lop or {}).items() if str(v).strip()}
 
-    def _lay_phong(k, ngay, ca):
+    def _lay_phong(ds_uu, ngay, ca):
         dung = da_dung.setdefault((ngay, ca), set())
-        for t in uu.get(k, []):
+        for t in ds_uu:
             if t not in dung:
                 dung.add(t)
                 return t
@@ -402,27 +409,47 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
         return f"{ten_phong} {n:02d}"
     dong_p, dong_h = [], []
     for b in ds_buoi:
-        mk = tn.khoa(tn.chuan_mon(b["mon"]))
+        mk = tn.khoa(tn.chuan_mon(b["mon"])).replace("_", "")
         theo_k = {k: [i for i in hs.index if hs.at[i, "_khoi"] == k and mk in hs.at[i, "_mon"]] for k in b["khoi"]}
         theo_k = {k: v for k, v in theo_k.items() if v}
         chia = chia_phong_theo_ti_le({k: len(v) for k, v in theo_k.items()}, int(b.get("so_phong") or 0))
         for k in sorted(theo_k):
+            if khoi_chi and k not in khoi_chi:
+                continue
             idx = sorted(theo_k[k], key=lambda i: str(gan.get(i, "")))
-            np_ = chia.get(k) or max(1, math.ceil(len(idx) / max(int(suc_chua), 1)))
-            co = [len(idx) // np_ + (1 if j < len(idx) % np_ else 0) for j in range(np_)]
-            dau = 0
-            for n in co:
-                ten = _lay_phong(k, b["ngay"], b["ca"])
-                phan = idx[dau:dau + n]
-                dau += n
-                dong_p.append({"Khối": k, "Môn": b["mon"], "Ngày": b["ngay"], "Ca": b["ca"], "Phòng": ten, "Sĩ số": n,
-                               "SBD từ": gan.get(phan[0], ""), "SBD đến": gan.get(phan[-1], "")})
-                for stt, i in enumerate(phan, 1):
-                    dong_h.append({"SBD": gan.get(i, ""), "Họ và tên": hs.at[i, cot_ten], "Lớp": hs.at[i, "Lớp"],
-                                   "Khối": k, "Môn": b["mon"], "Ngày": b["ngay"], "Ca": b["ca"], "Phòng": ten, "STT": stt})
-    return {"phong": pd.DataFrame(dong_p, columns=["Khối", "Môn", "Ngày", "Ca", "Phòng", "Sĩ số", "SBD từ", "SBD đến"]),
-            "hoc_sinh": pd.DataFrame(dong_h, columns=["SBD", "Họ và tên", "Lớp", "Khối", "Môn", "Ngày", "Ca", "Phòng",
-                                                      "STT"])}
+            # nhóm: khối có tn_map -> thi TN môn này / không thi TN môn này (phòng riêng)
+            if tn_map and k == 12:
+                co_tn = [i for i in idx if mk in tn_map.get(khoa_hs(hs.at[i, cot_ten], hs.at[i, "Lớp"]), set())]
+                khong = [i for i in idx if i not in set(co_tn)]
+                nhom = [(g, ds) for g, ds in (("Thi TN môn này", co_tn), ("Không thi TN môn này", khong)) if ds]
+            else:
+                nhom = [("", idx)]
+            np_k = chia.get(k) or max(1, math.ceil(len(idx) / max(int(suc_chua), 1)))
+            # chia số phòng của khối cho các nhóm theo tỉ lệ (mỗi nhóm ≥ 1, đủ sức chứa)
+            np_nhom = chia_phong_theo_ti_le({g: len(ds) for g, ds in nhom}, max(np_k, len(nhom)))
+            for g, ds in nhom:
+                np_ = max(np_nhom.get(g) or 1, math.ceil(len(ds) / max(int(suc_chua), 1)))   # luôn đủ sức chứa
+                np_ = min(np_, len(ds))
+                # phòng ưu tiên: phòng các lớp có HS của nhóm thi môn này (lớp đông trước), rồi DS phòng của khối
+                dem = Counter(str(hs.at[i, "Lớp"]) for i in ds)
+                ds_uu = [phong_lop.get(l) or f"Lớp {l}" for l, _ in sorted(dem.items(), key=lambda x: (-x[1], x[0]))]
+                ds_uu = list(dict.fromkeys(ds_uu + uu.get(k, [])))
+                ten_ds = [_lay_phong(ds_uu if theo_lop else uu.get(k, []), b["ngay"], b["ca"]) for _ in range(np_)]
+                co = [len(ds) // np_ + (1 if j < len(ds) % np_ else 0) for j in range(np_)]
+                dau = 0
+                for ten, n in zip(ten_ds, co):
+                    phan = ds[dau:dau + n]
+                    dau += n
+                    dong_p.append({"Khối": k, "Môn": b["mon"], "Nhóm": g, "Ngày": b["ngay"], "Ca": b["ca"], "Phòng": ten,
+                                   "Sĩ số": n, "SBD từ": gan.get(phan[0], ""), "SBD đến": gan.get(phan[-1], "")})
+                    for stt, i in enumerate(phan, 1):
+                        dong_h.append({"SBD": gan.get(i, ""), "Họ và tên": hs.at[i, cot_ten], "Lớp": hs.at[i, "Lớp"],
+                                       "Khối": k, "Môn": b["mon"], "Nhóm": g, "Ngày": b["ngay"], "Ca": b["ca"],
+                                       "Phòng": ten, "STT": stt})
+    return {"phong": pd.DataFrame(dong_p, columns=["Khối", "Môn", "Nhóm", "Ngày", "Ca", "Phòng", "Sĩ số", "SBD từ",
+                                                   "SBD đến"]),
+            "hoc_sinh": pd.DataFrame(dong_h, columns=["SBD", "Họ và tên", "Lớp", "Khối", "Môn", "Nhóm", "Ngày", "Ca",
+                                                      "Phòng", "STT"])}
 
 
 def trang_in_lc(kq: dict, khoi: int) -> list[dict]:
@@ -432,7 +459,8 @@ def trang_in_lc(kq: dict, khoi: int) -> list[dict]:
     ra = []
     for _, p in ph.iterrows():
         h_ = hs[(hs["Khối"] == khoi) & (hs["Môn"] == p["Môn"]) & (hs["Phòng"] == p["Phòng"]) & (hs["Ngày"] == p["Ngày"])]
-        ra.append({"phong": f"{p['Phòng']} — {p['Môn']}", "mon": [p["Môn"]],
+        nh = str(p.get("Nhóm") or "")
+        ra.append({"phong": f"{p['Phòng']} — {p['Môn']}" + (f" ({nh})" if nh else ""), "mon": [p["Môn"]],
                    "hs": [(h["SBD"], h["Họ và tên"], h["Lớp"], {p["Môn"]}) for _, h in h_.iterrows()]})
     return ra
 
