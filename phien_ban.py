@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.13.0"
+PHIEN_BAN = "2.14.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.14.0", "09/12/2026", ["Phân công có cột 'Môn cụ thể': ghi GV dạy môn gì trong khung chạy lớp (VD Bùi Công Dũng — Môn LC 1 — Vật lí). TKB lớp vẫn ghi 'Môn LC 1'; TKB giáo viên ghi 'Môn LC 1 · Vật lí'; khi hiện tên GV và trong PDF ghi 'GV: Vật lí'."]),
     ("2.13.0", "09/12/2026", ["Tab ④ Ưu tiên GV: lịch bận (bắt buộc tránh), buổi / ngày muốn dạy, dạy gọn ít buổi — đáp ứng theo thứ tự ưu tiên; tuỳ chọn xếp GV ưu tiên TRƯỚC (2 bước: tối ưu lịch GV ưu tiên rồi giữ cố định, xếp phần còn lại). Chẩn đoán tính cả lịch bận."]),
     ("2.12.0", "09/12/2026", ["Môn học tiết đôi (mặc định Tin học): các tiết của mỗi lớp xếp theo cặp 2 tiết liền nhau trong cùng buổi; chọn thêm môn ở mục ràng buộc."]),
     ("2.11.0", "09/12/2026", ["Phân công có cột Phòng: gắn phòng cố định cho GV + môn (VD Tin học của thầy Cường ở Phòng máy 1); mỗi phòng chỉ 1 lớp mỗi tiết, phòng cụ thể vẫn tính vào số phòng cùng loại; TKB lớp / GV và PDF ghi tên phòng."]),

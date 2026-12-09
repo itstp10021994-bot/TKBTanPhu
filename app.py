@@ -878,17 +878,33 @@ def ds_phong_hoc() -> list[str]:
     return list(dict.fromkeys(x for x in ra if x))
 
 
+def cot_hd_tiet(lesson, cot: str) -> str:
+    """Giá trị 1 cột của hoạt động ứng với tiết đã xếp (VD 'Loại phòng cần', 'Môn cụ thể')."""
+    acts = st.session_state.get("activities")
+    if acts is None or cot not in acts.columns:
+        return ""
+    khoa = (id(acts), len(acts), cot)
+    bo = st.session_state.get(f"_cot_hd_cache_{cot}")
+    if not bo or bo[0] != khoa:
+        bo = st.session_state[f"_cot_hd_cache_{cot}"] = (khoa, {_chuoi_o(t): _chuoi_o(p) for t, p in
+                                                                zip(acts["Tên hoạt động"], acts[cot])})
+    return bo[1].get(lesson.activity_name, "")
+
+
 def phong_tiet(lesson) -> str:
     """Phòng của 1 tiết đã xếp (theo cột Loại phòng cần / Phòng của hoạt động)."""
-    acts = st.session_state.get("activities")
-    if acts is None or "Loại phòng cần" not in acts.columns:
-        return ""
-    khoa = (id(acts), len(acts))
-    bo = st.session_state.get("_phong_cache")
-    if not bo or bo[0] != khoa:
-        bo = st.session_state["_phong_cache"] = (khoa, {_chuoi_o(t): _chuoi_o(p) for t, p in
-                                                       zip(acts["Tên hoạt động"], acts["Loại phòng cần"])})
-    return bo[1].get(lesson.activity_name, "")
+    return cot_hd_tiet(lesson, "Loại phòng cần")
+
+
+def ten_mon_gv(lesson) -> str:
+    """Tên môn trên TKB của GV: môn chuẩn + môn cụ thể nếu là khung chạy lớp (VD 'Môn LC 1 · Vật lí')."""
+    ct = mon_cu_the_tiet(lesson)
+    return ten_mon_tiet(lesson) + (f" · {ct}" if ct else "")
+
+
+def mon_cu_the_tiet(lesson) -> str:
+    """Môn cụ thể GV dạy trong khung chạy lớp (VD 'Vật lí' của Môn LC 1)."""
+    return cot_hd_tiet(lesson, "Môn cụ thể")
 
 
 def tham_so_in() -> dict:
@@ -910,7 +926,7 @@ def tham_so_in() -> dict:
             logo = None
     d = ss.get("tuan_bat_dau")
     return dict(ap_dung_tu=d.strftime("%d/%m/%Y") if d else "", gvcn_by_class=gvcn, logo=logo, nen=anh_nen_in(),
-                phong=phong_tiet)
+                phong=phong_tiet, mon_cu_the=mon_cu_the_tiet)
 
 
 NEN_MAC_DINH = Path(__file__).parent / "assets" / "nen_truong.jpg"
@@ -1885,10 +1901,10 @@ def tao_tep_dang_teams(ss, ten_truong: str, moc) -> tuple[list[tuple[str, bytes]
             ma, ten = f"gv::{tid}", ten_gv.get(tid, tid)
             lop_gv.append(SchoolClass(id=ma, name=ten, grade=0))
             bai_gv += [l.model_copy(update={"class_ids": [ma], "teacher_ids": [],
-                                            "activity_name": f"{ten_mon_tiet(l)} — {ds_lop(l)}"})
+                                            "activity_name": f"{ten_mon_gv(l)} — {ds_lop(l)}"})
                        for l in kq.lessons if tid in l.teacher_ids]
             luoi, gio = luoi_tkb(kq, classes, cfg, lambda l, t=tid: t in l.teacher_ids,
-                                 lambda l: f"{ten_mon_tiet(l)} — {ds_lop(l)}", gt, tuan)
+                                 lambda l: f"{ten_mon_gv(l)} — {ds_lop(l)}", gt, tuan)
             gio_gv[ma], sheet_gv[ten] = gio, luoi
         if lop_gv:
             tep.append((f"TKB_GiaoVien_{hau_to}.pdf", timetable_to_pdf_bytes(
@@ -4068,6 +4084,9 @@ if module == "📅 Xếp Thời Khoá Biểu":
                                                             if ";" in g} - set(teacher_names)), required=True,
                             help="Nhiều GV cùng dạy: ghi 'GV chính; GV 2; ...' (nhập qua Excel)."),
                         "Môn": st.column_config.SelectboxColumn(options=ds_mon, required=True),
+                        "Môn cụ thể": st.column_config.TextColumn(
+                            width=110, help="Môn GV dạy trong khung chạy lớp — VD Môn LC 1 → Vật lí. "
+                                            "Để trống với môn thường."),
                         "Lớp": st.column_config.TextColumn(required=True, help="VD: 10A1, 10A2, 10A3"),
                         "Số tiết": st.column_config.TextColumn(width=64, validate=r"^\s*\d{0,2}\s*$",
                                                                help="Để trống = trọn số tiết của môn ở lớp đó."),
@@ -4641,6 +4660,9 @@ if module == "📅 Xếp Thời Khoá Biểu":
                                 teacher_id_to_name.get(tid, tid) for tid in lesson.teacher_ids
                             )
                             _ph = phong_tiet(lesson)
+                            _ct = mon_cu_the_tiet(lesson)
+                            if _ct:
+                                teacher_display = f"{teacher_display}: {_ct}"
                             text = mon_cua(lesson) if chi_mon else f"{mon_cua(lesson)} ({teacher_display}{' · ' + _ph if _ph else ''})"
                             gio = cell_times_by_class[c.id].get((lesson.day, lesson.period))
                             grid.loc[row_label, col_label] = f"{text} · {gio}" if gio else text
@@ -4702,7 +4724,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     lop_ten = {c.id: c.name for c in classes}
                     luoi_gv, _ = luoi_tkb(
                         result, classes, config, lambda l: tid_chon in l.teacher_ids,
-                        lambda l: f"{mon_cua(l)} — {', '.join(lop_ten.get(x, x) for x in l.class_ids)}"
+                        lambda l: f"{mon_cua(l)}{' · ' + mon_cu_the_tiet(l) if mon_cu_the_tiet(l) else ''}"
+                                  f" — {', '.join(lop_ten.get(x, x) for x in l.class_ids)}"
                                   + (f" · {phong_tiet(l)}" if phong_tiet(l) else ""),
                         st.session_state.get("grade_times"), tuan_bat_dau,
                     )
@@ -5951,7 +5974,7 @@ elif module == "👤 Lịch của tôi":
                 luoi, gio_o = luoi_tkb(
                     kq, st.session_state.result_classes, st.session_state.result_config,
                     lambda l: tid in l.teacher_ids,
-                    lambda l: f"{ten_mon_tiet(l)} — {', '.join(lop_ten.get(c, c) for c in l.class_ids)}",
+                    lambda l: f"{ten_mon_gv(l)} — {', '.join(lop_ten.get(c, c) for c in l.class_ids)}",
                     gt_df, tuan,
                 )
                 so_tiet = sum(1 for l in kq.lessons if tid in l.teacher_ids)
@@ -5960,7 +5983,7 @@ elif module == "👤 Lịch của tôi":
                 bai_gv = [
                     l.model_copy(update={
                         "class_ids": ["__gv__"], "teacher_ids": [],
-                        "activity_name": f"{ten_mon_tiet(l)} — {', '.join(lop_ten.get(c, c) for c in l.class_ids)}",
+                        "activity_name": f"{ten_mon_gv(l)} — {', '.join(lop_ten.get(c, c) for c in l.class_ids)}",
                     })
                     for l in kq.lessons if tid in l.teacher_ids
                 ]
