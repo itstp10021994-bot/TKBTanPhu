@@ -335,3 +335,18 @@ def trang_in_chung_khoi(kq: dict, mon: list[str]) -> list[dict]:
     return [{"phong": p["Phòng"], "mon": list(mon),
              "hs": [(h["SBD"], h["Họ và tên"], h["Lớp"], set(mon)) for _, h in hs[hs["Phòng"] == p["Phòng"]].iterrows()]}
             for _, p in kq["phong"].iterrows()]
+
+
+def doi_ten_phong(kq: dict, ten_moi: list[str], theo_goc: bool = False) -> dict:
+    """Đổi tên phòng theo thứ tự (phòng 1 -> tên 1…); thiếu tên thì giữ tên cũ. Giữ 'Phòng gốc' để đổi lại được."""
+    ph, hs = kq["phong"].copy(), kq["hoc_sinh"].copy()
+    if ph.empty:
+        return kq
+    if "Phòng gốc" not in ph.columns:
+        ph["Phòng gốc"] = ph["Phòng"]
+    goc = ph["Phòng gốc"].tolist()
+    moi = [ten_moi[i] if i < len(ten_moi) and ten_moi[i] else g for i, g in enumerate(goc)]
+    cu = dict(zip(ph["Phòng"], moi))
+    ph["Phòng"] = moi
+    hs["Phòng"] = hs["Phòng"].map(lambda p: cu.get(p, p))
+    return {**kq, "phong": ph, "hoc_sinh": hs}
