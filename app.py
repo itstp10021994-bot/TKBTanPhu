@@ -3587,6 +3587,72 @@ def hinh_thuc_buoi_thi(r) -> str:
     return "Tại lớp"
 
 
+def mon_thi_tu_lich(lich: pd.DataFrame, ds_lop: list[str]) -> pd.DataFrame:
+    """Các buổi thi MÔN LỰA CHỌN trong lịch -> bảng Môn thi của tab 📚 (môn chuẩn, lớp áp dụng theo khối, ngày, ca =
+    buổi + giờ có mặt để 2 buổi khác giờ không bị báo trùng)."""
+    dong = []
+    for _, r in lich.iterrows():
+        if hinh_thuc_buoi_thi(r) != "Môn lựa chọn":
+            continue
+        ds_k = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
+                            .replace("THPT (10–12)", "THPT"))
+        m = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
+        dong.append({"Môn thi": tn.chuan_mon(r["Môn"]),
+                     "Lớp áp dụng (không bắt buộc)": ", ".join(l for l in pcg.thu_tu_lop(ds_lop) if el.khoi_cua(l) in ds_k),
+                     "Ngày thi": m.group(0) if m else str(r["Ngày"]), "Ca thi": f"{r['Buổi']} {r['Có mặt']}".strip(),
+                     "Chế độ xếp": "Trộn theo khối (xáo giữa các lớp)"})
+    return pd.DataFrame(dong, columns=EXAM_SUBJECT_COLUMNS)
+
+
+def khung_nhap_dshs_nhom_mon():
+    """1 file DSHS toàn trường + nhóm môn -> điền cả 3 tab (tại lớp, môn lựa chọn, thi tốt nghiệp)."""
+    ss = st.session_state
+    with st.expander("📥 Nhập 1 file DSHS + nhóm môn cho cả 3 tab", expanded=False):
+        st.markdown("- File toàn trường: **Lớp** (năm học mới), **Họ và tên**, các cột môn lựa chọn (**Địa, GDKTPL, "
+                    "Hóa, Sinh…** — ô có chữ = học môn đó), **Môn thi TN** (khối 12).\n"
+                    "- Điền: tab 🏫 *tất cả học sinh* · tab 📚 *học sinh có môn lựa chọn* · tab 🎓 *khối 12 + môn TN + "
+                    "môn lựa chọn*. *Thay danh sách hiện có ở các tab đó.*")
+        up = st.file_uploader("File DSHS nhóm môn", type=["xlsx", "xls", "csv"], key="up_dshs_nm",
+                              label_visibility="collapsed")
+        if up is not None and ss.get("_dshs_nm_da") != f"{up.name}:{up.size}":
+            try:
+                kq = _doc_file_bang(up, el.doc_dshs_nhom_mon)
+                ss.tl_hoc_sinh = kq["tat_ca"]
+                ss.exam_students = kq["lua_chon"]
+                ss.tn_hoc_sinh = kq["tot_nghiep"]
+                for k_ in ("editor_tn_hoc_sinh", "editor_exam_students", "tl_kq"):
+                    ss.pop(k_, None)
+                ss["_dshs_nm_da"] = f"{up.name}:{up.size}"
+                ss["_dshs_nm_gc"] = kq["ghi_chu"][0]
+                st.rerun()
+            except ValueError as e_:
+                st.error(str(e_))
+        if ss.get("_dshs_nm_gc"):
+            st.success("✅ " + ss["_dshs_nm_gc"])
+        lich = ss.get("lich_kt")
+        if isinstance(lich, pd.DataFrame) and not lich.empty and st.button(
+                "📚 Điền môn thi của tab Môn lựa chọn từ lịch kiểm tra", key="dien_mon_tu_lich",
+                help="Lấy các buổi thi môn lựa chọn trong lịch (ít phòng hơn số lớp): môn, lớp áp dụng, ngày, ca."):
+            hs_ = ss.get("tl_hoc_sinh")
+            ds_lop = (hs_[el.COT_LOP].astype(str).unique().tolist() if isinstance(hs_, pd.DataFrame) and not hs_.empty
+                      else ss.classes["Tên lớp"].astype(str).tolist())
+            ss.exam_subjects = mon_thi_tu_lich(lich, ds_lop)
+            ss.pop("editor_exam_subjects", None)
+            st.toast(f"Đã điền {len(ss.exam_subjects)} buổi thi môn lựa chọn vào tab 📚.", icon="✅")
+        hs_lc = ss.get("exam_students")
+        if isinstance(hs_lc, pd.DataFrame) and not hs_lc.empty:
+            r1, r2 = st.columns([1, 2], vertical_alignment="bottom")
+            cap_ = r1.number_input("Sức chứa phòng (tab 📚)", 15, 60, 24, key="cap_phong_lc")
+            dem_ = Counter(m for v in hs_lc["Môn thi"] for m in tn.tach_mon(v))
+            can_ = max([-(-n // int(cap_)) for n in dem_.values()] + [1])
+            if r2.button(f"🚪 Tạo {can_} phòng thi cho tab 📚 (đủ cho môn đông nhất: "
+                         f"{max(dem_.values()) if dem_ else 0} HS)", key="tao_phong_lc", width="stretch"):
+                ss.exam_rooms = pd.DataFrame([{"Tên phòng": f"Phòng {k + 1:02d}", "Sức chứa": int(cap_), "Số cột bàn": 4}
+                                              for k in range(can_)])
+                ss.pop("editor_exam_rooms", None)
+                st.toast(f"Đã tạo {can_} phòng thi {int(cap_)} chỗ ở tab 📚.", icon="✅")
+
+
 def module_lich_kiem_tra():
     """Lịch kiểm tra theo khối + khung giờ: nhập file lịch của trường, xem theo ngày / khối, đối chiếu số phòng,
     phân công giám thị theo đúng giờ (không coi 2 buổi chồng giờ)."""
@@ -5252,6 +5318,7 @@ elif module == "🪑 Xếp Phòng Thi":
         return df_moi
 
     if LA_ADMIN:
+        khung_nhap_dshs_nhom_mon()
         _tab_lich, _tab_tai_lop, _tab_thi_ky, _tab_tn = st.tabs([
             "📅 Lịch kiểm tra", "🏫 Thi tại lớp (theo khối)", "📚 Môn lựa chọn (không thi TN)",
             "🎓 Môn lựa chọn + thi tốt nghiệp (khối 12)"])
@@ -5539,7 +5606,8 @@ elif module == "🪑 Xếp Phòng Thi":
                         for phong in ket_qua:
                             phong["so_cot"] = room_so_cot.get(phong["ten_phong"], 4)
                             phong["hoc_sinh_cho_ngoi"] = er.xao_tron_cho_ngoi(phong["hoc_sinh"])
-                        ket_qua_moi[ten_mon] = {
+                        khoa_kq = ten_mon if ten_mon not in ket_qua_moi else f"{ten_mon} — {ngay} {ca}"   # môn thi 2 buổi
+                        ket_qua_moi[khoa_kq] = {
                             "rooms": ket_qua, "thieu": thieu, "ngay": ngay, "ca": ca,
                             "lop_ap_dung": lop_ap_dung, "so_hs": len(hs_dang_ky),
                         }
