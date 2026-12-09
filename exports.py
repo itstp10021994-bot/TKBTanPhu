@@ -135,6 +135,35 @@ def _xuong_dong(c, text, font, size, max_w, max_dong=3):
     return dong
 
 
+from reportlab.lib.utils import ImageReader  # noqa: E402
+
+_NEN_CACHE: dict = {}
+
+
+def nen_mo(anh: bytes | None, W: float, H: float, do_dam: float = 0.32):
+    """Ảnh nền 'chìm': cắt vừa khổ trang, pha trắng (do_dam = độ đậm còn lại) -> ImageReader (cache)."""
+    if not anh:
+        return None
+    khoa = (hash(anh), round(W), round(H), do_dam)
+    if khoa not in _NEN_CACHE:
+        try:
+            from PIL import Image
+            im = Image.open(io.BytesIO(anh)).convert("RGB")
+            ti_le = W / H
+            w, h = im.size
+            if w / h > ti_le:   # cắt 2 bên
+                nw = int(h * ti_le); im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+            else:               # cắt trên dưới (giữ phần giữa-trên: toà nhà)
+                nh = int(w / ti_le); y0 = max(0, (h - nh) // 3); im = im.crop((0, y0, w, y0 + nh))
+            im = im.resize((1600, int(1600 / ti_le)))
+            im = Image.blend(Image.new("RGB", im.size, (255, 255, 255)), im, do_dam)
+            b = io.BytesIO(); im.save(b, "JPEG", quality=80)
+            _NEN_CACHE[khoa] = ImageReader(io.BytesIO(b.getvalue()))
+        except Exception:  # noqa: BLE001 - ảnh lỗi thì in không nền
+            _NEN_CACHE[khoa] = None
+    return _NEN_CACHE[khoa]
+
+
 def timetable_to_pdf_bytes(
     classes, config, lessons, day_names, teacher_id_to_name,
     dept_free_sessions=None, school_name: str = "",
@@ -147,6 +176,7 @@ def timetable_to_pdf_bytes(
     ap_dung_tu: str = "",
     gvcn_by_class: dict | None = None,
     logo: bytes | None = None,
+    nen: bytes | None = None,
 ) -> bytes:
     """Mỗi lớp (hoặc GV) 1 trang A4 ngang: băng tiêu đề có logo, bảng nổi 3D, màu theo môn, chú thích môn.
     ten_hien_thi(lesson): chỉ ghi chuỗi này (không tên GV); ten_mon(lesson): tên môn chuẩn (kèm tên GV bên dưới).
@@ -165,8 +195,16 @@ def timetable_to_pdf_bytes(
     chieu = [p for p in periods if p in config.afternoon_periods]
     khac = [p for p in periods if p not in sang and p not in chieu]
     la_lop = tien_to_tieu_de.strip().lower() == "lớp"
+    anh_nen = nen_mo(nen, W, H)
+    trong = 0.45 if anh_nen else 1.0   # có ảnh nền: bảng / ô hơi trong để ảnh hiện mờ phía dưới
+
+    def _m(hex_, a=1.0):
+        m_ = colors.HexColor(hex_)
+        return colors.Color(m_.red, m_.green, m_.blue, alpha=a) if a < 1 else m_
 
     for c_obj in classes:
+        if anh_nen is not None:
+            c.drawImage(anh_nen, 0, 0, W, H)
         labels = (period_labels_by_class or {}).get(c_obj.id, {})
         times = (cell_times_by_class or {}).get(c_obj.id, {})
         off = (off_slots_by_class or {}).get(c_obj.id, set())
@@ -254,7 +292,7 @@ def timetable_to_pdf_bytes(
         for k, a in ((7, .05), (5, .07), (3, .10), (1.5, .14)):
             c.setFillColor(colors.Color(0.04, 0.23, 0.36, alpha=a))
             c.roundRect(x0 + k * 0.6, y0 - cao_bang - k, rong, cao_bang, 12, stroke=0, fill=1)
-        c.setFillColor(colors.white)
+        c.setFillColor(colors.Color(1, 1, 1, alpha=trong))
         c.roundRect(x0, y0 - cao_bang, rong, cao_bang, 12, stroke=0, fill=1)
         # hàng tiêu đề ngày
         c.saveState()
@@ -285,7 +323,7 @@ def timetable_to_pdf_bytes(
                 continue
             p = v
             # cột tiết: số tiết trong vòng tròn + giờ
-            c.setFillColor(colors.HexColor("#F5FAFF"))
+            c.setFillColor(_m("#F5FAFF", trong))
             c.rect(x0, y - cao_o, rong_tiet, cao_o, stroke=0, fill=1)
             nhan_t = labels.get(p, f"Tiết {p}")
             gio_t = nhan_t.split("(", 1)[1].rstrip(")") if "(" in nhan_t else ""
@@ -308,9 +346,9 @@ def timetable_to_pdf_bytes(
                     mon, gv = o[(d, p)]
                     k = _mau_mon(mon, mau)
                     dem_mon[mon] = dem_mon.get(mon, 0) + 1
-                    c.setFillColor(colors.HexColor("#D4E3F0"))   # bóng ô (nổi nhẹ)
+                    c.setFillColor(_m("#D4E3F0", 0.45 if anh_nen else 1))   # bóng ô (nổi nhẹ)
                     c.roundRect(cx + pad + 0.8, y - cao_o + pad - 1.2, rong_ngay - 2 * pad, cao_o - 2 * pad, 5, stroke=0, fill=1)
-                    c.setFillColor(colors.HexColor(BANG_MAU_MON[k]))
+                    c.setFillColor(_m(BANG_MAU_MON[k], 0.8 if anh_nen else 1))
                     c.roundRect(cx + pad, y - cao_o + pad, rong_ngay - 2 * pad, cao_o - 2 * pad, 5, stroke=0, fill=1)
                     c.setFillColor(colors.HexColor(VIEN_MAU_MON[k]))
                     c.roundRect(cx + pad, y - cao_o + pad, 2.6, cao_o - 2 * pad, 1.3, stroke=0, fill=1)
@@ -332,7 +370,7 @@ def timetable_to_pdf_bytes(
                                             _xuong_dong(c, x_, "VN", 6.8, rong_ngay - 10, 1)[0])
                         ty -= 8
                 elif (d, p) in off:
-                    c.setFillColor(colors.HexColor("#F8FAFC"))
+                    c.setFillColor(_m("#F8FAFC", 0.55 if anh_nen else 1))
                     c.rect(cx, y - cao_o, rong_ngay, cao_o, stroke=0, fill=1)
                     c.setStrokeColor(colors.HexColor("#E2E8F0")); c.setLineWidth(0.5)
                     for t in range(-int(cao_o), int(rong_ngay), 9):
