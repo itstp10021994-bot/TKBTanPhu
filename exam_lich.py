@@ -305,13 +305,13 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                 thu_ = f"{cur} {w_}".strip()
                 if f_g.text_length(thu_, fontsize=_CO_GHI) > _GHI_RONG and cur:
                     dong_ghi.append((cur, dam))
-                    cur = "    " + w_
+                    cur = w_
                 else:
                     cur = thu_
             if cur:
                 dong_ghi.append((cur, dam))
         dong_ghi = dong_ghi[:5]
-        y_het = 738 - (_CO_GHI + 6) * len(dong_ghi)   # đáy vùng thẻ
+        y_het = 732 - (_CO_GHI + 6) * len(dong_ghi)   # đáy vùng thẻ
         y_dau = 196
         cao_dai = (y_het - y_dau) / max(1, len(dai))
         mau_thu = [(0.96, 0.75, 0.28), (0.65, 1.0, 0.76), (1.0, 0.45, 0.45), (1.0, 0.97, 0.48), (1.0, 0.67, 0.49)]
@@ -378,10 +378,16 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                             dong.append((f"có mặt {b['co_mat']}", "vn", f_t, 8 * to, (0.30, 0.36, 0.45)))
                         _giua(pg, r, dong, navy)
                 y = hy1 + 26
-        y = y_het + _CO_GHI + 4
+        if dong_ghi:   # ghi chú canh giữa bảng, có vạch ngăn phía trên
+            cx_g = (_VUNG[0] + _VUNG[1]) / 2
+            pg.draw_line((cx_g - 300, y_het - 2), (cx_g + 300, y_het - 2), color=(1, 0.88, 0.45), width=0.8,
+                         stroke_opacity=0.5, dashes="[6 4] 0")
+        y = y_het + _CO_GHI + 6
         for txt, dam in dong_ghi:
-            pg.insert_text((104, y), txt, fontname="vnb" if dam else "vn", fontsize=_CO_GHI,
-                           color=(1, 0.88, 0.45) if dam else (1, 1, 1))
+            f_g = f_d if dam else f_t
+            w = f_g.text_length(txt, fontsize=_CO_GHI)
+            pg.insert_text(((_VUNG[0] + _VUNG[1]) / 2 - w / 2, y), txt, fontname="vnb" if dam else "vn",
+                           fontsize=_CO_GHI, color=(1, 0.88, 0.45) if dam else (1, 1, 1))
             y += _CO_GHI + 6
     try:
         ra.subset_fonts()   # chỉ nhúng các chữ đã dùng -> file nhẹ
