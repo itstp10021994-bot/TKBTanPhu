@@ -214,7 +214,11 @@ def timetable_to_pdf_bytes(
         for l in lessons:
             if c_obj.id in l.class_ids and l.day in days and l.period in periods:
                 if ten_hien_thi is not None:
-                    o[(l.day, l.period)] = (str(ten_hien_thi(l)), (phong(l) if phong else "") or "")
+                    phu = (mon_cu_the(l) if mon_cu_the else "") or (phong(l) if phong else "") or ""
+                    cu = o.get((l.day, l.period))
+                    if cu and cu[0] == str(ten_hien_thi(l)):   # khung chạy lớp: gộp các môn cụ thể của lớp
+                        phu = ", ".join(dict.fromkeys(x for x in (cu[1].split(", ") + [phu]) if x))
+                    o[(l.day, l.period)] = (str(ten_hien_thi(l)), phu)
                 else:
                     mon = str(ten_mon(l) if ten_mon else l.activity_name)
                     gv = ", ".join(teacher_id_to_name.get(t, t) for t in l.teacher_ids)
@@ -225,8 +229,8 @@ def timetable_to_pdf_bytes(
                     if ph:
                         gv = f"{gv} · {ph}" if gv else ph
                     cu = o.get((l.day, l.period))
-                    if cu and cu[0] == mon:   # môn chạy lớp: nhiều GV cùng giờ -> gộp tên GV
-                        gv = ", ".join(dict.fromkeys([x for x in (cu[1] + ", " + gv).split(", ") if x]))
+                    if cu and cu[0] == mon:   # môn chạy lớp: nhiều GV cùng giờ -> gộp "GV: môn cụ thể"
+                        gv = "; ".join(dict.fromkeys([x for x in (cu[1].split("; ") + [gv]) if x]))
                     o[(l.day, l.period)] = (mon, gv)
         # hàng bỏ trống hoàn toàn (không tiết, không giờ, không học) -> bỏ để bảng gọn
         def _co_dung(p):

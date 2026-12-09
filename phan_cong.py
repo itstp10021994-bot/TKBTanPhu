@@ -185,28 +185,49 @@ def tao_hoat_dong(pc: pd.DataFrame, so_tiet: pd.DataFrame, cu: pd.DataFrame | No
                 them["Loại phòng cần"] = _o(r.get("Phòng"))
             hd.append({"Tên hoạt động": ten, "Môn": mon, "Số tiết/tuần": n, "Lớp": ",".join(nhom),
                        "GV chính": ds_gv[0], **them})
-    # MÔN CHẠY LỚP: nhiều dòng 'Học chung' cùng môn + cùng nhóm lớp (VD Môn TN1 12C1,12C3,12C4 mỗi GV 1 dòng)
-    # -> cùng 1 khung giờ của khối: gán chung mã đồng bộ (dòng nhiều tiết nhất là khung, dòng ít tiết nằm trong khung)
-    nhom_chay = {}
+    # MÔN CHẠY LỚP: các dòng cùng môn (VD Môn TN1) là 'Học chung' nhiều lớp hoặc có 'Môn cụ thể', lớp đan xen nhau
+    # (VD Vật lí: 12C1, 12C2 · Tiếng anh: 12C1, 12C3) -> 1 khung giờ chung của các lớp đó: gán chung mã đồng bộ.
+    # Dòng nhiều tiết nhất là khung; dòng ít tiết hơn nằm trong khung.
+    theo_mon = {}
     for h in hd:
-        if "," in h["Lớp"]:
-            nhom_chay.setdefault((storage.khoa_cot(h["Môn"]), tuple(sorted(tach_lop(h["Lớp"])))), []).append(h)
-    for (_, lops), ds in nhom_chay.items():
-        if len(ds) > 1 and not any(_o(h.get("Mã đồng bộ (CLB/tự chọn)")) for h in ds):
-            for h in ds:
-                h["Mã đồng bộ (CLB/tự chọn)"] = f"{ds[0]['Môn']} {','.join(lops)}"
-    # số tiết đã phân công của mỗi (môn, lớp): nhóm cùng mã đồng bộ tính 1 lần (= khung nhiều tiết nhất)
-    da_xep, khung = {}, {}
+        if "," in h["Lớp"] or _o(h.get("Môn cụ thể")):
+            theo_mon.setdefault(storage.khoa_cot(h["Môn"]), []).append(h)
+    for ds in theo_mon.values():
+        cha = list(range(len(ds)))
+
+        def goc(i):
+            while cha[i] != i:
+                cha[i] = cha[cha[i]]
+                i = cha[i]
+            return i
+        for i in range(len(ds)):
+            for j in range(i + 1, len(ds)):
+                if set(tach_lop(ds[i]["Lớp"])) & set(tach_lop(ds[j]["Lớp"])):
+                    cha[goc(i)] = goc(j)
+        nhom = {}
+        for i, h in enumerate(ds):
+            nhom.setdefault(goc(i), []).append(h)
+        for g in nhom.values():
+            if len(g) < 2 or any(_o(h.get("Mã đồng bộ (CLB/tự chọn)")) for h in g):
+                continue
+            lops = thu_tu_lop(sorted({l for h in g for l in tach_lop(h["Lớp"])}))
+            for h in g:
+                h["Mã đồng bộ (CLB/tự chọn)"] = f"{g[0]['Môn']} {','.join(lops)}"
+    # số tiết đã phân công của mỗi (môn, lớp): nhóm cùng mã đồng bộ tính 1 lần = khung (dòng nhiều tiết nhất),
+    # áp cho MỌI lớp trong nhóm (lớp chỉ có ở dòng ít tiết vẫn bận cả khung)
+    da_xep, khung, lop_khung = {}, {}, {}
     for h in hd:
         ma = _o(h.get("Mã đồng bộ (CLB/tự chọn)"))
-        for l in tach_lop(h["Lớp"]):
-            if ma:
-                k = (h["Môn"], l, ma)
-                khung[k] = max(khung.get(k, 0), h["Số tiết/tuần"])
-            else:
+        if ma:
+            k = (h["Môn"], ma)
+            khung[k] = max(khung.get(k, 0), h["Số tiết/tuần"])
+            lop_khung.setdefault(k, set()).update(tach_lop(h["Lớp"]))
+        else:
+            for l in tach_lop(h["Lớp"]):
                 da_xep[(h["Môn"], l)] = da_xep.get((h["Môn"], l), 0) + h["Số tiết/tuần"]
-    for (mon_, l, _), n_ in khung.items():
-        da_xep[(mon_, l)] = da_xep.get((mon_, l), 0) + n_
+    for k, n_ in khung.items():
+        for l in lop_khung[k]:
+            da_xep[(k[0], l)] = da_xep.get((k[0], l), 0) + n_
     # tên trùng (nhiều GV cùng dạy 1 môn của 1 lớp) -> thêm tên GV trong ngoặc
     dem = {}
     for h in hd:

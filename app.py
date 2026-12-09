@@ -888,12 +888,36 @@ def cot_hd_tiet(lesson, cot: str) -> str:
     if not bo or bo[0] != khoa:
         bo = st.session_state[f"_cot_hd_cache_{cot}"] = (khoa, {_chuoi_o(t): _chuoi_o(p) for t, p in
                                                                 zip(acts["Tên hoạt động"], acts[cot])})
+    if str(getattr(lesson, "activity_id", "")).endswith("::khung"):   # tiết khung không GV (lớp chờ trong khung)
+        return ""
     return bo[1].get(lesson.activity_name, "")
 
 
 def phong_tiet(lesson) -> str:
     """Phòng của 1 tiết đã xếp (theo cột Loại phòng cần / Phòng của hoạt động)."""
     return cot_hd_tiet(lesson, "Loại phòng cần")
+
+
+def mon_lua_chon_theo_lop(pc: pd.DataFrame | None) -> pd.DataFrame:
+    """Bảng xem: dòng = lớp, cột = môn lựa chọn (Môn LC 1, Môn TN1…), ô = các môn cụ thể lớp đó học (VD 'Vật lí, Tiếng anh')."""
+    if pc is None or pc.empty or "Môn cụ thể" not in pc.columns:
+        return pd.DataFrame()
+    bang: dict = {}
+    mons = []
+    for _, r in pc.iterrows():
+        ct, mon = _chuoi_o(r.get("Môn cụ thể")), _chuoi_o(r.get("Môn"))
+        if not ct or not mon:
+            continue
+        mons.append(mon)
+        for l in pcg.tach_lop(r.get("Lớp")):
+            bang.setdefault(l, {}).setdefault(mon, [])
+            if ct not in bang[l][mon]:
+                bang[l][mon].append(ct)
+    if not bang:
+        return pd.DataFrame()
+    mons = list(dict.fromkeys(sorted(mons, key=pcg.khoa_mon)))
+    return pd.DataFrame([{"Lớp": l, **{m: ", ".join(bang[l].get(m, [])) for m in mons}}
+                         for l in pcg.thu_tu_lop(list(bang))])
 
 
 def ten_mon_gv(lesson) -> str:
@@ -4111,6 +4135,12 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 with k1.popover(f"👩‍🏫 Tổng tiết từng giáo viên ({len(tiet_gv)} GV)", width="content"):
                     st.dataframe(tiet_gv.rename("Tiết/tuần").rename_axis("Giáo viên").reset_index(),
                                  hide_index=True, width="stretch", height=min(35 * len(tiet_gv) + 40, 520))
+                bang_lc = mon_lua_chon_theo_lop(ss_.phan_cong)
+                if not bang_lc.empty:
+                    with k1.popover(f"📚 Môn lựa chọn theo lớp ({len(bang_lc)} lớp)", width="content"):
+                        st.markdown("*Mỗi ô: các môn cụ thể lớp học trong khung — lấy từ cột Lớp của các dòng có Môn cụ thể.*")
+                        st.dataframe(bang_lc, hide_index=True, width="stretch",
+                                     height=min(35 * len(bang_lc) + 40, 520))
                 if cb:
                     with k2.popover(f"⚠️ {len(cb)} điểm cần kiểm tra", width="content"):
                         st.markdown("\n".join(f"- {html.escape(x)}" for x in cb[:200]))
@@ -4651,21 +4681,30 @@ if module == "📅 Xếp Thời Khoá Biểu":
                             grid.loc[period_labels_by_class[c.id][p], day_col_labels[d]] = (
                                 f"🕘 {cell_times_by_class[c.id][(d, p)]}"
                             )
+                o_tiet = {}   # (ngày, tiết) -> {môn: [(GV, môn cụ thể, phòng)]} — khung chạy lớp có nhiều GV cùng giờ
                 for lesson in result.lessons:
                     if c.id in lesson.class_ids:
-                        row_label = period_labels_by_class[c.id].get(lesson.period)
-                        col_label = day_col_labels.get(lesson.day)
-                        if row_label in grid.index and col_label in grid.columns:
-                            teacher_display = ", ".join(
-                                teacher_id_to_name.get(tid, tid) for tid in lesson.teacher_ids
-                            )
-                            _ph = phong_tiet(lesson)
-                            _ct = mon_cu_the_tiet(lesson)
-                            if _ct:
-                                teacher_display = f"{teacher_display}: {_ct}"
-                            text = mon_cua(lesson) if chi_mon else f"{mon_cua(lesson)} ({teacher_display}{' · ' + _ph if _ph else ''})"
-                            gio = cell_times_by_class[c.id].get((lesson.day, lesson.period))
-                            grid.loc[row_label, col_label] = f"{text} · {gio}" if gio else text
+                        gv_ = ", ".join(teacher_id_to_name.get(tid, tid) for tid in lesson.teacher_ids)
+                        o_tiet.setdefault((lesson.day, lesson.period), {}).setdefault(mon_cua(lesson), []).append(
+                            (gv_, mon_cu_the_tiet(lesson), phong_tiet(lesson)))
+                for (d_, p_), theo_mon in o_tiet.items():
+                    row_label = period_labels_by_class[c.id].get(p_)
+                    col_label = day_col_labels.get(d_)
+                    if row_label not in grid.index or col_label not in grid.columns:
+                        continue
+                    cac = []
+                    for mon_, ds_ in theo_mon.items():
+                        ct_ = list(dict.fromkeys(x[1] for x in ds_ if x[1]))
+                        if chi_mon:
+                            cac.append(mon_ + (f": {', '.join(ct_)}" if ct_ else ""))
+                        else:
+                            phan_ = [f"{g}{': ' + ct if ct else ''}{' – ' + ph if ph else ''}" for g, ct, ph in ds_
+                                     if g or ct or ph]
+                            phan_ = list(dict.fromkeys(phan_))
+                            cac.append(f"{mon_} ({'; '.join(phan_)})" if phan_ else mon_)
+                    text = " / ".join(cac)
+                    gio = cell_times_by_class[c.id].get((d_, p_))
+                    grid.loc[row_label, col_label] = f"{text} · {gio}" if gio else text
                 return grid
 
             def xay_luoi_toan_truong():
