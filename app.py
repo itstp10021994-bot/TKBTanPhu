@@ -3856,7 +3856,7 @@ def sbd_chung_ky_thi() -> dict:
     kh = ss.get("tl_ke_hoach")
     mon_chung = ({int(r["Khối"]): el.tach_ds_mon(r["Môn thi chung toàn khối"]) for _, r in kh.iterrows()
                   if str(r["Khối"]).strip().isdigit()} if isinstance(kh, pd.DataFrame) else {})
-    tham = ("khoi" if str(ss.get("tl_sbd_theo", "Mỗi")).startswith("Mỗi") else "truong",
+    tham = ("khoi" if str(ss.get("tl_sbd_theo", "Liên tục")).startswith("Mỗi") else "truong",
             "lop" if str(ss.get("tl_thu_tu", "Theo lớp")).startswith("Theo lớp") else "abc",
             str(ss.get("tl_tien_to") or ""), int(ss.get("tl_so_bd", 1) or 1))
     khoa = (len(hs), pd.util.hash_pandas_object(hs.astype(str), index=False).sum(), tham, str(sorted(mon_chung.items())))
@@ -3949,7 +3949,7 @@ def module_thi_tai_lop():
             if moi_kh is not kh_hien:
                 ss.tl_ke_hoach = moi_kh
             ke_hoach = {int(r["Khối"]): r for _, r in ss.tl_ke_hoach.iterrows() if str(r["Khối"]).strip().isdigit()}
-            sbd_theo = st.radio("Đánh SBD", ["Mỗi khối đánh lại (tiền tố + khối + số)", "Liên tục toàn trường"],
+            sbd_theo = st.radio("Đánh SBD", ["Liên tục toàn trường", "Mỗi khối đánh lại (tiền tố + khối + số)"],
                                 horizontal=True, key="tl_sbd_theo")
             thu_tu = st.radio("Thứ tự SBD", ["Theo lớp, trong lớp theo ABC", "Theo vần ABC cả khối"],
                               horizontal=True, key="tl_thu_tu")
