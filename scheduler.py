@@ -665,6 +665,27 @@ def solve_timetable(
                         period=p,
                     ))
 
+    # Khung chạy lớp: lớp thuộc nhóm nhưng không có GV nào ở 1 tiết của khung (VD lớp chỉ học môn ít tiết)
+    # -> vẫn ghi tiết khung cho lớp đó (không GV) để TKB lớp đủ, đúng như lớp bị giữ cả khung.
+    for key, acts_g in sync_groups.items():
+        base = acts_g[0]
+        lop_nhom = sorted({c for a in acts_g for c in a.blocked_classes})
+        co = defaultdict(set)
+        for l in lessons:
+            if l.activity_id in {a.id for a in acts_g}:
+                for c in l.class_ids:
+                    co[(l.day, l.period)].add(c)
+        for d in days:
+            for p in periods:
+                v = occ(base.id, d, p)
+                if not (solver.Value(v) if not isinstance(v, int) else v):
+                    continue
+                for c in lop_nhom:
+                    if c not in co[(d, p)]:
+                        lessons.append(ScheduledLesson(activity_id=f"{base.id}::khung", activity_name=base.name,
+                                                       subject_id=base.subject_id, class_ids=[c], teacher_ids=[],
+                                                       day=d, period=p))
+
     dept_free = {}
     for dept_id, choices in dept_free_choice.items():
         for (d, s), var in choices.items():
