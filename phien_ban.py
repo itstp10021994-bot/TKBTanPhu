@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.18.0"
+PHIEN_BAN = "2.19.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.19.0", "09/12/2026", ["Xếp phòng thi có tab 📅 Lịch kiểm tra: nhập file lịch của trường (.xls/.xlsx, hiểu ô gộp ngày/buổi, khối kiểu K9, 12 · K.THCS · T.Tr), xem / xuất lịch từng khối kèm giờ có mặt – làm bài – kết thúc, đối chiếu số phòng với phòng đã xếp (tự nhận ra môn thi tại lớp / chung khối / môn lựa chọn), phân công giám thị theo đúng khung giờ (không coi 2 buổi chồng giờ)."]),
     ("2.18.0", "09/12/2026", ["Thi tại lớp: bảng Kế hoạch thi theo khối (môn tại lớp / môn thi chung toàn khối) — mặc định theo quy định trường: 6–8 tại lớp hết, 9 Toán–Văn chung khối, 10–11 tại lớp (môn lựa chọn ở tab 📚), 12 ở tab 🎓; phòng thi chung trộn lớp theo SBD. Thi tốt nghiệp: cột Môn lựa chọn + bước ⑤ — môn lựa chọn trùng môn TN thi chung, không trùng xếp phòng thi riêng."]),
     ("2.17.0", "09/12/2026", ["Xếp phòng thi chia 3 chế độ: 🏫 Thi tại lớp theo khối (mới — mỗi lớp thi tại phòng của lớp, lớp đông tự tách phòng, SBD theo khối / toàn trường, in danh sách phòng + sơ đồ chỗ ngồi theo mẫu trường); 📚 Môn lựa chọn (không thi TN); 🎓 Môn lựa chọn + thi tốt nghiệp khối 12."]),
     ("2.16.0", "09/12/2026", ["Mẫu PDF thời khoá biểu GIÁO VIÊN mới: tiêu đề 'Thời khoá biểu giáo viên' + tổ, số tiết, số buổi; ô ghi môn (đậm, màu theo môn), lớp + phòng, giờ thực; học chung ghi theo khối; chú thích môn và lớp dạy. Nút 👩‍🏫 Tạo PDF TKB giáo viên ở tab kết quả (mỗi GV 1 trang)."]),
