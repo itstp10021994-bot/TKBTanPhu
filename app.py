@@ -3547,11 +3547,15 @@ def _phong_app_xep(r) -> list[str] | None:
     mon_k = tn.khoa(r["Môn"])
     ds_k_ = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
                          .replace("THPT (10–12)", "THPT"))
-    for g_ in (ss.get("tv_kq") or {}).values():   # môn thi chung khối đã xếp ở tab 🔀
-        if set(ds_k_) <= set(g_["khoi"]) and any(tn.khoa(tn.chuan_mon(m)) == tn.khoa(tn.chuan_mon(r["Môn"]))
-                                                 for m in g_["mon"]):
+    ra_tv, khoi_tv = [], set()
+    for g_ in (ss.get("tv_kq") or {}).values():   # môn thi chung khối đã xếp ở tab 🔀 (mỗi khối 1 mục)
+        if set(g_["khoi"]) & set(ds_k_) and any(tn.khoa(tn.chuan_mon(m)) == tn.khoa(tn.chuan_mon(r["Môn"]))
+                                               for m in g_["mon"]):
             p_ = g_["kq"]["phong"]
-            return p_[p_["Khối"].isin(ds_k_)]["Phòng"].tolist()
+            ra_tv += p_[p_["Khối"].isin(ds_k_)]["Phòng"].tolist()
+            khoi_tv |= set(g_["khoi"]) & set(ds_k_)
+    if khoi_tv:
+        return ra_tv if khoi_tv == set(ds_k_) else None
     if not kq:
         return None
     ph, ph_chung = kq["phong"], kq.get("phong_chung")
@@ -3900,11 +3904,25 @@ def nhom_thi_chung() -> list[dict]:
                 g["buoi"].append(r)
                 so = pd.to_numeric(r["Số phòng"], errors="coerce")
                 g["so_phong"] = max(g["so_phong"], int(so) if pd.notna(so) else 0)
-    con = [k for k in chung if not any(k in g["khoi"] for g in nhom.values())]
-    if con:
-        nhom[tuple(con)] = {"khoi": con, "mon": list(dict.fromkeys(m for k in con for m in chung[k])), "buoi": [],
-                            "so_phong": 0}
-    return list(nhom.values())
+    # MỖI KHỐI THI RIÊNG (Toán – Văn khối 9 riêng, khối 12 riêng); các khối thi cùng giờ chia số phòng của lịch
+    # theo tỉ lệ học sinh và đánh số phòng nối tiếp để không trùng phòng.
+    hs = ss.get("tl_hoc_sinh")
+    dem = (hs[el.COT_LOP].map(el.khoi_cua).value_counts().to_dict() if isinstance(hs, pd.DataFrame) and not hs.empty
+           else {})
+    ra = []
+    for ds_k, g in nhom.items():
+        chia = el.chia_phong_theo_ti_le({k: int(dem.get(k, 0)) for k in ds_k}, g["so_phong"])
+        dau = 1
+        for k in sorted(ds_k):
+            ra.append({"khoi": [k], "mon": list(dict.fromkeys(g["mon"])), "buoi": g["buoi"],
+                       "so_phong": int(chia.get(k, 0)), "so_dau": dau,
+                       "cung_gio": [x for x in sorted(ds_k) if x != k], "so_phong_lich": g["so_phong"]})
+            dau += int(chia.get(k, 0)) or 0
+    con = [k for k in chung if not any(k in x["khoi"] for x in ra)]
+    for k in con:
+        ra.append({"khoi": [k], "mon": list(chung[k]), "buoi": [], "so_phong": 0, "so_dau": 1, "cung_gio": [],
+                   "so_phong_lich": 0})
+    return sorted(ra, key=lambda x: x["khoi"][0])
 
 
 def module_thi_chung_khoi():
@@ -3929,8 +3947,10 @@ def module_thi_chung_khoi():
         with the_khung():
             n_hs = int(hs[el.COT_LOP].map(el.khoi_cua).isin(g["khoi"]).sum())
             section_header("🔀", f"Khối {', '.join(map(str, g['khoi']))} — {', '.join(dict.fromkeys(g['mon']))}",
-                           f"<ul><li>{n_hs} học sinh thi chung (trộn lớp trong khối, theo SBD); các khối thi cùng giờ "
-                           "dùng dãy phòng nối tiếp, không trùng phòng.</li>"
+                           f"<ul><li>{n_hs} học sinh khối {khoa_g} thi chung (trộn lớp trong khối, theo SBD).</li>"
+                           + (f"<li><i>Thi cùng giờ với khối {', '.join(map(str, g['cung_gio']))}: lịch {g['so_phong_lich']} "
+                              f"phòng cho cả {len(g['cung_gio']) + 1} khối → khối {khoa_g} {g['so_phong']} phòng, đánh số "
+                              f"từ {g['so_dau']} để không trùng phòng.</i></li>" if g.get("cung_gio") else "")
                            + ("<li>Lịch: " + " · ".join(f"<b>{html.escape(str(r['Môn']))}</b> {html.escape(str(r['Ngày']))} "
                                                          f"{r['Có mặt']}–{r['Kết thúc']} ({r['Số phòng']} phòng)"
                                                          for r in g["buoi"]) + "</li>" if g["buoi"] else "")
@@ -3940,7 +3960,7 @@ def module_thi_chung_khoi():
                                        key=f"tv_sp_{khoa_g}")
             cap = c2.number_input("Sức chứa (khi số phòng = 0)", 10, 60, 24, key=f"tv_cap_{khoa_g}")
             ten_p = c3.text_input("Tên phòng", "Phòng", key=f"tv_ten_{khoa_g}")
-            so_dau = c4.number_input("Đánh số phòng từ", 1, 999, 1, key=f"tv_dau_{khoa_g}")
+            so_dau = c4.number_input("Đánh số phòng từ", 1, 999, int(g.get("so_dau", 1)), key=f"tv_dau_{khoa_g}")
             ds_ten = st.text_area(
                 "Tên phòng thật (tuỳ chọn) — mỗi dòng 1 tên, theo thứ tự phòng 1, 2, 3…; để trống = Phòng 01, 02…",
                 key=f"tv_ds_ten_{khoa_g}", height=90, placeholder="P.201\nP.202\nP.203\n…")
