@@ -85,6 +85,8 @@ class Activity(BaseModel):
     # Nếu có sẵn (giờ phòng máy / GVNN / GVTG cố định trước), điền đúng
     # số lượng = periods_per_week, solver sẽ không xếp thêm mà chỉ khoá cứng.
     fixed_slots: list[Slot] = Field(default_factory=list)
+    # Tiết đôi: các tiết trong ngày đi theo cặp liền nhau cùng buổi (VD Tin học 2 tiết liền).
+    consecutive: bool = False
 
 
 class ScheduleConfig(BaseModel):

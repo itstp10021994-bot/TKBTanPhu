@@ -2043,6 +2043,7 @@ DEFAULTS = dict(
     exam_students=SAMPLE_EXAM_STUDENTS, exam_rooms=SAMPLE_EXAM_ROOMS,
     exam_subjects=SAMPLE_EXAM_SUBJECTS,
     free_depts=["Tổ Ngoại ngữ"],
+    mon_tiet_doi=["Tin học"],
     tn_hoc_sinh=pd.DataFrame(columns=tn.COT_CHUAN),
     tn_phong=pd.DataFrame(columns=[tn.COT_TEN_PHONG, tn.COT_SUC_CHUA]),
 )
@@ -4119,6 +4120,11 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         st.session_state.cfg_phut_chuyen = st.number_input(
                             "Số phút tối thiểu để chuyển lớp", 0, 30, int(st.session_state.cfg_phut_chuyen), step=1,
                             key="ni_phut_chuyen")
+                _ds_mon_hd = sorted({_chuoi_o(m) for m in st.session_state.activities.get("Môn", [])} - {""})
+                st.session_state.mon_tiet_doi = st.multiselect(
+                    "Môn học tiết đôi (2 tiết liền nhau cùng buổi)", options=sorted(set(_ds_mon_hd) | set(st.session_state.mon_tiet_doi)),
+                    default=list(st.session_state.mon_tiet_doi),
+                    help="VD Tin học: 2 tiết/tuần của mỗi lớp xếp liền nhau trong 1 buổi (số tiết lẻ thì dư 1 tiết đơn).")
                 st.session_state.free_depts = st.multiselect(
                     "Tổ cần 1 buổi trống chung/tuần", options=dept_names,
                     default=[d for d in st.session_state.free_depts if d in dept_names],
@@ -4213,6 +4219,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 blocked_classes=blocked_class_ids,
                 teachers=teacher_ids_for_act,
                 room_type=room_type, sync_key=sync_key, fixed_slots=fixed_slots,
+                consecutive=_chuoi_o(row.get("Môn")) in set(st.session_state.get("mon_tiet_doi") or []),
             ))
 
         free_dept_ids = (

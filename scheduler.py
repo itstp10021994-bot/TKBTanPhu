@@ -295,6 +295,29 @@ def solve_timetable(
                 class_slot[(c, d, p)] = terms
 
     # ---------------------------------------------------------------
+    # 4b) Tiết đôi: mỗi tiết của activity thuộc đúng 1 cặp (p, p+1) liền nhau, cùng buổi, cùng ngày;
+    #     số tiết lẻ thì được 1 tiết đơn.
+    # ---------------------------------------------------------------
+    for a in data.activities:
+        if not a.consecutive or a.fixed_slots or a.periods_per_week < 2:
+            continue
+        don = []
+        for d in days:
+            cap = {}
+            for p in periods[:-1]:
+                q = p + 1
+                if (a.id, d, p) in x and (a.id, d, q) in x and _session_of(p, cfg) == _session_of(q, cfg) != "other":
+                    cap[p] = model.NewBoolVar(f"doi_{a.id}_{d}_{p}")
+            for p in periods:
+                if (a.id, d, p) not in x:
+                    continue
+                s_ = model.NewBoolVar(f"don_{a.id}_{d}_{p}")
+                don.append(s_)
+                phu = [v for v in (cap.get(p), cap.get(p - 1)) if v is not None]
+                model.Add(x[(a.id, d, p)] == sum(phu) + s_)
+        model.Add(sum(don) == a.periods_per_week % 2)
+
+    # ---------------------------------------------------------------
     # 5) Không trùng giờ của GIÁO VIÊN (tính gộp mọi activity/phân môn).
     # ---------------------------------------------------------------
     teacher_to_activities: dict[str, list[str]] = defaultdict(list)
