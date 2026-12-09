@@ -3961,16 +3961,25 @@ def module_lich_kiem_tra():
         tieu = i1.text_input("Tiêu đề", "LỊCH KIỂM TRA CUỐI HKI", key="lkl_tieu_de")
         nam = i2.text_input("Năm học", _nam, key="lkl_nam")
         chon = i3.multiselect("Lớp (để trống = tất cả)", ds_lop_all, key="lkl_lop")
-        if st.button("🖨️ Tạo PDF lịch kiểm tra từng lớp", type="primary", width="stretch", key="lkl_tao"):
+        dd = st.radio("Xuất ra", ["PDF", "Ảnh PNG", "Ảnh JPG"], horizontal=True, key="lkl_dd",
+                      help="Ảnh: mỗi lớp 1 ảnh (nhiều lớp -> file .zip), dùng đăng web / Zalo / màn hình.")
+        if st.button("🖨️ Tạo lịch kiểm tra từng lớp", type="primary", width="stretch", key="lkl_tao"):
             with st.spinner("Đang vẽ lịch từng lớp..."):
                 tr_ = trang_lich_lop(chon or ds_lop_all)
                 goc = Path(__file__).parent / "assets"
-                ss["_lkl_pdf"] = lk.pdf_lich_lop(tr_, str(goc / "mau_lich_kiem_tra.pdf"), str(goc / "DejaVuSans.ttf"),
-                                                 str(goc / "DejaVuSans-Bold.ttf"), tieu, nam) if tr_ else b""
+                pdf_ = lk.pdf_lich_lop(tr_, str(goc / "mau_lich_kiem_tra.pdf"), str(goc / "DejaVuSans.ttf"),
+                                       str(goc / "DejaVuSans-Bold.ttf"), tieu, nam) if tr_ else b""
                 ss["_lkl_so"] = len(tr_)
-        if ss.get("_lkl_pdf"):
-            st.download_button(f"⬇️ Tải PDF ({ss.get('_lkl_so', 0)} trang)", ss["_lkl_pdf"], "lich_kiem_tra_tung_lop.pdf",
-                               "application/pdf", width="stretch", key="lkl_tai")
+                if not pdf_:
+                    ss["_lkl_file"] = None
+                elif dd == "PDF":
+                    ss["_lkl_file"] = (pdf_, "lich_kiem_tra_tung_lop.pdf", "application/pdf", f"PDF ({len(tr_)} trang)")
+                else:
+                    du, ten_f, mime = lk.anh_tu_pdf(pdf_, [t["lop"] for t in tr_], dd.split()[-1])
+                    ss["_lkl_file"] = (du, ten_f, mime, f"{dd} ({len(tr_)} lớp{', file .zip' if len(tr_) > 1 else ''})")
+        if ss.get("_lkl_file"):
+            du, ten_f, mime, nhan = ss["_lkl_file"]
+            st.download_button(f"⬇️ Tải {nhan}", du, ten_f, mime, width="stretch", key="lkl_tai")
         elif ss.get("_lkl_so") == 0:
             st.warning("Không có lớp nào có buổi kiểm tra trong lịch.")
 
