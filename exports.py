@@ -177,6 +177,7 @@ def timetable_to_pdf_bytes(
     gvcn_by_class: dict | None = None,
     logo: bytes | None = None,
     nen: bytes | None = None,
+    phong=None,
 ) -> bytes:
     """Mỗi lớp (hoặc GV) 1 trang A4 ngang: băng tiêu đề có logo, bảng nổi 3D, màu theo môn, chú thích môn.
     ten_hien_thi(lesson): chỉ ghi chuỗi này (không tên GV); ten_mon(lesson): tên môn chuẩn (kèm tên GV bên dưới).
@@ -212,10 +213,13 @@ def timetable_to_pdf_bytes(
         for l in lessons:
             if c_obj.id in l.class_ids and l.day in days and l.period in periods:
                 if ten_hien_thi is not None:
-                    o[(l.day, l.period)] = (str(ten_hien_thi(l)), "")
+                    o[(l.day, l.period)] = (str(ten_hien_thi(l)), (phong(l) if phong else "") or "")
                 else:
                     mon = str(ten_mon(l) if ten_mon else l.activity_name)
                     gv = ", ".join(teacher_id_to_name.get(t, t) for t in l.teacher_ids)
+                    ph = phong(l) if phong else ""
+                    if ph:
+                        gv = f"{gv} · {ph}" if gv else ph
                     cu = o.get((l.day, l.period))
                     if cu and cu[0] == mon:   # môn chạy lớp: nhiều GV cùng giờ -> gộp tên GV
                         gv = ", ".join(dict.fromkeys([x for x in (cu[1] + ", " + gv).split(", ") if x]))
