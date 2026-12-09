@@ -14,6 +14,7 @@ TEN_RANG_BUOC = {
     "order_group": "Lệch giờ giữa các khối (Nhóm thứ tự)",
     "dept_free_session": "Buổi trống chung theo tổ",
     "room_capacity": "Giới hạn phòng đặc biệt",
+    "move_gap": "GV chuyển khối: nghỉ ≥ N phút",
 }
 TEN_NGAY = {1: "T2", 2: "T3", 3: "T4", 4: "T5", 5: "T6", 6: "T7", 7: "CN"}
 

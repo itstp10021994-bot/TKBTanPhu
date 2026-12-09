@@ -68,6 +68,8 @@ class GradeDayCapacity(BaseModel):
     # (VD [1,2,3,6,7] = 3 tiết sáng + 2 tiết chiều), bỏ qua periods_count.
     # Dùng khi cấu hình thời gian biểu chi tiết theo từng khối, từng ngày.
     allowed_periods: Optional[list[int]] = None
+    # Giờ thực của từng tiết (phút tính từ 0h): {tiết: [bắt đầu, kết thúc]} — dùng cho ràng buộc chuyển khối.
+    period_times: Optional[dict[int, list[int]]] = None
 
 
 class Activity(BaseModel):
@@ -91,6 +93,8 @@ class ScheduleConfig(BaseModel):
     morning_periods: list[int] = Field(default_factory=lambda: [1, 2, 3, 4, 5])
     afternoon_periods: list[int] = Field(default_factory=lambda: [6, 7, 8, 9, 10])
     max_solver_seconds: float = 30.0
+    # GV chuyển sang lớp có giờ học khác (khối khác / ESL): tiết sau bắt đầu sau khi tiết trước kết thúc ít nhất N phút.
+    min_move_minutes: int = 5
 
 
 class TimetableInput(BaseModel):

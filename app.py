@@ -2031,6 +2031,8 @@ DEFAULT_CONSTRAINT_TOGGLES = dict(
     ct_dept_free_session=True,
     ct_no_gap=True,
     ct_class_compact=True,
+    ct_move_gap=True,
+    cfg_phut_chuyen=5,
 )
 
 for key, default in DEFAULTS.items():
@@ -4080,6 +4082,17 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         help="VD chỉ 1 phòng máy → không xếp 2 lớp Tin cùng lúc.")
                     st.session_state.ct_dept_free_session = st.checkbox(
                         "Buổi trống chung theo tổ", value=st.session_state.ct_dept_free_session)
+                    st.session_state.ct_move_gap = st.checkbox(
+                        f"GV chuyển khối: nghỉ ≥ {int(st.session_state.cfg_phut_chuyen)} phút",
+                        value=st.session_state.ct_move_gap,
+                        help="GV dạy 2 lớp có giờ học khác nhau (khác khối / ESL) trong ngày: tiết sau phải bắt đầu "
+                             "sau khi tiết trước kết thúc ít nhất số phút này — không trùng giờ kết thúc và bắt đầu, "
+                             "không chồng giờ. Cùng khối khác nhóm giờ (VD 6 ESL và 6) chỉ cấm chồng giờ. "
+                             "Cần điền giờ ở Thời gian biểu.")
+                    if st.session_state.ct_move_gap:
+                        st.session_state.cfg_phut_chuyen = st.number_input(
+                            "Số phút tối thiểu để chuyển lớp", 0, 30, int(st.session_state.cfg_phut_chuyen), step=1,
+                            key="ni_phut_chuyen")
                 st.session_state.free_depts = st.multiselect(
                     "Tổ cần 1 buổi trống chung/tuần", options=dept_names,
                     default=[d for d in st.session_state.free_depts if d in dept_names],
@@ -4201,8 +4214,13 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     f"'Số tiết/ngày tối đa' ({int(periods_per_day)}) ở mục 1 — tăng số đó lên trước."
                 )
                 continue
+            _gio_thuc = {}
+            for _t, _g in tiet_dict.items():
+                _bd, _, _kt = str(_g).partition("–")
+                if _phut(_bd) is not None and _phut(_kt) is not None:
+                    _gio_thuc[_t] = [_phut(_bd), _phut(_kt)]
             grade_day_periods.append(
-                GradeDayCapacity(grade=khoi, day=d, allowed_periods=sorted(tiet_dict))
+                GradeDayCapacity(grade=khoi, day=d, allowed_periods=sorted(tiet_dict), period_times=_gio_thuc or None)
             )
 
         if not classes:
@@ -4223,6 +4241,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
             morning_periods=list(range(1, int(morning_count) + 1)),
             afternoon_periods=list(range(int(morning_count) + 1, int(periods_per_day) + 1)),
             max_solver_seconds=float(max_seconds),
+            min_move_minutes=int(st.session_state.get("cfg_phut_chuyen", 5) or 0),
         )
 
         return TimetableInput(
@@ -4239,6 +4258,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
         "dept_free_session": st.session_state.ct_dept_free_session,
         "no_gap": st.session_state.ct_no_gap,
         "class_compact": st.session_state.ct_class_compact,
+        "move_gap": st.session_state.ct_move_gap,
     }
 
     with (tab_constraints if LA_ADMIN else st.container()):

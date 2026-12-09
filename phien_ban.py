@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.9.1"
+PHIEN_BAN = "2.10.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.10.0", "09/12/2026", ["Ràng buộc mới 'GV chuyển khối: nghỉ ≥ 5 phút': tính theo GIỜ THỰC ở Thời gian biểu, GV dạy 2 lớp khác khối trong ngày thì tiết sau bắt đầu sau khi tiết trước kết thúc ít nhất 5 phút (đổi được số phút), không trùng giờ kết thúc – bắt đầu, không chồng giờ; cùng khối khác nhóm giờ (6 ESL – 6) chỉ cấm chồng giờ."]),
     ("2.9.1", "09/12/2026", ["PDF thời khoá biểu (lớp / giáo viên) in ảnh trường chìm phía dưới bảng; đổi ảnh hoặc tắt ở nút Logo & ảnh nền (tab Cấu hình)."]),
     ("2.9.0", "09/12/2026", ["Môn chạy lớp (Môn TN1/TN2, Môn LC1/LC2, Năng khiếu, CLB thể thao): mỗi GV 1 dòng phân công 'Học chung' cùng môn + cùng nhóm lớp -> tự gom thành 1 khung giờ chung của khối; GV dạy ít tiết hơn khung thì xếp trong khung đó. Lưới TKB lớp ghi tên môn 1 lần, PDF gộp tên các GV."]),
     ("2.8.3", "09/12/2026", ["Chẩn đoán lớp: thêm cột 'Giờ học theo' (Khối 6 / 6 ESL / tên lớp); lớp thiếu chỗ trong khi thời gian biểu có dòng riêng cùng khối chưa lớp nào dùng (VD '6 ESL') -> nhắc sửa cột Phân hệ."]),
