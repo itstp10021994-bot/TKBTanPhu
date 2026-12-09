@@ -406,6 +406,15 @@ table.tkb tr.tkb-buoi td{ background:var(--chinh-50); color:var(--chinh-d); }
 .tgb-mau tr.nghi td:first-child{ color:var(--muted); font-weight:500; }
 .tgb-mau tr.ra-choi td{ background:#FFF7ED; color:#C2410C; }
 .tgb-mau tr.ra-choi td:first-child{ color:#C2410C; font-weight:700; }
+.tgb-ngay th span{ display:block; font-weight:500; font-size:.68rem; opacity:.85; }
+.tgb-ngay th.khac{ background:linear-gradient(180deg, #B45309, #D97706); }
+.tgb-ngay td.khac{ background:#FFFBEB; }
+.tgb-ngay td b{ font-weight:400; color:var(--muted); margin:0 2px; }
+.tgb-ngay td.trong{ color:#CBD5E1; }
+.tgb-ngay tr.nghi td{ padding:1px 6px; font-size:.7rem; }
+.tgb-ngay tr.nghi i.rc{ color:#C2410C; font-weight:700; font-style:normal; }
+.tgb-ngay td, .tgb-ngay th{ white-space:nowrap; }
+.tgb-ngay{ overflow-x:auto; }
 .tgb-luu-y{ margin-top:8px; font-size:.8rem; color:var(--text-2); background:#F0F9FF; border-left:3px solid var(--chinh);
     border-radius:8px; padding:6px 10px; }
 .tgb-luu-y ul{ margin:2px 0 0 0; padding-left:1.1rem; }
@@ -1449,54 +1458,72 @@ def nhom_thoi_gian_bieu(lich: dict, days: list[int]) -> list[dict]:
     return sorted(ra, key=lambda n: _thu_tu_khoa(n["khoa"][0]))
 
 
-def bang_tgb_mau_html(nhom: dict, so_tiet_sang: int) -> str:
-    """Bảng giờ học kiểu thông báo của trường: Nội dung · Thời gian · Ghi chú, có dòng nghỉ giữa tiết / ra chơi."""
-    def _dong(noi_dung, gio, ghi_chu="", lop=""):
-        return f"<tr class='{lop}'><td>{noi_dung}</td><td>{gio}</td><td>{ghi_chu}</td></tr>"
+def bang_tgb_mau_html(nhom: dict, so_tiet_sang: int, days: list[int] | None = None) -> str:
+    """Bảng giờ học THEO TỪNG NGÀY: cột = Thứ, dòng = Tiết; giữa 2 tiết là dòng ra chơi / nghỉ giữa tiết
+    của từng ngày. Ngày có giờ sáng khác ngày thường (VD học 5 tiết sáng) được tô màu."""
+    days = days or sorted(nhom.get("ngay") or [])
+    theo_ngay = {d: (nhom["ngoai_le"].get(d, nhom["mau"]) if d in nhom["ngoai_le"] else nhom["mau"]) for d in days}
+    if not any(theo_ngay.values()):
+        return "<div class='tgb-mau'><table><tbody><tr><td><i>Nghỉ cả tuần</i></td></tr></tbody></table></div>"
 
-    def _buoi(tiet: dict, ten: str, dau: int):
-        if not tiet:
-            return ""
-        h = [f"<tr class='buoi'><td colspan='3'>{ten}</td></tr>"]
-        truoc = None
-        for i, (p, gio) in enumerate(sorted(tiet.items())):
-            bd, _, kt = str(gio).partition("–")
-            if truoc is not None and _phut(bd) is not None and _phut(truoc) is not None:
-                nghi = _phut(bd) - _phut(truoc)
-                if nghi > 0:
-                    h.append(_dong("<i>Ra chơi</i>" if nghi >= 15 else "<i>Nghỉ giữa tiết</i>",
-                                   f"<i>{truoc} – {bd}</i>", f"<i>{nghi:02d} phút</i>", "nghi" + (" ra-choi" if nghi >= 15 else "")))
-            h.append(_dong(f"Tiết {p - dau + 1}" + (f" <span>(tiết {p})</span>" if dau > 1 else ""),
-                           f"{bd} – {kt}" if kt else (bd or "—")))
-            truoc = kt or None
-        return "".join(h)
+    def _gio(g):
+        bd, _, kt = str(g).partition("–")
+        return bd.strip(), kt.strip()
 
-    mau = nhom["mau"]
-    sang = {p: g for p, g in mau.items() if p <= so_tiet_sang}
-    chieu = {p: g for p, g in mau.items() if p > so_tiet_sang}
-    than = _buoi(sang, "☀ Buổi sáng", 1) + _buoi(chieu, "☾ Buổi chiều", so_tiet_sang + 1)
-    if not mau:
-        than = "<tr><td colspan='3'><i>Nghỉ cả tuần</i></td></tr>"
-    ghi = ""
-    if nhom["ngoai_le"]:
-        dong = []
-        for d, tiet in nhom["ngoai_le"].items():
-            thieu = sorted(set(mau) - set(tiet))
-            them = sorted(set(tiet) - set(mau))
-            phan = []
-            if not tiet:
-                phan.append("nghỉ cả ngày")
-            else:
-                if thieu:
-                    phan.append("không học tiết " + ", ".join(map(str, thieu)))
-                if them:
-                    phan.append("học thêm tiết " + ", ".join(f"{p} ({tiet[p]})" for p in them))
-                if not phan:
-                    phan.append("giờ khác: " + ", ".join(f"tiết {p} {g}" for p, g in sorted(tiet.items()) if mau.get(p) != g))
-            dong.append(f"<li><b>{DAY_NAMES.get(d, d)}</b>: {'; '.join(phan)}</li>")
-        ghi = f"<div class='tgb-luu-y'><b>Lưu ý:</b><ul>{''.join(dong)}</ul></div>"
-    return (f"<div class='tgb-mau'><table><thead><tr><th>Nội dung</th><th>Thời gian</th><th>Ghi chú</th></tr></thead>"
-            f"<tbody>{than}</tbody></table>{ghi}</div>")
+    sang_ngay = {d: tuple(sorted((p, g) for p, g in t.items() if p <= so_tiet_sang)) for d, t in theo_ngay.items()}
+    pho_bien = Counter(v for v in sang_ngay.values() if v).most_common(1)
+    sang_chuan = pho_bien[0][0] if pho_bien else ()
+    khac = {d for d, v in sang_ngay.items() if v and v != sang_chuan}
+
+    def _lop(d):
+        return " class='khac'" if d in khac else ""
+
+    dau = "".join(
+        f"<th{_lop(d)}>{DAY_NAMES.get(d, d)}<span>"
+        + (f"{sum(1 for p in theo_ngay[d] if p <= so_tiet_sang)} tiết sáng" if theo_ngay[d] else "nghỉ")
+        + "</span></th>" for d in days)
+    h = [f"<thead><tr><th>Tiết</th>{dau}</tr></thead><tbody>"]
+
+    def _buoi(ten, chon, dau_so):
+        ps = sorted({p for t in theo_ngay.values() for p in t if chon(p)})
+        if not ps:
+            return
+        h.append(f"<tr class='buoi'><td colspan='{len(days) + 1}'>{ten}</td></tr>")
+        for i, p in enumerate(ps):
+            if i:   # dòng nghỉ giữa tiết trước và tiết này, từng ngày
+                o, co = [], False
+                for d in days:
+                    t = theo_ngay[d]
+                    if ps[i - 1] in t and p in t:
+                        kt, bd = _gio(t[ps[i - 1]])[1], _gio(t[p])[0]
+                        n = (_phut(bd) or 0) - (_phut(kt) or 0)
+                        if n > 0:
+                            co = True
+                            o.append(f"<td{_lop(d)}><i class='{'rc' if n >= 15 else ''}'>"
+                                     f"{'Ra chơi' if n >= 15 else 'Nghỉ'} {n}′</i></td>")
+                            continue
+                    o.append(f"<td{_lop(d)}></td>")
+                if co:
+                    h.append(f"<tr class='nghi'><td></td>{''.join(o)}</tr>")
+            o = []
+            for d in days:
+                g = theo_ngay[d].get(p)
+                if g:
+                    bd, kt = _gio(g)
+                    o.append(f"<td{_lop(d)}>{bd}<b>–</b>{kt}</td>" if kt else f"<td{_lop(d)}>{bd}</td>")
+                else:
+                    o.append(f"<td class='trong{' khac' if d in khac else ''}'>—</td>")
+            h.append(f"<tr><td>Tiết {p - dau_so + 1}" + (f" <span>({p})</span>" if dau_so > 1 else "")
+                     + f"</td>{''.join(o)}</tr>")
+
+    _buoi("☀ Buổi sáng", lambda p: p <= so_tiet_sang, 1)
+    _buoi("☾ Buổi chiều", lambda p: p > so_tiet_sang, so_tiet_sang + 1)
+    h.append("</tbody>")
+    chu = ""
+    if khac:
+        chu = ("<div class='tgb-luu-y'>Cột tô màu: ngày có giờ buổi sáng khác các ngày còn lại "
+               "(VD ngày học 5 tiết sáng dùng giờ khối 12).</div>")
+    return f"<div class='tgb-mau tgb-ngay'><table>{''.join(h)}</table>{chu}</div>"
 
 
 def tao_bang_gio_tu_dong(
@@ -3756,7 +3783,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     tab_tg = st.tabs([n["nhan"] for n in nhom_tgb])
                     for tab, n in zip(tab_tg, nhom_tgb):
                         with tab:
-                            st.markdown(bang_tgb_mau_html(n, int(morning_count)), unsafe_allow_html=True)
+                            st.markdown(bang_tgb_mau_html(n, int(morning_count), list(range(1, int(num_days) + 1))),
+                                        unsafe_allow_html=True)
 
         # ---------------------------------------------------------------------
         # TAB 2 — Tổ chuyên môn / Giáo viên / Lớp học / Phòng đặc biệt
