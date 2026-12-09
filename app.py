@@ -3952,26 +3952,6 @@ def module_lich_kiem_tra():
                                     and not hs_.empty else ss.classes["Tên lớp"].astype(str).tolist())
         _d0 = next((lk.ngay_cua(v) for v in lich["Ngày"] if lk.ngay_cua(v)), None)
         _nam = (f"{_d0.year} - {_d0.year + 1}" if _d0 and _d0.month >= 8 else f"{_d0.year - 1} - {_d0.year}") if _d0 else ""
-        g1, g2 = st.columns([1, 4], vertical_alignment="center")
-        if ss.get("cfg_logo"):
-            g1.image(base64.b64decode(ss["cfg_logo"]), width=90)
-        else:
-            g1.image(str(Path(__file__).parent / "assets" / "logo_mau_lich.png"), width=90)
-        with g2:
-            f_lg = st.file_uploader("🖼️ Logo trên mẫu lịch (PNG nền trong suốt đẹp nhất) — dùng chung với logo mẫu TKB",
-                                    type=["png", "jpg", "jpeg"], key="lkl_up_logo")
-            l1, l2 = st.columns(2)
-            if f_lg is not None and l1.button("💾 Dùng logo này", type="primary", width="stretch", key="lkl_logo_ok"):
-                from PIL import Image
-                anh = Image.open(f_lg).convert("RGBA")
-                anh.thumbnail((600, 600))
-                b_ = io.BytesIO()
-                anh.save(b_, format="PNG")
-                ss["cfg_logo"] = base64.b64encode(b_.getvalue()).decode()
-                st.rerun()
-            if ss.get("cfg_logo") and l2.button("↩️ Dùng logo gốc của mẫu", width="stretch", key="lkl_logo_bo"):
-                ss["cfg_logo"] = ""
-                st.rerun()
         i1, i2, i3 = st.columns([2, 1, 3])
         tieu = i1.text_input("Tiêu đề", "LỊCH KIỂM TRA CUỐI HKI", key="lkl_tieu_de")
         nam = i2.text_input("Năm học", _nam, key="lkl_nam")
@@ -3980,15 +3960,9 @@ def module_lich_kiem_tra():
             with st.spinner("Đang vẽ lịch từng lớp..."):
                 tr_ = trang_lich_lop(chon or ds_lop_all)
                 goc = Path(__file__).parent / "assets"
-                _logo = None
-                if ss.get("cfg_logo"):
-                    try:
-                        _logo = base64.b64decode(ss["cfg_logo"])
-                    except Exception:  # noqa: BLE001
-                        _logo = None
                 ss["_lkl_pdf"] = lk.pdf_lich_lop(tr_, str(goc / "mau_lich_kiem_tra.pdf"), str(goc / "DejaVuSans.ttf"),
-                                                 str(goc / "DejaVuSans-Bold.ttf"), tieu, nam, logo=_logo,
-                                                 logo_mac_dinh=str(goc / "logo_mau_lich.png")) if tr_ else b""
+                                                 str(goc / "DejaVuSans-Bold.ttf"), tieu, nam,
+                                                 logo_mac_dinh=str(goc / "logo_truong.png")) if tr_ else b""
                 ss["_lkl_so"] = len(tr_)
                 ss["_lkl_ten"] = [t["lop"] for t in tr_]
                 ss["_lkl_anh"] = {}

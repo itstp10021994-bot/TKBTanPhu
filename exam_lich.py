@@ -228,7 +228,7 @@ _GHI_RONG = 890   # bề rộng dòng ghi chú (tránh phấn + sách góc phả
 _MAU_TIEU_DE = (300, 8, 1010, 72)
 
 
-_MAU_LOGO = (18.1, 21.4, 100.6, 74.2)   # ô logo trên nền mẫu (đã xoá logo gốc)
+_MAU_LOGO = (20, 21, 270, 73)   # ô logo + tên trường trên nền mẫu (đã xoá bản mờ trong ảnh nền)
 
 
 def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de: str = "LỊCH KIỂM TRA CUỐI HKI",
@@ -289,8 +289,12 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
         try:
             if logo:
                 pg.insert_image(pymupdf.Rect(12, 12, 108, 82), stream=logo, keep_proportion=True)
-            elif logo_mac_dinh:
-                pg.insert_image(pymupdf.Rect(*_MAU_LOGO), filename=logo_mac_dinh, keep_proportion=False)
+            elif logo_mac_dinh:   # logo vector/PNG nét: giữ tỉ lệ, canh trái trong ô
+                lg = pymupdf.Pixmap(logo_mac_dinh)
+                cao = _MAU_LOGO[3] - _MAU_LOGO[1]
+                rong = min(_MAU_LOGO[2] - _MAU_LOGO[0], cao * lg.width / max(lg.height, 1))
+                pg.insert_image(pymupdf.Rect(_MAU_LOGO[0], _MAU_LOGO[1], _MAU_LOGO[0] + rong, _MAU_LOGO[3]),
+                                filename=logo_mac_dinh)
         except Exception:  # noqa: BLE001 - ảnh hỏng thì bỏ qua
             pass
         x0, y0, x1, y1 = _MAU_TIEU_DE

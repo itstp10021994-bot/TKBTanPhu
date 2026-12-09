@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.30.2"
+PHIEN_BAN = "2.30.3"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.30.3", "09/12/2026", ["Mẫu lịch kiểm tra từng lớp: thay cả cụm logo + tên trường (bản mờ trong ảnh nền) bằng logo gốc nét của trường; bỏ phần tải logo lên."]),
     ("2.30.2", "09/12/2026", ["Tab 📚 Môn lựa chọn chỉ còn 3 module khối 10 · 11 · 12: bỏ phần xếp thủ công chung mọi khối (DS học sinh / môn thi / phòng thi cũ), bỏ bảng buổi thi gộp khối và 2 nút điền môn / tạo phòng cũ ở ô nhập DSHS."]),
     ("2.30.1", "09/12/2026", ["Tăng tốc: các file tải về (mẫu in, sơ đồ chỗ ngồi, Excel…) chỉ tạo khi bấm tải thay vì tạo sẵn mỗi lần trang chạy lại — trang Xếp phòng thi chạy lại 5 s → ~1,5 s; ảnh lịch kiểm tra nén nhanh hơn (40 lớp: JPG 13 s → 3 s, PNG 10 s → 4 s); bấm tải không làm trang chạy lại."]),
     ("2.30.0", "09/12/2026", ["Tab 📚 Môn lựa chọn chia 3 module riêng khối 10 · 11 · 12 (xếp / xem / in riêng, phòng khối khác cùng giờ tự bỏ qua). Ưu tiên phòng của các lớp HỌC môn đó (VD Lý: 12C1, 12C2, 12C3 → phòng của 3 lớp), luôn đủ sức chứa. Khối 12: môn lựa chọn trùng môn thi TN → nhóm phòng 'Thi TN môn này', khác → phòng riêng.",
