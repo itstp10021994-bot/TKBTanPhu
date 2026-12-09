@@ -299,7 +299,8 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
         for g in t.get("ghi_chu", [])[:4]:
             dam = g.startswith("Ghi chú")
             f_g = f_d if dam else f_t
-            tu_, cur = str(g).split(), ""
+            # xuống dòng theo cụm (sau dấu ':' ',') để không tách "thời khoá biểu", "16/12"…
+            tu_, cur = [c_ for c_ in re.split(r"(?<=[:,])\s+", str(g)) if c_], ""
             for w_ in tu_:
                 thu_ = f"{cur} {w_}".strip()
                 if f_g.text_length(thu_, fontsize=_CO_GHI) > _GHI_RONG and cur:
