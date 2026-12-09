@@ -3961,27 +3961,41 @@ def module_lich_kiem_tra():
         tieu = i1.text_input("Tiêu đề", "LỊCH KIỂM TRA CUỐI HKI", key="lkl_tieu_de")
         nam = i2.text_input("Năm học", _nam, key="lkl_nam")
         chon = i3.multiselect("Lớp (để trống = tất cả)", ds_lop_all, key="lkl_lop")
-        dd = st.radio("Xuất ra", ["PDF", "Ảnh PNG", "Ảnh JPG"], horizontal=True, key="lkl_dd",
-                      help="Ảnh: mỗi lớp 1 ảnh (nhiều lớp -> file .zip), dùng đăng web / Zalo / màn hình.")
         if st.button("🖨️ Tạo lịch kiểm tra từng lớp", type="primary", width="stretch", key="lkl_tao"):
             with st.spinner("Đang vẽ lịch từng lớp..."):
                 tr_ = trang_lich_lop(chon or ds_lop_all)
                 goc = Path(__file__).parent / "assets"
-                pdf_ = lk.pdf_lich_lop(tr_, str(goc / "mau_lich_kiem_tra.pdf"), str(goc / "DejaVuSans.ttf"),
-                                       str(goc / "DejaVuSans-Bold.ttf"), tieu, nam) if tr_ else b""
+                ss["_lkl_pdf"] = lk.pdf_lich_lop(tr_, str(goc / "mau_lich_kiem_tra.pdf"), str(goc / "DejaVuSans.ttf"),
+                                                 str(goc / "DejaVuSans-Bold.ttf"), tieu, nam) if tr_ else b""
                 ss["_lkl_so"] = len(tr_)
-                if not pdf_:
-                    ss["_lkl_file"] = None
-                elif dd == "PDF":
-                    ss["_lkl_file"] = (pdf_, "lich_kiem_tra_tung_lop.pdf", "application/pdf", f"PDF ({len(tr_)} trang)")
-                else:
-                    du, ten_f, mime = lk.anh_tu_pdf(pdf_, [t["lop"] for t in tr_], dd.split()[-1])
-                    ss["_lkl_file"] = (du, ten_f, mime, f"{dd} ({len(tr_)} lớp{', file .zip' if len(tr_) > 1 else ''})")
-        if ss.get("_lkl_file"):
-            du, ten_f, mime, nhan = ss["_lkl_file"]
-            st.download_button(f"⬇️ Tải {nhan}", du, ten_f, mime, width="stretch", key="lkl_tai")
+                ss["_lkl_ten"] = [t["lop"] for t in tr_]
+                ss["_lkl_anh"] = {}
+                if ss["_lkl_pdf"] and not _TAI_THEO_YEU_CAU:   # Streamlit cũ: tạo sẵn ảnh
+                    for dd_ in ("PNG", "JPG"):
+                        ss["_lkl_anh"][dd_] = lk.anh_tu_pdf(ss["_lkl_pdf"], ss["_lkl_ten"], dd_)[0]
+        if ss.get("_lkl_pdf"):
+            pdf_, ten_ds, n_ = ss["_lkl_pdf"], ss.get("_lkl_ten", []), ss.get("_lkl_so", 0)
+            d1, d2, d3 = st.columns(3)
+            d1.download_button(f"⬇️ PDF ({n_} trang)", pdf_, "lich_kiem_tra_tung_lop.pdf", "application/pdf",
+                               width="stretch", key="lkl_tai")
+            for cot_, dd_, mime_ in ((d2, "PNG", "image/png"), (d3, "JPG", "image/jpeg")):
+                duoi = dd_.lower()
+                ten1 = re.sub(r"[^\w.-]+", "_", ten_ds[0]) if ten_ds else "lop"
+                ten_f = f"lich_kiem_tra_{ten1}.{duoi}" if n_ == 1 else f"lich_kiem_tra_tung_lop_{duoi}.zip"
+                du = (ss["_lkl_anh"].get(dd_) if not _TAI_THEO_YEU_CAU else
+                      (lambda p=pdf_, t=tuple(ten_ds), d=dd_: lk.anh_tu_pdf(p, list(t), d)[0]))
+                cot_.download_button(f"🖼️ Ảnh {dd_} ({n_} lớp{', .zip' if n_ > 1 else ''})", du, ten_f,
+                                     mime_ if n_ == 1 else "application/zip", width="stretch", key=f"lkl_tai_{duoi}",
+                                     help="Mỗi lớp 1 ảnh ≈2900×2060, đặt tên theo lớp; nhiều lớp gom 1 file .zip.")
         elif ss.get("_lkl_so") == 0:
             st.warning("Không có lớp nào có buổi kiểm tra trong lịch.")
+
+
+try:   # Streamlit mới cho nút tải nhận hàm -> chỉ tạo file ảnh khi bấm tải
+    import streamlit.elements.widgets.button as _st_nut
+    _TAI_THEO_YEU_CAU = "Callable" in repr(getattr(_st_nut, "DownloadButtonDataType", ""))
+except Exception:  # noqa: BLE001
+    _TAI_THEO_YEU_CAU = False
 
 
 def sbd_chung_ky_thi() -> dict:
