@@ -33,7 +33,7 @@ import sys
 # Streamlit Cloud cập nhật code mới nhưng có thể giữ module cũ trong bộ nhớ (app.py mới gọi hàm
 # chưa có trong module cũ -> AttributeError). Nạp lại module nội bộ khi file nguồn đã đổi.
 _MODULE_NOI_BO = ("storage", "phien_ban", "auth", "teams", "scheduler", "exports", "phan_cong", "chan_doan",
-                  "exam_rooms", "exam_tn")
+                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "sample_data")
 for _ten in _MODULE_NOI_BO:
     _m = sys.modules.get(_ten)
     try:
