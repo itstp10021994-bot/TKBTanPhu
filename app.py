@@ -3719,8 +3719,8 @@ _GIO_MAC_DINH = {1: "07:35–08:20", 2: "08:25–09:10", 3: "09:30–10:15", 4: 
 
 def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
     """Dữ liệu in lịch kiểm tra từng lớp (mẫu bảng đen): mỗi lớp mỗi tuần 1 trang — môn thi đặt vào các tiết trùng giờ
-    làm bài (theo thời gian biểu của lớp), ghi chú của lịch (tự học, học bình thường…), môn kiểm tra tại lớp theo TKB,
-    các tiết còn lại ghi môn học theo thời khoá biểu."""
+    làm bài (theo thời gian biểu của lớp; môn lựa chọn chỉ khi lớp học môn đó), môn kiểm tra tại lớp theo TKB
+    (tô màu + chú thích như file lịch), các tiết còn lại ghi môn học theo thời khoá biểu."""
     import datetime as _dt
     ss = st.session_state
     lich = ss.get("lich_kt")
@@ -3747,13 +3747,25 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
         for l in kq.lessons:
             for cid in l.class_ids:
                 tkb.setdefault(ten_lop.get(cid, cid), {}).setdefault(l.day, {})[l.period] = ten_mon_tiet(l)
-    # môn lựa chọn có học sinh của từng lớp
+    # môn lựa chọn của từng lớp: theo phân công (Môn cụ thể), thiếu thì theo danh sách HS nhóm môn
+    def k_mon(m):
+        return tn.khoa(tn.chuan_mon(m)).replace("_", "")
     lc_lop: dict = {}
+    bang_lc = mon_lua_chon_theo_lop(ss.get("phan_cong"))
+    if not bang_lc.empty:
+        for _, r in bang_lc.iterrows():
+            lc_lop[str(r["Lớp"]).strip()] = {k_mon(m) for c in bang_lc.columns[1:] for m in
+                                             str(r[c] or "").split(",") if m.strip()}
     hs_lc = ss.get("exam_students")
     if isinstance(hs_lc, pd.DataFrame) and not hs_lc.empty:
+        tu_hs: dict = {}
         for _, h in hs_lc.iterrows():
-            lc_lop.setdefault(str(h["Lớp"]).strip(), set()).update(
-                tn.khoa(tn.chuan_mon(m)) for m in tn.tach_mon(h["Môn thi"]))
+            tu_hs.setdefault(str(h["Lớp"]).strip(), set()).update(k_mon(m) for m in tn.tach_mon(h["Môn thi"]))
+        for l, s in tu_hs.items():
+            lc_lop.setdefault(l, s)
+    lc_khoi: dict = {}   # môn lựa chọn của cả khối (môn có trong lựa chọn của ít nhất 1 lớp)
+    for l, s in lc_lop.items():
+        lc_khoi.setdefault(el.khoi_cua(l), set()).update(s)
     # kiểm tra tại lớp theo TKB
     kt_ngay, kt_mon = set(), []
     if isinstance(tl, pd.DataFrame):
@@ -3796,23 +3808,30 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
                 for p, mon in (tkb.get(lop, {}).get(wd) or {}).items():   # môn học bình thường theo TKB
                     o[p] = {"chinh": mon, "loai": "tkb"}
                     if d in kt_ngay and any(k and k in tn.khoa(mon) for k in kt_khoa):
-                        o[p] = {"chinh": mon, "phu": "Kiểm tra tại lớp", "loai": "ktlop"}
+                        o[p] = {"chinh": mon, "loai": "ktlop"}
                 thi = []
                 for dd, r, ks, ht in buoi:
                     if dd != d or khoi not in ks:
                         continue
-                    for pv, ds_t, viec in lk.tach_ghi_chu(r["Ghi chú"]):   # ghi chú của lịch
-                        if lk.ap_dung_cho(pv, lop, khoi, ks):
-                            for p in ds_t:
-                                if "binhthuong" in tn.khoa(viec):
-                                    o.setdefault(p, {"chinh": "Học bình thường", "loai": "tkb"})
-                                else:
-                                    o[p] = {"chinh": viec[:1].upper() + viec[1:], "loai": "ghi"}
-                    if ht == "Môn lựa chọn" and tn.khoa(tn.chuan_mon(r["Môn"])) not in lc_lop.get(lop, set()):
+                    km = k_mon(r["Môn"])
+                    if lop in lc_lop:   # môn lựa chọn của khối mà lớp không học -> lớp không thi môn này
+                        if km in lc_khoi.get(khoi, set()) and km not in lc_lop[lop]:
+                            continue
+                    elif ht == "Môn lựa chọn":
                         continue
                     ds_p = tiet_trung(gio, r["Bắt đầu"] or r["Có mặt"], r["Kết thúc"])
                     if ds_p:
                         thi.append((ds_p, r, ht))
+                gop: dict = {}   # các môn thi cùng giờ (lớp chia nhóm môn lựa chọn) -> 1 ô "Địa lí / Sinh học"
+                for ds_p, r, ht in thi:
+                    k_ = (tuple(ds_p), str(r["Bắt đầu"]), str(r["Kết thúc"]))
+                    if k_ in gop:
+                        r0 = gop[k_][1].copy()
+                        r0["Môn"] = f"{str(r0['Môn']).strip()} / {str(r['Môn']).strip()}"
+                        gop[k_] = (ds_p, r0, ht)
+                    else:
+                        gop[k_] = (ds_p, r, ht)
+                thi = list(gop.values())
                 for ds_p, r, ht in thi:
                     for p in ds_p:
                         o.pop(p, None)
@@ -3822,19 +3841,16 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
                     for p in ds_p[1:]:
                         (nhom[-1].append(p) if p == nhom[-1][-1] + 1 and not (nhom[-1][-1] == 5 and p == 6)
                          else nhom.append([p]))
-                    loai = {"Môn lựa chọn": "lc", "Chung khối": "chung"}.get(ht, "thi")
-                    nhan = {"lc": "Môn lựa chọn (HS đăng ký)", "chung": "Thi chung khối", "thi": "Kiểm tra tại lớp"}[loai]
                     for g in nhom:
-                        khoi_ds.append({"tu": g[0], "den": g[-1], "chinh": str(r["Môn"]).strip(), "loai": loai,
-                                        "phu": f"{r['Bắt đầu']}–{r['Kết thúc']} (có mặt {r['Có mặt']})\n{nhan}"})
+                        khoi_ds.append({"tu": g[0], "den": g[-1], "chinh": str(r["Môn"]).strip(), "loai": "thi",
+                                        "phu": f"{r['Bắt đầu']} – {r['Kết thúc']}\n(có mặt {r['Có mặt']})"})
                 cot[j] = khoi_ds
             ghi = []
             if kt_mon and any(thu2 <= d <= thu2 + _dt.timedelta(days=6) for d in kt_ngay):
-                ghi.append("• Kiểm tra tại lớp theo thời khoá biểu ("
-                           + ", ".join(str(r.iloc[0]) for _, r in tl.iterrows()) + "): " + ", ".join(kt_mon))
-            if any(c_.get("loai") == "lc" for v in cot.values() for c_ in v):
-                ghi.append("• Môn lựa chọn: chỉ học sinh đăng ký môn dự kiểm tra; học sinh còn lại tự học tại lớp.")
-            ghi.append("• Học sinh kiểm tra xong, còn thời gian trống thì tự học, tự ôn bài tại lớp.")
+                ghi.append("• Các môn học, hoạt động giáo dục kiểm tra tại lớp học theo thời khoá biểu (ô màu tím):")
+                for _, r in tl.iterrows():
+                    ghi.append(f"     {r.iloc[0]}  –  {str(r.iloc[1]).replace('T.Tr', 'Toàn trường')}:  {r.iloc[-1]}")
+            ghi.append("• Thời gian học sinh ra về giống các ngày trong tuần.")
             gio_tuan = [gio_lop(lop, khoi, d.isoweekday()) for d in ngay5]
             truc = {p: Counter(g_.get(p) for g_ in gio_tuan if g_.get(p)).most_common(1)[0][0]
                     for p in range(1, 10) if any(g_.get(p) for g_ in gio_tuan)}
@@ -3996,10 +4012,10 @@ def module_lich_kiem_tra():
                                key="dl_lk_ct")
     with the_khung():
         section_header("5", "In lịch kiểm tra từng lớp (mẫu bảng đen của trường)",
-                       "<ul><li>Mỗi lớp mỗi tuần 1 trang: môn thi đặt đúng các tiết trùng giờ làm bài (theo thời gian biểu "
-                       "của lớp), ghi chú của lịch (tự học, học bình thường…), môn kiểm tra tại lớp theo TKB; tiết còn lại "
-                       "ghi môn học theo thời khoá biểu.</li><li><i>Màu: vàng = kiểm tra tại lớp · cam = thi chung khối · "
-                       "xanh lá = môn lựa chọn · tím = kiểm tra theo TKB · xanh nhạt = ghi chú.</i></li></ul>")
+                       "<ul><li>Mỗi lớp mỗi tuần 1 trang, cột trái là khung giờ học của lớp: môn thi đặt đúng các khung "
+                       "trùng giờ làm bài; môn lựa chọn chỉ hiện ở lớp học môn đó (theo <b>Môn cụ thể</b> trong phân công, "
+                       "chưa có thì theo danh sách học sinh nhóm môn).</li><li><i>Màu: vàng = môn kiểm tra · tím = kiểm "
+                       "tra tại lớp theo TKB (chú thích cuối trang như file lịch) · trắng = học theo thời khoá biểu.</i></li></ul>")
         hs_ = ss.get("tl_hoc_sinh")
         ds_lop_all = pcg.thu_tu_lop(hs_[el.COT_LOP].astype(str).unique().tolist() if isinstance(hs_, pd.DataFrame)
                                     and not hs_.empty else ss.classes["Tên lớp"].astype(str).tolist())
