@@ -53,6 +53,7 @@ BANG_DU_LIEU = {
     "uu_tien_gv": "Uu_tien_GV",
     "tl_hoc_sinh": "HS_thi_tai_lop",
     "tl_phong_lop": "Phong_thi_theo_lop",
+    "tl_ke_hoach": "Ke_hoach_thi_khoi",
 }
 # Các giá trị đơn / cấu hình
 GIA_TRI_CAU_HINH = [

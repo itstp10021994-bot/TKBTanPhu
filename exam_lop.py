@@ -11,7 +11,32 @@ import exam_tn as tn
 
 COT_MA, COT_TEN, COT_LOP = "Mã HS", "Họ và tên", "Lớp"
 COT_CHUAN = [COT_MA, COT_TEN, COT_LOP]
-COT_PHONG_LOP = ["Lớp", "Phòng thi"]   # bảng tuỳ chọn: lớp -> tên phòng (VD 10A1 -> P.201)
+COT_PHONG_LOP = ["Lớp", "Phòng thi"]
+COT_KE_HOACH = ["Khối", "Môn thi tại lớp", "Môn thi chung toàn khối", "Ghi chú"]
+
+
+def ke_hoach_mac_dinh(ds_khoi: list[int]) -> pd.DataFrame:
+    """Kế hoạch mặc định theo quy định của trường: 6–8 tại lớp hết; 9 Toán, Văn chung khối; 10–11 tại lớp
+    (môn lựa chọn thi ở tab Môn lựa chọn); 12 Toán, Văn chung khối + môn TN / lựa chọn ở tab thi tốt nghiệp."""
+    dong = []
+    for k in ds_khoi:
+        if k <= 8:
+            dong.append({"Khối": k, "Môn thi tại lớp": "Toán, Ngữ văn, Tiếng anh", "Môn thi chung toàn khối": "",
+                         "Ghi chú": "Tất cả các môn thi tại lớp, cùng giờ"})
+        elif k == 9:
+            dong.append({"Khối": k, "Môn thi tại lớp": "Tiếng anh", "Môn thi chung toàn khối": "Toán, Ngữ văn",
+                         "Ghi chú": "Toán, Văn thi chung toàn khối; môn khác tại lớp"})
+        elif k in (10, 11):
+            dong.append({"Khối": k, "Môn thi tại lớp": "Toán, Ngữ văn, Tiếng anh", "Môn thi chung toàn khối": "",
+                         "Ghi chú": "Môn lựa chọn thi ở tab 📚 Môn lựa chọn"})
+        else:
+            dong.append({"Khối": k, "Môn thi tại lớp": "", "Môn thi chung toàn khối": "Toán, Ngữ văn",
+                         "Ghi chú": "Môn TN / lựa chọn ở tab 🎓 (Toán – Văn cũng có thể xếp ở đó)"})
+    return pd.DataFrame(dong, columns=COT_KE_HOACH)
+
+
+def tach_ds_mon(v) -> list[str]:
+    return [m.strip() for m in re.split(r"[,;]", "" if tn._o_trong(v) else str(v)) if m.strip()]   # bảng tuỳ chọn: lớp -> tên phòng (VD 10A1 -> P.201)
 
 
 def khoi_cua(lop: str) -> int | None:
@@ -50,12 +75,15 @@ def doc_danh_sach(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
 
 def xep_tai_lop(hs: pd.DataFrame, khoi_chon: list[int] | None = None, suc_chua: int = 0,
                 sbd_theo: str = "khoi", thu_tu: str = "abc", tien_to: str = "", so_bat_dau: int = 1,
-                phong_theo_lop: dict | None = None) -> dict:
+                phong_theo_lop: dict | None = None, mon_chung: dict | None = None,
+                suc_chua_chung: int = 24) -> dict:
     """-> {"phong": DataFrame(Khối, Phòng, Lớp, Sĩ số, SBD từ, SBD đến), "hoc_sinh": DataFrame(SBD, Họ và tên, Lớp,
     Khối, Phòng, STT)}.
     sbd_theo: 'khoi' (mỗi khối đánh lại, SBD = tiền tố + khối + số) | 'truong' (liên tục toàn trường).
     thu_tu: 'abc' (trong khối theo vần ABC tên) | 'lop' (theo lớp, trong lớp theo ABC).
-    suc_chua > 0: lớp đông hơn thì tách đều thành nhiều phòng (VD 10A1 (1), 10A1 (2))."""
+    suc_chua > 0: lớp đông hơn thì tách đều thành nhiều phòng (VD 10A1 (1), 10A1 (2)).
+    mon_chung: {khối: [môn]} — các môn thi CHUNG toàn khối (trộn lớp, theo SBD, mỗi phòng tối đa suc_chua_chung);
+    thêm "phong_chung" và cột "Phòng chung" ở danh sách học sinh."""
     hs = hs.copy()
     for c in COT_CHUAN:
         if c not in hs.columns:
@@ -66,14 +94,15 @@ def xep_tai_lop(hs: pd.DataFrame, khoi_chon: list[int] | None = None, suc_chua: 
     if khoi_chon:
         hs = hs[hs["Khối"].isin([int(k) for k in khoi_chon])]
     phong_theo_lop = {str(k).strip(): str(v).strip() for k, v in (phong_theo_lop or {}).items() if str(v).strip()}
-    dong_phong, dong_hs = [], []
+    dong_phong, dong_hs, dong_chung = [], [], []
+    mon_chung = {int(k): [m for m in v if m] for k, v in (mon_chung or {}).items() if v}
     so = int(so_bat_dau)
     for khoi in sorted(hs["Khối"].dropna().unique().astype(int)):
         hk = hs[hs["Khối"] == khoi]
         if sbd_theo == "khoi":
             so = int(so_bat_dau)
         # thứ tự đánh SBD trong khối
-        if thu_tu == "lop":
+        if thu_tu == "lop" and khoi not in mon_chung:   # khối có môn thi chung: SBD theo ABC cả khối
             ds = sorted(hk.iterrows(), key=lambda x: (_khoa_lop(x[1][COT_LOP]), tn.khoa_ten_vn(x[1][COT_TEN]),
                                                        str(x[1][COT_MA])))
         else:
@@ -101,20 +130,51 @@ def xep_tai_lop(hs: pd.DataFrame, khoi_chon: list[int] | None = None, suc_chua: 
                     r = hs.loc[i]
                     dong_hs.append({"SBD": sbd[i], "Họ và tên": r[COT_TEN], "Lớp": lop, "Khối": int(khoi),
                                     "Phòng": ten, "STT": stt, "Mã HS": r[COT_MA]})
+    hs_df = pd.DataFrame(dong_hs, columns=["SBD", "Họ và tên", "Lớp", "Khối", "Phòng", "STT", "Mã HS"])
+    hs_df["Phòng chung"] = ""
+    for khoi, mons in mon_chung.items():   # môn thi chung toàn khối: trộn lớp theo SBD, chia đều các phòng
+        idx = sorted(hs_df.index[hs_df["Khối"] == khoi], key=lambda i: hs_df.at[i, "SBD"])
+        if not idx:
+            continue
+        cap = max(int(suc_chua_chung or 24), 1)
+        n_phong = math.ceil(len(idx) / cap)
+        co = [len(idx) // n_phong + (1 if k < len(idx) % n_phong else 0) for k in range(n_phong)]
+        dau = 0
+        for k, n in enumerate(co):
+            ten = f"Khối {khoi} – Phòng {k + 1:02d}"
+            phan = idx[dau:dau + n]
+            dau += n
+            hs_df.loc[phan, "Phòng chung"] = ten
+            dong_chung.append({"Khối": khoi, "Phòng": ten, "Môn": ", ".join(mons), "Sĩ số": len(phan),
+                               "SBD từ": hs_df.at[phan[0], "SBD"], "SBD đến": hs_df.at[phan[-1], "SBD"]})
     return {"phong": pd.DataFrame(dong_phong, columns=["Khối", "Phòng", "Lớp", "Sĩ số", "SBD từ", "SBD đến"]),
-            "hoc_sinh": pd.DataFrame(dong_hs, columns=["SBD", "Họ và tên", "Lớp", "Khối", "Phòng", "STT", "Mã HS"])}
+            "phong_chung": pd.DataFrame(dong_chung, columns=["Khối", "Phòng", "Môn", "Sĩ số", "SBD từ", "SBD đến"]),
+            "hoc_sinh": hs_df}
 
 
-def trang_in(kq: dict, mon: list[str], khoi: int | None = None) -> list[dict]:
-    """Kết quả -> các trang in (mẫu danh sách phòng / sơ đồ chỗ ngồi của phần thi tốt nghiệp)."""
+def trang_in(kq: dict, mon_tai_lop: dict | list, khoi: int | None = None) -> list[dict]:
+    """Trang in phòng thi TẠI LỚP. mon_tai_lop: {khối: [môn]} hoặc 1 danh sách dùng chung."""
     hs, ph = kq["hoc_sinh"], kq["phong"]
     if khoi is not None:
         ph = ph[ph["Khối"] == khoi]
-    mon = [m for m in mon if m] or ["Môn thi"]
     trang = []
-    for _, p in ph.iterrows():
-        dong = [(h["SBD"], h["Họ và tên"], h["Lớp"], set(mon)) for _, h in hs[hs["Phòng"] == p["Phòng"]].iterrows()]
-        trang.append({"phong": p["Phòng"], "mon": list(mon), "hs": dong})
+    for _, p_ in ph.iterrows():
+        mon = (mon_tai_lop.get(int(p_["Khối"])) if isinstance(mon_tai_lop, dict) else mon_tai_lop) or ["Môn thi"]
+        dong = [(h["SBD"], h["Họ và tên"], h["Lớp"], set(mon)) for _, h in hs[hs["Phòng"] == p_["Phòng"]].iterrows()]
+        trang.append({"phong": p_["Phòng"], "mon": list(mon), "hs": dong})
+    return trang
+
+
+def trang_in_chung(kq: dict) -> list[dict]:
+    """Trang in phòng thi CHUNG toàn khối (VD Toán, Ngữ văn khối 9)."""
+    hs, ph = kq["hoc_sinh"], kq.get("phong_chung")
+    if ph is None or ph.empty:
+        return []
+    trang = []
+    for _, p_ in ph.iterrows():
+        mon = [m for m in str(p_["Môn"]).split(", ") if m]
+        dong = [(h["SBD"], h["Họ và tên"], h["Lớp"], set(mon)) for _, h in hs[hs["Phòng chung"] == p_["Phòng"]].iterrows()]
+        trang.append({"phong": p_["Phòng"], "mon": mon, "hs": dong})
     return trang
 
 
@@ -123,6 +183,8 @@ def xuat_excel(kq: dict) -> bytes:
     import io
     b = io.BytesIO()
     with pd.ExcelWriter(b, engine="openpyxl") as w:
-        kq["phong"].to_excel(w, sheet_name="Phong_thi", index=False)
+        kq["phong"].to_excel(w, sheet_name="Phong_tai_lop", index=False)
+        if kq.get("phong_chung") is not None and not kq["phong_chung"].empty:
+            kq["phong_chung"].to_excel(w, sheet_name="Phong_chung_khoi", index=False)
         kq["hoc_sinh"].to_excel(w, sheet_name="Hoc_sinh", index=False)
     return b.getvalue()
