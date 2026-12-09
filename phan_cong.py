@@ -85,6 +85,11 @@ def _so(v) -> int | None:
     return None if pd.isna(n) else int(n)
 
 
+def khoa_lop_sx(t: str):
+    m = re.match(r"\s*(\d{1,2})", str(t))
+    return (int(m.group(1)) if m else 99, str(t))
+
+
 def thu_tu_lop(ds: list[str]) -> list[str]:
     def k(t):
         m = re.match(r"\s*(\d{1,2})", t)

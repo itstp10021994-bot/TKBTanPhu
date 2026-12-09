@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.15.0"
+PHIEN_BAN = "2.16.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.16.0", "09/12/2026", ["Mẫu PDF thời khoá biểu GIÁO VIÊN mới: tiêu đề 'Thời khoá biểu giáo viên' + tổ, số tiết, số buổi; ô ghi môn (đậm, màu theo môn), lớp + phòng, giờ thực; học chung ghi theo khối; chú thích môn và lớp dạy. Nút 👩‍🏫 Tạo PDF TKB giáo viên ở tab kết quả (mỗi GV 1 trang)."]),
     ("2.15.0", "09/12/2026", ["Môn lựa chọn theo lớp: mỗi dòng GV ghi đúng các lớp học môn cụ thể của mình (VD Vật lí: 12C1, 12C2 · Hóa học: 12C2); các dòng cùng môn có lớp đan xen tự gom thành 1 khung giờ chung. TKB lớp ghi 'Môn TN1: Vật lí, Tiếng anh'; bảng 📚 Môn lựa chọn theo lớp ở mục Phân công."]),
     ("2.14.0", "09/12/2026", ["Phân công có cột 'Môn cụ thể': ghi GV dạy môn gì trong khung chạy lớp (VD Bùi Công Dũng — Môn LC 1 — Vật lí). TKB lớp vẫn ghi 'Môn LC 1'; TKB giáo viên ghi 'Môn LC 1 · Vật lí'; khi hiện tên GV và trong PDF ghi 'GV: Vật lí'."]),
     ("2.13.0", "09/12/2026", ["Tab ④ Ưu tiên GV: lịch bận (bắt buộc tránh), buổi / ngày muốn dạy, dạy gọn ít buổi — đáp ứng theo thứ tự ưu tiên; tuỳ chọn xếp GV ưu tiên TRƯỚC (2 bước: tối ưu lịch GV ưu tiên rồi giữ cố định, xếp phần còn lại). Chẩn đoán tính cả lịch bận."]),
