@@ -28,6 +28,7 @@ import pandas as pd
 
 COT_MA, COT_TEN, COT_LOP, COT_MON = "Mã HS", "Họ và tên", "Lớp", "Môn thi"
 COT_CHUAN = [COT_MA, COT_TEN, COT_LOP, COT_MON]
+COT_LC = "Môn lựa chọn"   # tuỳ chọn: môn lựa chọn học ở trường (VD Lý, Hóa) — trùng môn TN thì thi chung, khác thì thi riêng
 
 # Tên viết tắt / cách ghi thường gặp -> tên môn chuẩn
 _TEN_MON = {
@@ -102,6 +103,9 @@ def doc_danh_sach(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     c_lop = _tim_cot(cot, ["lop"], tranh=("tuchon",))
     c_ten = _tim_cot(cot, ["hovaten", "hoten", "tenhocsinh"])
     c_ma = _tim_cot(cot, ["mavnedu", "mahocsinh", "mahs", "madinhdanh", "sbd", "mshs", "ma"], tranh=("mon",))
+    c_lc = _tim_cot(cot, ["monluachon", "luachon", "monhocluachon"])
+    if c_lc == c_mon:
+        c_lc = None
     if not c_mon or not c_lop:
         raise ValueError("Không tìm thấy cột 'Lớp' và cột 'Môn thi TN' (VD: Lý - Anh) trong file.")
     ra = pd.DataFrame({
@@ -110,8 +114,11 @@ def doc_danh_sach(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
         COT_LOP: df[c_lop].map(lambda v: "" if _o_trong(v) else str(v).strip()),
         COT_MON: df[c_mon].map(lambda v: ", ".join(tach_mon(v))),
     })
+    if c_lc:
+        ra[COT_LC] = df[c_lc].map(lambda v: ", ".join(tach_mon(v)))
     ra = ra[(ra[COT_LOP] != "") | (ra[COT_TEN] != "")].reset_index(drop=True)
-    ghi_chu.append(f"Cột dùng: Lớp = '{c_lop}', Họ tên = '{c_ten}', Mã = '{c_ma}', Môn thi = '{c_mon}'.")
+    ghi_chu.append(f"Cột dùng: Lớp = '{c_lop}', Họ tên = '{c_ten}', Mã = '{c_ma}', Môn thi = '{c_mon}'"
+                   + (f", Môn lựa chọn = '{c_lc}'." if c_lc else "."))
     thieu = int((ra[COT_MON] == "").sum())
     if thieu:
         ghi_chu.append(f"⚠️ {thieu} học sinh chưa có môn thi — sẽ không được xếp phòng.")
@@ -1397,3 +1404,57 @@ def xuat_4_mon(df: pd.DataFrame, ten_truong: str = "", ten_ky_thi: str = "", don
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Môn lựa chọn của khối 12: trùng môn thi TN -> thi chung (đã nằm trong phòng thi TN); khác -> thi RIÊNG
+# ---------------------------------------------------------------------------
+def doi_chieu_lc(df: pd.DataFrame) -> pd.DataFrame:
+    """Mỗi học sinh: môn lựa chọn, môn TN, môn thi chung (trùng) và môn thi riêng (lựa chọn nhưng không thi TN)."""
+    dong = []
+    for i, r in df.iterrows():
+        lc, tn_ = tach_mon(r.get(COT_LC)), tach_mon(r.get(COT_MON))
+        dong.append({"_i": i, COT_MA: r.get(COT_MA, ""), COT_TEN: r.get(COT_TEN, ""), COT_LOP: r.get(COT_LOP, ""),
+                     COT_LC: ", ".join(lc), COT_MON: ", ".join(tn_),
+                     "Thi chung với TN": ", ".join(m for m in lc if m in tn_),
+                     "Thi riêng": ", ".join(m for m in lc if m not in tn_)})
+    return pd.DataFrame(dong)
+
+
+def xep_lc_rieng(df: pd.DataFrame, sbd: dict | None = None, suc_chua: int = 24, tien_to_sbd: str = "",
+                 so_bat_dau: int = 1) -> dict:
+    """Phòng thi các môn lựa chọn KHÔNG thi TN: mỗi môn chia phòng riêng theo SBD (dùng SBD chung của kỳ thi nếu có).
+    -> {"phong": (Phòng, Môn, Sĩ số, SBD từ, SBD đến), "hoc_sinh": (SBD, Họ và tên, Lớp, Môn, Phòng), "doi_chieu"}."""
+    import math
+    dc = doi_chieu_lc(df)
+    sbd = sbd or sbd_theo_abc(df, tien_to_sbd, so_bat_dau)
+    theo_mon: dict = {}
+    for _, r in dc.iterrows():
+        for m in tach_mon(r["Thi riêng"]):
+            theo_mon.setdefault(m, []).append(r)
+    dong_p, dong_h = [], []
+    cap = max(int(suc_chua), 1)
+    for m in sorted(theo_mon, key=lambda x: (-len(theo_mon[x]), x)):
+        ds = sorted(theo_mon[m], key=lambda r: str(sbd.get(r["_i"], "")))
+        n_phong = math.ceil(len(ds) / cap)
+        co = [len(ds) // n_phong + (1 if k < len(ds) % n_phong else 0) for k in range(n_phong)]
+        dau = 0
+        for k, n in enumerate(co):
+            ten = f"{m} – Phòng {k + 1:02d}"
+            phan = ds[dau:dau + n]
+            dau += n
+            dong_p.append({"Phòng": ten, "Môn": m, "Sĩ số": n, "SBD từ": sbd.get(phan[0]["_i"], ""),
+                           "SBD đến": sbd.get(phan[-1]["_i"], "")})
+            for r in phan:
+                dong_h.append({"SBD": sbd.get(r["_i"], ""), "Họ và tên": r[COT_TEN], "Lớp": r[COT_LOP], "Môn": m,
+                               "Phòng": ten})
+    return {"phong": pd.DataFrame(dong_p, columns=["Phòng", "Môn", "Sĩ số", "SBD từ", "SBD đến"]),
+            "hoc_sinh": pd.DataFrame(dong_h, columns=["SBD", "Họ và tên", "Lớp", "Môn", "Phòng"]),
+            "doi_chieu": dc.drop(columns=["_i"]) if not dc.empty else dc}
+
+
+def trang_lc_rieng(kq: dict) -> list[dict]:
+    hs = kq["hoc_sinh"]
+    return [{"phong": p["Phòng"], "mon": [p["Môn"]],
+             "hs": [(h["SBD"], h["Họ và tên"], h["Lớp"], {p["Môn"]}) for _, h in hs[hs["Phòng"] == p["Phòng"]].iterrows()]}
+            for _, p in kq["phong"].iterrows()]
