@@ -196,8 +196,8 @@ def hoc_sinh_thi_mon(hs: dict, ten_mon: str, lop_ap_dung: list[str]) -> bool:
     lop_khoa = {khoa(l) for l in lop_ap_dung}
     if lop_khoa and khoa(hs["lop"]) not in lop_khoa:
         return False
-    if hs.get("mon"):
-        return khoa(ten_mon) in {khoa(m) for m in hs["mon"]}
+    if hs.get("mon"):   # so khớp bỏ ký tự nối: 'GDKTPL' (lịch thi) = 'GDKT&PL' (danh sách HS)
+        return khoa(ten_mon).replace("_", "") in {khoa(m).replace("_", "") for m in hs["mon"]}
     return bool(lop_khoa)
 
 
