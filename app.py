@@ -64,6 +64,39 @@ import storage
 import teams
 from models import TimetableResult
 
+try:   # Streamlit mới cho nút tải nhận hàm -> file chỉ được tạo khi bấm tải (trang chạy lại nhanh)
+    import streamlit.elements.widgets.button as _st_nut
+    _TAI_THEO_YEU_CAU = "Callable" in repr(getattr(_st_nut, "DownloadButtonDataType", ""))
+except Exception:  # noqa: BLE001
+    _TAI_THEO_YEU_CAU = False
+
+
+class _hoan:
+    """Giá trị hoãn tính (VD trang in) — chỉ tính khi file thật sự được tạo."""
+    def __init__(self, f, *a, **k):
+        self.f, self.a, self.k = f, a, k
+
+    def giai(self):
+        return self.f(*self.a, **self.k)
+
+
+def _luoi(f, *a, **k):
+    """Dữ liệu cho st.download_button: Streamlit mới -> hàm (tạo file khi bấm tải); cũ -> tạo ngay."""
+    def chay():
+        a2 = [x.giai() if isinstance(x, _hoan) else x for x in a]
+        k2 = {kk: (v.giai() if isinstance(v, _hoan) else v) for kk, v in k.items()}
+        return f(*a2, **k2)
+    return chay if _TAI_THEO_YEU_CAU else chay()
+
+
+def excel_nhieu_sheet(bang: dict) -> bytes:
+    """{tên sheet: DataFrame} -> file Excel."""
+    b_ = io.BytesIO()
+    with pd.ExcelWriter(b_, engine="openpyxl") as w_:
+        for ten_s, df_ in bang.items():
+            df_.to_excel(w_, sheet_name=ten_s, index=False)
+    return b_.getvalue()
+
 for _ten in _MODULE_NOI_BO:
     try:
         sys.modules[_ten]._tp_mtime = os.path.getmtime(sys.modules[_ten].__file__)
@@ -1151,9 +1184,9 @@ def excel_io_row(state_key: str, label: str, transform=None, sau_nhap=None, cot=
     df_now = st.session_state[state_key]
     c1, c2 = cot if cot else st.columns([1.1, 1.1, 5])[:2]
     c1.download_button(
-        "📥 Xuất Excel", data=df_to_excel_bytes(df_now, label), file_name=f"{state_key}.xlsx",
+        "📥 Xuất Excel", data=_luoi(df_to_excel_bytes, df_now, label), file_name=f"{state_key}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
-        key=f"dl_{state_key}", help="Tải bảng hiện tại về máy (Excel).")
+        key=f"dl_{state_key}", help="Tải bảng hiện tại về máy (Excel).", on_click="ignore")
 
     ten_bang = TEN_BANG.get(label, label.replace("_", " "))
 
@@ -3381,12 +3414,11 @@ def _buoc_du_lieu():
         with p1:
             st.download_button(
                 "📄 Tải file mẫu danh sách phòng", width="stretch", key="dl_mau_phong_tn",
-                data=df_to_excel_bytes(pd.DataFrame({tn.COT_TEN_PHONG: ["P.101", "P.102", "P.103"],
+                data=_luoi(df_to_excel_bytes, pd.DataFrame({tn.COT_TEN_PHONG: ["P.101", "P.102", "P.103"],
                                                      tn.COT_SUC_CHUA: [24, 24, 20],
-                                                     tn.COT_UU_TIEN: ["Cao", "Bình thường", "Thấp"]}),
-                                       "Phong_thi_TN"),
+                                                     tn.COT_UU_TIEN: ["Cao", "Bình thường", "Thấp"]}), "Phong_thi_TN"),
                 file_name="mau_phong_thi_tot_nghiep.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore"
             )
         with p2:
             up_p = st.file_uploader("📤 Upload danh sách phòng (thay bảng)", type=["xlsx", "xls", "csv"],
@@ -3476,15 +3508,15 @@ def _buoc_xuat(kq_tc, kq_tv):
             ok = kq_tc is not None and not kq_tc["phong"].empty
             st.download_button(
                 f"🧪 Môn tự chọn — {len(kq_tc['phong']) if ok else 0} phòng", type="primary", width="stretch",
-                data=tn.xuat_mau_phong(tn.trang_tu_chon(kq_tc), *_tieu_de_mau(), ngang=True) if ok else b"",
+                data=_luoi(tn.xuat_mau_phong, _hoan(tn.trang_tu_chon, kq_tc), *_tieu_de_mau(), ngang=True) if ok else b"",
                 disabled=not ok,
-                file_name="danh_sach_phong_thi_mon_tu_chon.xlsx", key="dl_tn_mau", mime=xlsx)
+                file_name="danh_sach_phong_thi_mon_tu_chon.xlsx", key="dl_tn_mau", mime=xlsx, on_click="ignore")
         with x2:
             ok_tv = kq_tv is not None and not kq_tv["phong"].empty
             st.download_button(
                 f"📘 Toán – Ngữ văn — {len(kq_tv['phong']) if ok_tv else 0} phòng", type="primary", width="stretch",
-                data=tn.xuat_mau_phong(tn.trang_toan_van(kq_tv), *_tieu_de_mau()) if ok_tv else b"",
-                disabled=not ok_tv, file_name="danh_sach_phong_thi_toan_van.xlsx", key="dl_tn_tv_mau", mime=xlsx)
+                data=_luoi(tn.xuat_mau_phong, _hoan(tn.trang_toan_van, kq_tv), *_tieu_de_mau()) if ok_tv else b"",
+                disabled=not ok_tv, file_name="danh_sach_phong_thi_toan_van.xlsx", key="dl_tn_tv_mau", mime=xlsx, on_click="ignore")
     with the_khung():
         section_header("5d", "Danh sách theo lớp: SBD & phòng thi cả 4 môn",
                        "Mỗi học sinh 1 dòng: SBD (dùng chung cả kỳ thi), phòng Ngữ văn, phòng Toán, môn & phòng 2 môn "
@@ -3499,8 +3531,8 @@ def _buoc_xuat(kq_tc, kq_tv):
             with l2:
                 _td4 = _tieu_de_mau()
                 st.download_button("📋 Tải danh sách theo lớp (Excel)", type="primary", width="stretch",
-                                   data=tn.xuat_4_mon(b4, ten_truong=_td4[0], ten_ky_thi=_td4[1], don_vi=_td4[2]),
-                                   file_name="danh_sach_sbd_phong_thi_theo_lop.xlsx", key="dl_tn_4mon", mime=xlsx)
+                                   data=_luoi(tn.xuat_4_mon, b4, ten_truong=_td4[0], ten_ky_thi=_td4[1], don_vi=_td4[2]),
+                                   file_name="danh_sach_sbd_phong_thi_theo_lop.xlsx", key="dl_tn_4mon", mime=xlsx, on_click="ignore")
             st.dataframe(b4 if lop_xem == "(tất cả)" else b4[b4["Lớp"] == lop_xem], width="stretch",
                          hide_index=True, height=360)
     with the_khung():
@@ -3514,13 +3546,13 @@ def _buoc_xuat(kq_tc, kq_tv):
         with z1:
             ok = kq_tc is not None and not kq_tc["phong"].empty
             st.download_button("🪑 Sơ đồ — Môn tự chọn", width="stretch", disabled=not ok,
-                               data=tn.xuat_so_do(tn.trang_tu_chon(kq_tc), **_sd, **_td) if ok else b"",
-                               file_name="so_do_cho_ngoi_mon_tu_chon.xlsx", key="dl_tn_sodo_tc", mime=xlsx)
+                               data=_luoi(tn.xuat_so_do, _hoan(tn.trang_tu_chon, kq_tc), **_sd, **_td) if ok else b"",
+                               file_name="so_do_cho_ngoi_mon_tu_chon.xlsx", key="dl_tn_sodo_tc", mime=xlsx, on_click="ignore")
         with z2:
             ok_tv = kq_tv is not None and not kq_tv["phong"].empty
             st.download_button("🪑 Sơ đồ — Toán – Ngữ văn", width="stretch", disabled=not ok_tv,
-                               data=tn.xuat_so_do(tn.trang_toan_van(kq_tv), **_sd, **_td) if ok_tv else b"",
-                               file_name="so_do_cho_ngoi_toan_van.xlsx", key="dl_tn_sodo_tv", mime=xlsx)
+                               data=_luoi(tn.xuat_so_do, _hoan(tn.trang_toan_van, kq_tv), **_sd, **_td) if ok_tv else b"",
+                               file_name="so_do_cho_ngoi_toan_van.xlsx", key="dl_tn_sodo_tv", mime=xlsx, on_click="ignore")
     with the_khung():
         section_header("5b", "Bảng tổng hợp (Excel)", "Danh sách theo phòng, theo lớp, thống kê môn — để kiểm tra, "
                                                         "tra cứu, gửi giáo viên chủ nhiệm.")
@@ -3528,13 +3560,13 @@ def _buoc_xuat(kq_tc, kq_tv):
         with y1:
             ok = kq_tc is not None and not kq_tc["phong"].empty
             st.download_button("📊 Tổng hợp môn tự chọn", width="stretch", disabled=not ok,
-                               data=tn.xuat_excel(kq_tc) if ok else b"", file_name="xep_phong_thi_tot_nghiep.xlsx",
-                               key="dl_tn", mime=xlsx)
+                               data=_luoi(tn.xuat_excel, kq_tc) if ok else b"", file_name="xep_phong_thi_tot_nghiep.xlsx",
+                               key="dl_tn", mime=xlsx, on_click="ignore")
         with y2:
             ok_tv = kq_tv is not None and not kq_tv["phong"].empty
             st.download_button("📊 Tổng hợp Toán – Ngữ văn", width="stretch", disabled=not ok_tv,
-                               data=tn.xuat_excel(kq_tv) if ok_tv else b"", file_name="xep_phong_thi_toan_van.xlsx",
-                               key="dl_tn_tv", mime=xlsx)
+                               data=_luoi(tn.xuat_excel, kq_tv) if ok_tv else b"", file_name="xep_phong_thi_toan_van.xlsx",
+                               key="dl_tn_tv", mime=xlsx, on_click="ignore")
     st.caption("💾 Danh sách học sinh, phòng và mọi thiết lập được tự động lưu (SharePoint nếu đã cấu hình) — mở lại "
                "app sẽ xếp lại ra đúng kết quả này.")
 
@@ -3695,11 +3727,12 @@ def khung_nhap_dshs_nhom_mon():
             mt_ = ss.get("exam_subjects")
             theo_ca_ = Counter()
             if isinstance(mt_, pd.DataFrame) and not mt_.empty:
+                _hs_mon = [({tn.khoa(x) for x in tn.tach_mon(m)}, tn.khoa(l))   # tách môn 1 lần cho cả bảng
+                           for m, l in zip(hs_lc["Môn thi"], hs_lc["Lớp"])]
                 for _, m_ in mt_.iterrows():
                     lop_ap = {tn.khoa(l) for l in str(m_.get("Lớp áp dụng (không bắt buộc)") or "").split(",") if l.strip()}
-                    n_ = sum(1 for _, h in hs_lc.iterrows()
-                             if tn.khoa(m_["Môn thi"]) in {tn.khoa(x) for x in tn.tach_mon(h["Môn thi"])}
-                             and (not lop_ap or tn.khoa(h["Lớp"]) in lop_ap))
+                    km_ = tn.khoa(m_["Môn thi"])
+                    n_ = sum(1 for mons, l in _hs_mon if km_ in mons and (not lop_ap or l in lop_ap))
                     theo_ca_[(str(m_.get("Ngày thi")), str(m_.get("Ca thi")))] += -(-n_ // int(cap_))
             if not theo_ca_:
                 dem_ = Counter(m for v in hs_lc["Môn thi"] for m in tn.tach_mon(v))
@@ -3811,9 +3844,9 @@ def module_lich_kiem_tra():
                      "Số phòng · Thời gian · Giờ có mặt · Tính giờ làm bài · Giờ kết thúc · Ghi chú.</li>"
                      "<li><i>Khối ghi kiểu 10, 11, 12 · K9, 12 · K.THCS · K.THPT · T.Tr đều hiểu.</i></li></ul>",
                      so_nut=2, khoa="lich_kt")
-        o_[0].download_button("📥 Xuất Excel", df_to_excel_bytes(ss.lich_kt, "Lich_kiem_tra"), "lich_kiem_tra.xlsx",
+        o_[0].download_button("📥 Xuất Excel", _luoi(df_to_excel_bytes, ss.lich_kt, "Lich_kiem_tra"), "lich_kiem_tra.xlsx",
                               "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
-                              key="dl_lich_kt")
+                              key="dl_lich_kt", on_click="ignore")
         up = st.file_uploader("Upload lịch kiểm tra", type=["xls", "xlsx"], key="up_lich_kt", label_visibility="collapsed")
         if up is not None and ss.get("_lich_kt_da") != f"{up.name}:{up.size}":
             try:
@@ -3872,10 +3905,10 @@ def module_lich_kiem_tra():
                                      hide_index=True, width="stretch")
                 _td = _tieu_de_mau()
                 st.download_button("📅 Xuất lịch từng khối (Excel, mỗi khối 1 sheet)",
-                                   lk.xuat_lich_khoi(lich, ss.lich_kt_tai_lop, ds_khoi, _td[0], _td[1]),
+                                   _luoi(lk.xuat_lich_khoi, lich, ss.lich_kt_tai_lop, ds_khoi, _td[0], _td[1]),
                                    "lich_kiem_tra_theo_khoi.xlsx",
                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                   type="primary", width="stretch", key="dl_lich_khoi")
+                                   type="primary", width="stretch", key="dl_lich_khoi", on_click="ignore")
     with c_phai:
         with the_khung():
             section_header("3", "Đối chiếu số phòng", "<ul><li>So số phòng trong lịch với số phòng app đã xếp ở tab "
@@ -3938,14 +3971,11 @@ def module_lich_kiem_tra():
                                      "Khối": r["Khối thi"], "Phòng": r["Phòng"]}
                                     for _, r in kq_ct.iterrows() for c in cot_gt for g in [r[c]] if g])
             theo_gv = theo_gv.sort_values(["Giáo viên", "Ngày", "Giờ"], key=lambda s: s.map(str))
-            b_ = io.BytesIO()
-            with pd.ExcelWriter(b_, engine="openpyxl") as w_:
-                kq_ct.to_excel(w_, sheet_name="Theo_buoi_thi", index=False)
-                theo_gv.to_excel(w_, sheet_name="Theo_giao_vien", index=False)
-            st.download_button("📊 Xuất Excel phân công giám thị (theo buổi + theo GV)", b_.getvalue(),
+            st.download_button("📊 Xuất Excel phân công giám thị (theo buổi + theo GV)",
+                               _luoi(excel_nhieu_sheet, {"Theo_buoi_thi": kq_ct, "Theo_giao_vien": theo_gv}),
                                "phan_cong_giam_thi.xlsx",
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
-                               key="dl_lk_ct")
+                               key="dl_lk_ct", on_click="ignore")
     with the_khung():
         section_header("5", "In lịch kiểm tra từng lớp (mẫu bảng đen của trường)",
                        "<ul><li>Mỗi lớp 1 trang, các ngày thi liên tiếp (VD Thứ 5 → Thứ 4 tuần sau, không chia tuần): mỗi ngày ghi <b>giờ làm bài + môn</b> lớp đó kiểm tra. Môn lựa "
@@ -4004,7 +4034,7 @@ def module_lich_kiem_tra():
             pdf_, ten_ds, n_ = ss["_lkl_pdf"], ss.get("_lkl_ten", []), ss.get("_lkl_so", 0)
             d1, d2, d3 = st.columns(3)
             d1.download_button(f"⬇️ PDF ({n_} trang)", pdf_, "lich_kiem_tra_tung_lop.pdf", "application/pdf",
-                               width="stretch", key="lkl_tai")
+                               width="stretch", key="lkl_tai", on_click="ignore")
             for cot_, dd_, mime_ in ((d2, "PNG", "image/png"), (d3, "JPG", "image/jpeg")):
                 duoi = dd_.lower()
                 ten1 = re.sub(r"[^\w.-]+", "_", ten_ds[0]) if ten_ds else "lop"
@@ -4013,16 +4043,9 @@ def module_lich_kiem_tra():
                       (lambda p=pdf_, t=tuple(ten_ds), d=dd_: lk.anh_tu_pdf(p, list(t), d)[0]))
                 cot_.download_button(f"🖼️ Ảnh {dd_} ({n_} lớp{', .zip' if n_ > 1 else ''})", du, ten_f,
                                      mime_ if n_ == 1 else "application/zip", width="stretch", key=f"lkl_tai_{duoi}",
-                                     help="Mỗi lớp 1 ảnh ≈2900×2060, đặt tên theo lớp; nhiều lớp gom 1 file .zip.")
+                                     help="Mỗi lớp 1 ảnh ≈2900×2060, đặt tên theo lớp; nhiều lớp gom 1 file .zip.", on_click="ignore")
         elif ss.get("_lkl_so") == 0:
             st.warning("Không có lớp nào có buổi kiểm tra trong lịch.")
-
-
-try:   # Streamlit mới cho nút tải nhận hàm -> chỉ tạo file ảnh khi bấm tải
-    import streamlit.elements.widgets.button as _st_nut
-    _TAI_THEO_YEU_CAU = "Callable" in repr(getattr(_st_nut, "DownloadButtonDataType", ""))
-except Exception:  # noqa: BLE001
-    _TAI_THEO_YEU_CAU = False
 
 
 def sbd_chung_ky_thi() -> dict:
@@ -4148,19 +4171,13 @@ def module_thi_chung_khoi():
                                            "Phòng": ("Phòng", lambda s: f"{s.iloc[0]} → {s.iloc[-1]}")}).reset_index()
             st.dataframe(tk, hide_index=True, width="stretch")
             d1, d2, d3 = st.columns(3)
-            d1.download_button("🧾 Danh sách phòng (mẫu in)", tn.xuat_mau_phong(
-                el.trang_in_chung_khoi(kq_g["kq"], kq_g["mon"]), *_td), f"phong_thi_chung_khoi_{khoa_g}.xlsx", xlsx,
-                type="primary", width="stretch", key=f"tv_dl_mau_{khoa_g}")
-            d2.download_button("🪑 Sơ đồ chỗ ngồi", tn.xuat_so_do(
-                el.trang_in_chung_khoi(kq_g["kq"], kq_g["mon"]), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0],
-                ten_ky_thi=_td[1], don_vi=_td[2]), f"so_do_chung_khoi_{khoa_g}.xlsx", xlsx, width="stretch",
-                key=f"tv_dl_sd_{khoa_g}")
-            b_ = io.BytesIO()
-            with pd.ExcelWriter(b_, engine="openpyxl") as w_:
-                ph.to_excel(w_, sheet_name="Phong", index=False)
-                kq_g["kq"]["hoc_sinh"].to_excel(w_, sheet_name="Hoc_sinh", index=False)
-            d3.download_button("📊 Excel phòng + học sinh", b_.getvalue(), f"chung_khoi_{khoa_g}.xlsx", xlsx,
-                               width="stretch", key=f"tv_dl_xls_{khoa_g}")
+            d1.download_button("🧾 Danh sách phòng (mẫu in)", _luoi(tn.xuat_mau_phong, _hoan(el.trang_in_chung_khoi, kq_g["kq"], kq_g["mon"]), *_td), f"phong_thi_chung_khoi_{khoa_g}.xlsx", xlsx,
+                type="primary", width="stretch", key=f"tv_dl_mau_{khoa_g}", on_click="ignore")
+            d2.download_button("🪑 Sơ đồ chỗ ngồi", _luoi(tn.xuat_so_do, _hoan(el.trang_in_chung_khoi, kq_g["kq"], kq_g["mon"]), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), f"so_do_chung_khoi_{khoa_g}.xlsx", xlsx, width="stretch",
+                key=f"tv_dl_sd_{khoa_g}", on_click="ignore")
+            d3.download_button("📊 Excel phòng + học sinh",
+                               _luoi(excel_nhieu_sheet, {"Phong": ph, "Hoc_sinh": kq_g["kq"]["hoc_sinh"]}), f"chung_khoi_{khoa_g}.xlsx", xlsx,
+                               width="stretch", key=f"tv_dl_xls_{khoa_g}", on_click="ignore")
             p1, p2 = st.columns([1, 2])
             with p1:
                 st.dataframe(ph, hide_index=True, width="stretch", height=min(35 * len(ph) + 40, 520))
@@ -4285,18 +4302,14 @@ def module_lc_theo_lich():
                        "Phòng": ("Phòng", lambda s: ", ".join(map(str, s)))}).reset_index()
                 st.dataframe(tk, hide_index=True, width="stretch")
                 d1, d2, d3 = st.columns(3)
-                d1.download_button(f"🧾 Mẫu in phòng thi khối {k}", tn.xuat_mau_phong(el.trang_in_lc(kq, k), *_td),
+                d1.download_button(f"🧾 Mẫu in phòng thi khối {k}", _luoi(tn.xuat_mau_phong, _hoan(el.trang_in_lc, kq, k), *_td),
                                    f"mon_lua_chon_khoi_{k}_mau_in.xlsx", xlsx, type="primary", width="stretch",
-                                   key=f"lcl_mau_{k}")
-                d2.download_button(f"🪑 Sơ đồ chỗ ngồi khối {k}", tn.xuat_so_do(
-                    el.trang_in_lc(kq, k), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1],
-                    don_vi=_td[2]), f"mon_lua_chon_khoi_{k}_so_do.xlsx", xlsx, width="stretch", key=f"lcl_sd_{k}")
-                b_ = io.BytesIO()
-                with pd.ExcelWriter(b_, engine="openpyxl") as w_:
-                    ph_k.to_excel(w_, sheet_name="Phong", index=False)
-                    hs_k.sort_values(["Môn", "Phòng", "SBD"]).to_excel(w_, sheet_name="Hoc_sinh", index=False)
-                d3.download_button(f"📊 Danh sách khối {k} (Excel)", b_.getvalue(), f"mon_lua_chon_khoi_{k}.xlsx", xlsx,
-                                   width="stretch", key=f"lcl_xls_{k}")
+                                   key=f"lcl_mau_{k}", on_click="ignore")
+                d2.download_button(f"🪑 Sơ đồ chỗ ngồi khối {k}", _luoi(tn.xuat_so_do, _hoan(el.trang_in_lc, kq, k), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), f"mon_lua_chon_khoi_{k}_so_do.xlsx", xlsx, width="stretch", key=f"lcl_sd_{k}", on_click="ignore")
+                d3.download_button(f"📊 Danh sách khối {k} (Excel)",
+                                   _luoi(excel_nhieu_sheet, {"Phong": ph_k, "Hoc_sinh": hs_k.sort_values(
+                                       ["Môn", "Phòng", "SBD"])}), f"mon_lua_chon_khoi_{k}.xlsx", xlsx,
+                                   width="stretch", key=f"lcl_xls_{k}", on_click="ignore")
                 lua = [f"{r['Môn']} · {r['Phòng']}" for _, r in ph_k.iterrows()]
                 chon = st.selectbox("Xem phòng", lua, key=f"lcl_xem_{k}")
                 mon_c, ph_c = chon.split(" · ", 1)
@@ -4433,14 +4446,12 @@ def module_thi_tai_lop():
         co_chung = ph_chung is not None and not ph_chung.empty
         d1, d2, d3 = st.columns(3)
         xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        d1.download_button("📊 Excel tổng hợp", el.xuat_excel(kq), "thi_tai_lop_tong_hop.xlsx", xlsx,
-                           width="stretch", key="tl_dl_xls")
-        d2.download_button("🧾 Danh sách phòng tại lớp", tn.xuat_mau_phong(
-                               el.trang_in(kq, mon_in), *_td, ngang=max([len(v) for v in mon_in.values()] + [0]) > 2),
-                           "danh_sach_phong_thi_tai_lop.xlsx", xlsx, type="primary", width="stretch", key="tl_dl_mau")
-        d3.download_button("🪑 Sơ đồ chỗ ngồi", tn.xuat_so_do(el.trang_in(kq, mon_in), so_cot=int(ss.get("tn_so_cot", 4)),
-                                                              ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]),
-                           "so_do_thi_tai_lop.xlsx", xlsx, width="stretch", key="tl_dl_sd")
+        d1.download_button("📊 Excel tổng hợp", _luoi(el.xuat_excel, kq), "thi_tai_lop_tong_hop.xlsx", xlsx,
+                           width="stretch", key="tl_dl_xls", on_click="ignore")
+        d2.download_button("🧾 Danh sách phòng tại lớp", _luoi(tn.xuat_mau_phong, _hoan(el.trang_in, kq, mon_in), *_td, ngang=max([len(v) for v in mon_in.values()] + [0]) > 2),
+                           "danh_sach_phong_thi_tai_lop.xlsx", xlsx, type="primary", width="stretch", key="tl_dl_mau", on_click="ignore")
+        d3.download_button("🪑 Sơ đồ chỗ ngồi", _luoi(tn.xuat_so_do, _hoan(el.trang_in, kq, mon_in), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]),
+                           "so_do_thi_tai_lop.xlsx", xlsx, width="stretch", key="tl_dl_sd", on_click="ignore")
         if co_chung:
             st.info("🔀 Môn thi chung toàn khối (VD Toán, Ngữ văn khối 9, 12) xếp ở tab **🔀 Toán – Văn (thi chung khối)** "
                     "— gộp các khối thi cùng giờ, đúng số phòng trong lịch.")
@@ -4495,12 +4506,10 @@ def _the_lc_rieng(sbd_chung):
             _td = _tieu_de_mau()
             xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             x1, x2 = st.columns(2)
-            x1.download_button("🧾 Danh sách phòng — môn lựa chọn thi riêng", tn.xuat_mau_phong(tn.trang_lc_rieng(kq), *_td),
+            x1.download_button("🧾 Danh sách phòng — môn lựa chọn thi riêng", _luoi(tn.xuat_mau_phong, _hoan(tn.trang_lc_rieng, kq), *_td),
                                "danh_sach_phong_mon_lua_chon_rieng.xlsx", xlsx, type="primary", width="stretch",
-                               key="dl_tn_lc_mau")
-            x2.download_button("🪑 Sơ đồ chỗ ngồi — môn lựa chọn", tn.xuat_so_do(
-                tn.trang_lc_rieng(kq), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1],
-                don_vi=_td[2]), "so_do_mon_lua_chon_rieng.xlsx", xlsx, width="stretch", key="dl_tn_lc_sd")
+                               key="dl_tn_lc_mau", on_click="ignore")
+            x2.download_button("🪑 Sơ đồ chỗ ngồi — môn lựa chọn", _luoi(tn.xuat_so_do, _hoan(tn.trang_lc_rieng, kq), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), "so_do_mon_lua_chon_rieng.xlsx", xlsx, width="stretch", key="dl_tn_lc_sd", on_click="ignore")
         with st.expander(f"Đối chiếu từng học sinh ({len(dc)})"):
             st.dataframe(dc, hide_index=True, width="stretch", height=360)
 
@@ -5743,20 +5752,15 @@ if module == "📅 Xếp Thời Khoá Biểu":
             with x2:
                 st.download_button(
                     "📄 Xuất PDF TKB lớp",
-                    data=timetable_to_pdf_bytes(
-                        classes, config, result.lessons, day_col_labels, teacher_id_to_name,
-                        dept_free_sessions=result.department_free_sessions if co_gv else None,
-                        school_name=school_name, period_labels_by_class=period_labels_by_class,
-                        cell_times_by_class=cell_times_by_class, off_slots_by_class=off_slots_by_class,
-                        ten_hien_thi=None if co_gv else mon_cua, ten_mon=mon_cua, **tham_so_in()),
+                    data=timetable_to_pdf_bytes(classes, config, result.lessons, day_col_labels, teacher_id_to_name, dept_free_sessions=result.department_free_sessions if co_gv else None, school_name=school_name, period_labels_by_class=period_labels_by_class, cell_times_by_class=cell_times_by_class, off_slots_by_class=off_slots_by_class, ten_hien_thi=None if co_gv else mon_cua, ten_mon=mon_cua, **tham_so_in()),
                     file_name="thoi_khoa_bieu_lop.pdf", mime="application/pdf", type="primary", width="stretch",
-                    help="Mỗi lớp 1 trang ngang.")
+                    help="Mỗi lớp 1 trang ngang.", on_click="ignore")
             with x4:
                 _khoa_pdf_gv = (id(result), len(result.lessons), bool(st.session_state.get("cfg_in_nen", True)))
                 _pdf_gv = st.session_state.get("_pdf_gv")
                 if _pdf_gv and _pdf_gv[0] == _khoa_pdf_gv:
                     st.download_button("⬇️ Tải PDF TKB giáo viên", data=_pdf_gv[1], file_name="thoi_khoa_bieu_giao_vien.pdf",
-                                       mime="application/pdf", width="stretch", key="tai_pdf_gv")
+                                       mime="application/pdf", width="stretch", key="tai_pdf_gv", on_click="ignore")
                 elif st.button("👩‍🏫 Tạo PDF TKB giáo viên", width="stretch", key="tao_pdf_gv",
                                help="Mỗi giáo viên 1 trang ngang: môn, lớp, phòng, giờ; tổ, số tiết, số buổi."):
                     with st.spinner("Đang tạo PDF cho từng giáo viên..."):
@@ -5787,7 +5791,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 st.download_button(
                     "📊 Xuất Excel TKB", data=xls_buf.getvalue(), file_name="thoi_khoa_bieu.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
-                    help="Sheet 'Toàn trường' (dòng = Thứ · Tiết, cột = lớp) + mỗi lớp 1 sheet.")
+                    help="Sheet 'Toàn trường' (dòng = Thứ · Tiết, cột = lớp) + mỗi lớp 1 sheet.", on_click="ignore")
 
             che_do_xem = st.radio(
                 "Xem theo", ["🏫 Theo lớp", "🗂️ Toàn trường", "👤 Theo giáo viên"], horizontal=True,
@@ -5895,16 +5899,16 @@ elif module == "🪑 Xếp Phòng Thi":
                 with up_c1:
                     st.download_button(
                         "📄 Tải file mẫu", width="stretch", key="dl_mau_hs_thi",
-                        data=df_to_excel_bytes(SAMPLE_EXAM_STUDENTS.drop(columns=[er.COT_HO_TEN]), "Danh_sach_HS_thi"),
+                        data=_luoi(df_to_excel_bytes, SAMPLE_EXAM_STUDENTS.drop(columns=[er.COT_HO_TEN]), "Danh_sach_HS_thi"),
                         file_name="mau_danh_sach_hoc_sinh_thi.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore"
                     )
                 with up_c2:
                     st.download_button(
                         "📥 Xuất Excel danh sách hiện tại", width="stretch", key="dl_exam_students",
-                        data=df_to_excel_bytes(st.session_state.exam_students, "Danh_sach_HS_thi"),
+                        data=_luoi(df_to_excel_bytes, st.session_state.exam_students, "Danh_sach_HS_thi"),
                         file_name="danh_sach_hoc_sinh_thi.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore"
                     )
                 with up_c3:
                     file_hs = st.file_uploader(
@@ -6206,10 +6210,10 @@ elif module == "🪑 Xếp Phòng Thi":
             if tong_hop:
                 st.download_button(
                     "📊 Xuất Excel tổng hợp: SBD + phòng thi từng môn của mỗi học sinh",
-                    data=df_to_excel_bytes(pd.DataFrame(tong_hop), "Tong_hop_SBD"),
+                    data=_luoi(df_to_excel_bytes, pd.DataFrame(tong_hop), "Tong_hop_SBD"),
                     file_name="tong_hop_sbd_phong_thi.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    width="stretch", key="xls_tong_hop_sbd",
+                    width="stretch", key="xls_tong_hop_sbd", on_click="ignore"
                 )
 
             _kq_all = st.session_state.exam_results
@@ -6231,19 +6235,19 @@ elif module == "🪑 Xếp Phòng Thi":
                 df_k = pd.DataFrame(dong_k)
                 if not df_k.empty:
                     df_k = df_k.sort_values(["Môn", "Phòng", "SBD"]).reset_index(drop=True)
-                    kk2.download_button(f"📋 Danh sách khối {khoi_xem} (Excel)", df_to_excel_bytes(df_k, f"Khoi_{khoi_xem}"),
+                    kk2.download_button(f"📋 Danh sách khối {khoi_xem} (Excel)", _luoi(df_to_excel_bytes, df_k, f"Khoi_{khoi_xem}"),
                                         f"danh_sach_mon_lua_chon_khoi_{khoi_xem}.xlsx",
                                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                        width="stretch", key=f"dl_lc_khoi_{khoi_xem}")
+                                        width="stretch", key=f"dl_lc_khoi_{khoi_xem}", on_click="ignore")
                     trang_k = [{"phong": f"{p_['ten_phong']} — {k_.split(' (Khối')[0]}", "mon": [k_.split(" (Khối")[0]],
                                 "hs": [(h["sbd"], h.get("ho_ten", ""), h["lop"], {k_.split(" (Khối")[0]})
                                        for h in p_["hoc_sinh"]]}
                                for k_, e_ in cua_khoi.items() for p_ in e_["rooms"]]
                     _td = _tieu_de_mau()
-                    kk3.download_button(f"🧾 Mẫu in phòng thi khối {khoi_xem}", tn.xuat_mau_phong(trang_k, *_td),
+                    kk3.download_button(f"🧾 Mẫu in phòng thi khối {khoi_xem}", _luoi(tn.xuat_mau_phong, trang_k, *_td),
                                         f"phong_thi_mon_lua_chon_khoi_{khoi_xem}.xlsx",
                                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                        type="primary", width="stretch", key=f"dl_lc_mau_{khoi_xem}")
+                                        type="primary", width="stretch", key=f"dl_lc_mau_{khoi_xem}", on_click="ignore")
                     tk_k = df_k.groupby("Môn").agg(**{"Số HS": ("SBD", "size"), "Số phòng": ("Phòng", "nunique")})
                     st.dataframe(tk_k.reset_index(), hide_index=True, width="stretch")
             mon_chon = st.selectbox("Chọn môn thi để xem", options=list(st.session_state.exam_results.keys()))
@@ -6271,7 +6275,7 @@ elif module == "🪑 Xếp Phòng Thi":
                 st.download_button(
                     "📄 Xuất PDF (danh sách + sơ đồ)", data=pdf_bytes_exam,
                     file_name=f"phong_thi_{slugify(mon_chon)}.pdf", mime="application/pdf",
-                    type="primary", width="stretch", key=f"pdf_exam_{mon_chon}",
+                    type="primary", width="stretch", key=f"pdf_exam_{mon_chon}", on_click="ignore"
                 )
             with exp2:
                 xls_bytes_exam = exam_rooms_to_excel_bytes(
@@ -6281,7 +6285,7 @@ elif module == "🪑 Xếp Phòng Thi":
                     "📊 Xuất Excel (theo phòng)", data=xls_bytes_exam,
                     file_name=f"phong_thi_{slugify(mon_chon)}.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    width="stretch", key=f"xls_exam_{mon_chon}",
+                    width="stretch", key=f"xls_exam_{mon_chon}", on_click="ignore"
                 )
             with exp3:
                 if LA_ADMIN and st.button(
@@ -6392,9 +6396,9 @@ elif module == "🪑 Xếp Phòng Thi":
                             sorted(({"Giáo viên": k, "Số buổi": v} for k, v in dem.items()), key=lambda x: -x["Số buổi"])
                         ), width="stretch", hide_index=True)
                     st.download_button(
-                        "📊 Xuất Excel phân công coi thi", data=df_to_excel_bytes(ct_df, "Phan_cong_coi_thi"),
+                        "📊 Xuất Excel phân công coi thi", data=_luoi(df_to_excel_bytes, ct_df, "Phan_cong_coi_thi"),
                         file_name="phan_cong_coi_thi.xlsx", key="xls_phan_cong_coi_thi",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore"
                     )
                     st.caption("Xếp lại phòng thi thì nên bấm phân công coi thi lại. Nhớ 📢 Công bố để giáo viên thấy.")
 
@@ -6547,7 +6551,7 @@ elif module == "🔄 Phân Công Dạy Thay":
                                 st.download_button(
                                     "📄 Xuất PDF", data=pdf_sub,
                                     file_name=f"day_thay_{slugify(ban_ghi['gv_nghi'])}.pdf",
-                                    mime="application/pdf", width="stretch", key=f"pdf_sub_{key_luu}",
+                                    mime="application/pdf", width="stretch", key=f"pdf_sub_{key_luu}", on_click="ignore"
                                 )
                             with bc2:
                                 if st.button("🗑️ Xoá", width="stretch", key=f"del_sub_{key_luu}"):
@@ -6571,11 +6575,9 @@ elif module == "🔄 Phân Công Dạy Thay":
                     st.dataframe(df_xem, width="stretch", hide_index=True)
                     st.download_button(
                         "📄 Xuất PDF",
-                        data=substitution_to_pdf_bytes(
-                            ban_ghi["ngay_hien_thi"], ban_ghi["phan_cong"], school_name=school_name,
-                        ),
+                        data=_luoi(substitution_to_pdf_bytes, ban_ghi["ngay_hien_thi"], ban_ghi["phan_cong"], school_name=school_name),
                         file_name=f"day_thay_{slugify(ban_ghi['gv_nghi'])}.pdf",
-                        mime="application/pdf", key=f"pdf_sub_user_{key_luu}",
+                        mime="application/pdf", key=f"pdf_sub_user_{key_luu}", on_click="ignore"
                     )
 
 # ---------------------------------------------------------------------
@@ -6713,9 +6715,9 @@ elif module == "☁️ Lưu trữ SharePoint":
         ]), width="stretch", hide_index=True)
         st.download_button(
             "📄 Tải file Excel mẫu để tạo List (mỗi List 1 sheet, kèm dữ liệu hiện tại)",
-            data=storage.mau_excel_tao_list({b: st.session_state[b] for b in ds_bang}, ten_list_cua),
+            data=_luoi(storage.mau_excel_tao_list, {b: st.session_state[b] for b in ds_bang}, ten_list_cua),
             file_name="mau_tao_sharepoint_lists.xlsx", width="stretch",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore"
         )
 
         if ket_noi_list is None:
@@ -6821,12 +6823,12 @@ elif module == "☁️ Lưu trữ SharePoint":
                 "📥 Tải file sao lưu (.json)",
                 data=json.dumps(goi_may, ensure_ascii=False, indent=1).encode("utf-8"),
                 file_name=f"{storage.ten_file_an_toan(st.session_state.get('storage_ten', 'TKB'))}.json",
-                mime="application/json", width="stretch",
+                mime="application/json", width="stretch", on_click="ignore"
             )
             st.download_button(
-                "📊 Tải bản Excel (mỗi bảng 1 sheet)", data=storage.sang_excel(goi_may),
+                "📊 Tải bản Excel (mỗi bảng 1 sheet)", data=_luoi(storage.sang_excel, goi_may),
                 file_name="du_lieu_tkb.xlsx", width="stretch",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore"
             )
         with b2:
             file_sao_luu = st.file_uploader("📤 Khôi phục từ file sao lưu (.json)", type=["json"],
@@ -7134,14 +7136,14 @@ elif module == "👤 Lịch của tôi":
                             tien_to_tieu_de="Thời khoá biểu GV", phu_theo_o=ts_["phu_theo_o"],
                             thong_tin_by_class=ts_["thong_tin_by_class"], lop_day_by_class=ts_["lop_day_by_class"],
                             **tham_so_in(),
-                        ))(pdf_gv_tham_so(kq, st.session_state.result_classes, [tid], {tid: ten_gv})),
+                        ))(pdf_gv_tham_so(kq, st.session_state.result_classes, [tid], {tid: ten_gv})), on_click="ignore"
                     )
                 with d2:
                     st.download_button(
                         "📊 Excel", width="stretch", key="xls_tkb_toi",
-                        data=df_to_excel_bytes(luoi.reset_index().rename(columns={"index": "Tiết"}), "TKB"),
+                        data=_luoi(df_to_excel_bytes, luoi.reset_index().rename(columns={"index": "Tiết"}), "TKB"),
                         file_name=f"tkb_{slugify(ten_gv)}.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore"
                     )
 
         with tab_cn:
@@ -7163,11 +7165,7 @@ elif module == "👤 Lịch của tôi":
                 st.download_button(
                     "📄 PDF lớp chủ nhiệm", mime="application/pdf", key="pdf_tkb_cn",
                     file_name=f"tkb_lop_{slugify(lop_cn)}.pdf",
-                    data=timetable_to_pdf_bytes(
-                        [lop_obj], cfg_kq, kq.lessons, {d: nhan_ngay_thuc_te(d, tuan) for d in cfg_kq.days},
-                        ten_gv_theo_id, school_name=school_name, cell_times_by_class={lop_obj.id: gio_o},
-                        ten_mon=ten_mon_tiet, **tham_so_in(),
-                    ),
+                    data=timetable_to_pdf_bytes([lop_obj], cfg_kq, kq.lessons, {d: nhan_ngay_thuc_te(d, tuan) for d in cfg_kq.days}, ten_gv_theo_id, school_name=school_name, cell_times_by_class={lop_obj.id: gio_o}, ten_mon=ten_mon_tiet, **tham_so_in()), on_click="ignore"
                 )
 
         with tab_thi:
@@ -7194,9 +7192,9 @@ elif module == "👤 Lịch của tôi":
                     st.dataframe(df_thi, width="stretch", hide_index=True)
                     st.download_button(
                         "📊 Excel lịch coi thi", key="xls_coi_thi_toi",
-                        data=df_to_excel_bytes(df_thi, "Lich_coi_thi"),
+                        data=_luoi(df_to_excel_bytes, df_thi, "Lich_coi_thi"),
                         file_name=f"coi_thi_{slugify(ten_gv)}.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore"
                     )
 
         with tab_thay:

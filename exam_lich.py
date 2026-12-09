@@ -455,18 +455,34 @@ def ap_dung_cho(pham_vi: str, lop: str, khoi: int, khoi_buoi: list[int]) -> bool
     return khoi in tach_khoi(con)
 
 
-def anh_tu_pdf(pdf: bytes, ten_lop: list[str], dinh_dang: str = "PNG", dpi: int = 170) -> tuple[bytes, str, str]:
-    """PDF lịch từng lớp -> ảnh mỗi trang 1 lớp. 1 lớp -> 1 file ảnh; nhiều lớp -> file .zip.
-    Trả (dữ liệu, tên file, mime)."""
+def anh_tu_pdf(pdf: bytes, ten_lop: list[str], dinh_dang: str = "PNG", dpi: int = 150) -> tuple[bytes, str, str]:
+    """PDF lịch từng lớp -> ảnh mỗi trang 1 lớp (≈2550×1820). 1 lớp -> 1 file ảnh; nhiều lớp -> file .zip.
+    Vẽ trang bằng PyMuPDF, nén ảnh bằng Pillow (nhanh hơn nhiều) song song nhiều luồng. Trả (dữ liệu, tên file, mime)."""
     import io
     import zipfile
+    from concurrent.futures import ThreadPoolExecutor
     import pymupdf
+    from PIL import Image
     duoi = "png" if dinh_dang.upper() == "PNG" else "jpg"
     doc = pymupdf.open(stream=pdf, filetype="pdf")
+
+    def _nen(pix_info):
+        w, h, mau = pix_info
+        im = Image.frombytes("RGB", (w, h), mau)
+        b = io.BytesIO()
+        if duoi == "png":
+            im.save(b, "PNG", compress_level=1)
+        else:
+            im.save(b, "JPEG", quality=90, optimize=False)
+        return b.getvalue()
+    thong_tin = []
+    for pg in doc:
+        pix = pg.get_pixmap(dpi=dpi, alpha=False)
+        thong_tin.append((pix.width, pix.height, bytes(pix.samples)))
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        du_lieu = list(ex.map(_nen, thong_tin))
     anh = []
-    for i, pg in enumerate(doc):
-        pix = pg.get_pixmap(dpi=dpi)
-        b = pix.tobytes("png") if duoi == "png" else pix.tobytes("jpg", jpg_quality=92)
+    for i, b in enumerate(du_lieu):
         ten = re.sub(r"[^\w.-]+", "_", str(ten_lop[i] if i < len(ten_lop) else i + 1))
         anh.append((f"lich_kiem_tra_{ten}.{duoi}", b))
     if len(anh) == 1:
