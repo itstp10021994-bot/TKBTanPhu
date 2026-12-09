@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.23.1"
+PHIEN_BAN = "2.24.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.24.0", "09/12/2026", ["Tab mới 🔀 Toán – Văn (thi chung khối): các khối không thi tại lớp (VD khối 9 + 12) thi chung cùng giờ — gộp dãy phòng nối tiếp đúng số phòng trong lịch, chia phòng theo tỉ lệ học sinh từng khối, trộn lớp theo SBD chung; xuất danh sách phòng (mẫu in), sơ đồ chỗ ngồi, Excel; đối chiếu số phòng với lịch."]),
     ("2.23.1", "09/12/2026", ["SBD mặc định chạy liên tục toàn trường (khối 6 → khối 12), vẫn chọn được kiểu mỗi khối đánh lại."]),
     ("2.23.0", "09/12/2026", ["SBD duy nhất cho cả kỳ thi: tab 🏫 đánh SBD toàn trường (mọi khối), tab 📚 môn lựa chọn và tab 🎓 thi TN / Toán–Văn / môn lựa chọn thi riêng dùng lại đúng số đó; 2 em trùng họ tên cùng lớp vẫn 2 số khác nhau."]),
     ("2.22.0", "09/12/2026", ["Môn thi theo đúng file lịch kiểm tra: kế hoạch thi từng khối tự lấy môn trong lịch (tại lớp / chung khối / môn lựa chọn), nút 📅 Lấy môn theo lịch kiểm tra; tên môn ở tab 📚 và bước ⑤ thi TN giữ như lịch (VD GDKTPL), vẫn khớp với môn của học sinh."]),
