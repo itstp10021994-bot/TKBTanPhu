@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.29.1"
+PHIEN_BAN = "2.29.2"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.29.2", "09/12/2026", ["Lịch kiểm tra từng lớp: bỏ ô chọn định dạng — tạo xong hiện luôn 3 nút tải PDF · Ảnh PNG · Ảnh JPG (ảnh chỉ tạo khi bấm tải, nhiều lớp gom .zip)."]),
     ("2.29.1", "09/12/2026", ["Sửa lỗi AttributeError khi xuất ảnh lịch kiểm tra trên Streamlit Cloud: module exam_lich / exam_lop cũ còn trong bộ nhớ nay được tự nạp lại khi code cập nhật."]),
     ("2.29.0", "09/12/2026", ["Lịch kiểm tra từng lớp: chọn xuất PDF / Ảnh PNG / Ảnh JPG — ảnh nét (≈2900×2060), mỗi lớp 1 ảnh đặt tên theo lớp; nhiều lớp gom 1 file .zip."]),
     ("2.28.2", "09/12/2026", ["Lịch kiểm tra từng lớp: ghi chú canh giữa bảng, có vạch ngăn phía trên."]),
