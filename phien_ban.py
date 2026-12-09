@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.21.0"
+PHIEN_BAN = "2.22.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.22.0", "09/12/2026", ["Môn thi theo đúng file lịch kiểm tra: kế hoạch thi từng khối tự lấy môn trong lịch (tại lớp / chung khối / môn lựa chọn), nút 📅 Lấy môn theo lịch kiểm tra; tên môn ở tab 📚 và bước ⑤ thi TN giữ như lịch (VD GDKTPL), vẫn khớp với môn của học sinh."]),
     ("2.21.0", "09/12/2026", ["Môn lựa chọn thi CHUNG TRONG TỪNG KHỐI: lịch ghi khối 10, 11, 12 thì tách mỗi khối 1 buổi thi (phòng, danh sách riêng, VD GDKT&PL (Khối 10)); các buổi thi cùng ngày + ca không dùng trùng phòng; tạo phòng theo lúc đông nhất; xuất danh sách và mẫu in phòng thi theo từng khối."]),
     ("2.20.0", "09/12/2026", ["Xếp phòng thi: nhập 1 file DSHS + nhóm môn (Lớp, Họ tên, các cột Địa / GDKTPL / Hóa / Sinh, Môn thi TN) điền cả 3 tab; nút điền môn thi tab 📚 từ lịch kiểm tra (môn, lớp áp dụng, ngày, ca theo giờ) và tạo đủ phòng; 1 môn thi 2 buổi (VD Hóa học K10 và K11–12) không còn đè kết quả."]),
     ("2.19.0", "09/12/2026", ["Xếp phòng thi có tab 📅 Lịch kiểm tra: nhập file lịch của trường (.xls/.xlsx, hiểu ô gộp ngày/buổi, khối kiểu K9, 12 · K.THCS · T.Tr), xem / xuất lịch từng khối kèm giờ có mặt – làm bài – kết thúc, đối chiếu số phòng với phòng đã xếp (tự nhận ra môn thi tại lớp / chung khối / môn lựa chọn), phân công giám thị theo đúng khung giờ (không coi 2 buổi chồng giờ)."]),

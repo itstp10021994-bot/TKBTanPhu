@@ -3601,10 +3601,42 @@ def mon_thi_tu_lich(lich: pd.DataFrame, ds_lop: list[str]) -> pd.DataFrame:
             lop_k = [l for l in pcg.thu_tu_lop(ds_lop) if el.khoi_cua(l) == k]
             if not lop_k:
                 continue
-            dong.append({"Môn thi": tn.chuan_mon(r["Môn"]), "Lớp áp dụng (không bắt buộc)": ", ".join(lop_k),
+            dong.append({"Môn thi": str(r["Môn"]).strip(), "Lớp áp dụng (không bắt buộc)": ", ".join(lop_k),
                          "Ngày thi": m.group(0) if m else str(r["Ngày"]), "Ca thi": f"{r['Buổi']} {r['Có mặt']}".strip(),
                          "Chế độ xếp": "Trộn theo khối (xáo giữa các lớp)"})
     return pd.DataFrame(dong, columns=EXAM_SUBJECT_COLUMNS)
+
+
+def ke_hoach_tu_lich(lich: pd.DataFrame) -> pd.DataFrame:
+    """Kế hoạch thi theo khối lấy MÔN THEO FILE LỊCH: mỗi khối các môn trong lịch — môn đã đặt 'thi chung toàn khối'
+    giữ ở cột chung, môn lựa chọn (ít phòng hơn số lớp) ghi chú sang tab 📚, còn lại là môn thi tại lớp."""
+    ss = st.session_state
+    cu = ss.get("tl_ke_hoach")
+    chung_cu = {}
+    if isinstance(cu, pd.DataFrame):
+        chung_cu = {int(x["Khối"]): {tn.khoa(tn.chuan_mon(m)) for m in el.tach_ds_mon(x["Môn thi chung toàn khối"])}
+                    for _, x in cu.iterrows() if str(x["Khối"]).strip().isdigit()}
+    ds_khoi = sorted({k for v in lich["Khối thi"] for k in lk.tach_khoi(
+        str(v).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS").replace("THPT (10–12)", "THPT"))})
+    dong = []
+    for k in ds_khoi:
+        tai_lop, chung, lc = [], [], []
+        for _, r in lk.lich_theo_khoi(lich, k).iterrows():
+            ten = str(r["Môn"]).strip()
+            if tn.khoa(tn.chuan_mon(ten)) in chung_cu.get(k, set()):
+                chung.append(ten)
+            elif hinh_thuc_buoi_thi(r) == "Môn lựa chọn":
+                lc.append(ten)
+            else:
+                tai_lop.append(ten)
+        gc = []
+        if lc:
+            gc.append("Môn lựa chọn (tab 📚): " + ", ".join(dict.fromkeys(lc)))
+        if chung:
+            gc.append("Thi chung toàn khối: " + ", ".join(dict.fromkeys(chung)))
+        dong.append({"Khối": k, "Môn thi tại lớp": ", ".join(dict.fromkeys(tai_lop)),
+                     "Môn thi chung toàn khối": ", ".join(dict.fromkeys(chung)), "Ghi chú": "; ".join(gc)})
+    return pd.DataFrame(dong, columns=el.COT_KE_HOACH)
 
 
 def khung_nhap_dshs_nhom_mon():
@@ -3701,6 +3733,8 @@ def module_lich_kiem_tra():
                 if tot is None:
                     raise ValueError("Không tìm thấy bảng lịch (dòng tiêu đề 'NGÀY THI … MÔN …') trong file.")
                 ss.lich_kt, ss.lich_kt_tai_lop = tot[0], tot[1]
+                ss.tl_ke_hoach = ke_hoach_tu_lich(tot[0])   # môn thi từng khối theo file lịch
+                ss.pop("editor_tl_ke_hoach", None)
                 ss["_lich_kt_da"] = f"{up.name}:{up.size}"
                 ss.pop("editor_lich_kt", None)
                 st.toast(tot[2][0], icon="✅")
@@ -3875,8 +3909,16 @@ def module_thi_tai_lop():
                 ss.tl_ke_hoach = el.ke_hoach_mac_dinh(ds_khoi or [6, 7, 8, 9, 10, 11, 12])
             st.markdown("**📋 Kế hoạch thi theo khối** — *môn cách nhau dấu phẩy; khối có môn thi chung thì SBD đánh "
                         "theo vần ABC cả khối để phòng chung liền số.*")
-            if st.button("↩️ Điền theo quy định của trường", key="tl_kh_md"):
+            b1_, b2_ = st.columns(2)
+            if b1_.button("↩️ Điền theo quy định của trường", key="tl_kh_md", width="stretch"):
                 ss.tl_ke_hoach = el.ke_hoach_mac_dinh(ds_khoi or [6, 7, 8, 9, 10, 11, 12])
+                st.rerun()
+            _lich = ss.get("lich_kt")
+            if b2_.button("📅 Lấy môn theo lịch kiểm tra", key="tl_kh_lich", width="stretch", type="primary",
+                          disabled=not (isinstance(_lich, pd.DataFrame) and not _lich.empty),
+                          help="Môn từng khối lấy đúng tên trong file lịch (tab 📅); môn lựa chọn ghi chú sang tab 📚."):
+                ss.tl_ke_hoach = ke_hoach_tu_lich(_lich)
+                ss.pop("editor_tl_ke_hoach", None)
                 st.rerun()
             kh_hien = ss.tl_ke_hoach.copy()
             kh_hien["Khối"] = kh_hien["Khối"].map(lambda v: str(int(v)) if str(v).strip().isdigit() else _chuoi_o(v))
@@ -3974,6 +4016,14 @@ def _the_lc_rieng(sbd_chung):
         cap = st.number_input("Sức chứa mỗi phòng", 10, 60, int(ss.get("tn_suc_chua", 24) or 24), key="tn_lc_suc_chua")
         kq = tn.xep_lc_rieng(hs, sbd_chung, int(cap), str(ss.get("tn_tien_to") or "").strip(),
                              int(ss.get("tn_so_bat_dau", 1) or 1))
+        lich_ = ss.get("lich_kt")
+        if isinstance(lich_, pd.DataFrame) and not lich_.empty:   # tên môn theo file lịch thi (VD GDKTPL)
+            ten_lich = {tn.khoa(tn.chuan_mon(m)): str(m).strip() for m in lich_["Môn"]}
+            doi = lambda m: ten_lich.get(tn.khoa(tn.chuan_mon(m)), m)
+            kq["phong"]["Phòng"] = [str(p).replace(m, doi(m), 1) for p, m in zip(kq["phong"]["Phòng"], kq["phong"]["Môn"])]
+            kq["hoc_sinh"]["Phòng"] = [str(p).replace(m, doi(m), 1) for p, m in zip(kq["hoc_sinh"]["Phòng"], kq["hoc_sinh"]["Môn"])]
+            kq["phong"]["Môn"] = kq["phong"]["Môn"].map(doi)
+            kq["hoc_sinh"]["Môn"] = kq["hoc_sinh"]["Môn"].map(doi)
         dc = kq["doi_chieu"]
         m1, m2, m3 = st.columns(3)
         m1.metric("Học sinh có môn lựa chọn", int((dc[tn.COT_LC] != "").sum()))
