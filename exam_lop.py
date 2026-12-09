@@ -281,3 +281,57 @@ def gan_sbd_theo_thu_tu(ds: list, sbd_map: dict) -> dict:
         if n < len(v):
             ra[ma] = v[n]
     return ra
+
+
+def xep_chung_khoi(hs: pd.DataFrame, sbd_map: dict, ds_khoi: list[int], so_phong: int = 0, suc_chua: int = 24,
+                   ten_phong: str = "Phòng", so_dau: int = 1) -> dict:
+    """Môn thi CHUNG toàn khối (VD Toán, Ngữ văn khối 9 + 12 cùng giờ): trộn lớp trong khối, theo SBD; các khối thi
+    cùng lúc dùng dãy phòng nối tiếp (không trùng phòng).
+    so_phong > 0: tổng số phòng theo lịch, chia cho các khối theo tỉ lệ học sinh; = 0: theo sức chứa.
+    -> {"phong": (Phòng, Khối, Sĩ số, SBD từ, SBD đến), "hoc_sinh": (SBD, Họ và tên, Lớp, Khối, Phòng, STT)}."""
+    hs = hs.copy()
+    hs["Khối"] = hs[COT_LOP].map(khoi_cua)
+    hs = hs[hs["Khối"].isin(ds_khoi)]
+    gan = gan_sbd_theo_thu_tu([(i, khoa_hs(hs.at[i, COT_TEN], hs.at[i, COT_LOP])) for i in sorted(hs.index)], sbd_map)
+    n_k = {k: int((hs["Khối"] == k).sum()) for k in ds_khoi if (hs["Khối"] == k).any()}
+    if not n_k:
+        return {"phong": pd.DataFrame(columns=["Phòng", "Khối", "Sĩ số", "SBD từ", "SBD đến"]),
+                "hoc_sinh": pd.DataFrame(columns=["SBD", "Họ và tên", "Lớp", "Khối", "Phòng", "STT"])}
+    tong = sum(n_k.values())
+    if so_phong and so_phong >= len(n_k):   # chia số phòng theo tỉ lệ học sinh (dư lớn nhất), mỗi khối >= 1
+        tho = {k: so_phong * n / tong for k, n in n_k.items()}
+        phong_k = {k: max(1, int(v)) for k, v in tho.items()}
+        while sum(phong_k.values()) < so_phong:
+            k = max(tho, key=lambda x: tho[x] - phong_k[x])
+            phong_k[k] += 1
+        while sum(phong_k.values()) > so_phong:
+            k = max((x for x in phong_k if phong_k[x] > 1), key=lambda x: phong_k[x] - tho[x])
+            phong_k[k] -= 1
+    else:
+        phong_k = {k: max(1, math.ceil(n / max(int(suc_chua), 1))) for k, n in n_k.items()}
+    dong_p, dong_h = [], []
+    so = int(so_dau)
+    rong = max(2, len(str(int(so_dau) + sum(phong_k.values()))))
+    for k in sorted(n_k):
+        idx = sorted(hs.index[hs["Khối"] == k], key=lambda i: str(gan.get(i, "")))
+        np_ = phong_k[k]
+        co = [len(idx) // np_ + (1 if j < len(idx) % np_ else 0) for j in range(np_)]
+        dau = 0
+        for n in co:
+            ten = f"{ten_phong} {str(so).zfill(rong)}"
+            so += 1
+            phan = idx[dau:dau + n]
+            dau += n
+            dong_p.append({"Phòng": ten, "Khối": k, "Sĩ số": n, "SBD từ": gan.get(phan[0], "") if phan else "",
+                           "SBD đến": gan.get(phan[-1], "") if phan else ""})
+            for stt, i in enumerate(phan, 1):
+                dong_h.append({"SBD": gan.get(i, ""), "Họ và tên": hs.at[i, COT_TEN], "Lớp": hs.at[i, COT_LOP],
+                               "Khối": k, "Phòng": ten, "STT": stt})
+    return {"phong": pd.DataFrame(dong_p), "hoc_sinh": pd.DataFrame(dong_h)}
+
+
+def trang_in_chung_khoi(kq: dict, mon: list[str]) -> list[dict]:
+    hs = kq["hoc_sinh"]
+    return [{"phong": p["Phòng"], "mon": list(mon),
+             "hs": [(h["SBD"], h["Họ và tên"], h["Lớp"], set(mon)) for _, h in hs[hs["Phòng"] == p["Phòng"]].iterrows()]}
+            for _, p in kq["phong"].iterrows()]
