@@ -51,6 +51,8 @@ BANG_DU_LIEU = {
     "phan_cong": "Phan_cong_GV",
     "so_tiet": "So_tiet_mon",
     "uu_tien_gv": "Uu_tien_GV",
+    "tl_hoc_sinh": "HS_thi_tai_lop",
+    "tl_phong_lop": "Phong_thi_theo_lop",
 }
 # Các giá trị đơn / cấu hình
 GIA_TRI_CAU_HINH = [
