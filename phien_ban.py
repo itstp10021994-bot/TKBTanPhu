@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.25.0"
+PHIEN_BAN = "2.25.1"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.25.1", "09/12/2026", ["Môn lựa chọn theo lịch: bảng 🚪 Phòng ưu tiên từng khối (VD khối 10: P.101, P.102…) — khối dùng lần lượt các phòng đã chọn, phòng đã có buổi khác cùng giờ thì bỏ qua; nút điền nhanh phòng của các lớp trong khối; lưu cùng dữ liệu."]),
     ("2.25.0", "09/12/2026", ["Tab 📚 có mục 📅 Xếp môn lựa chọn theo lịch — từng khối: mỗi buổi thi trong lịch chia số phòng cho từng khối theo số học sinh, buổi cùng giờ đánh số phòng nối tiếp, SBD chung cả kỳ thi; mỗi khối mẫu in / sơ đồ / Excel riêng; tên phòng thật sửa được; tab 📅 đối chiếu số phòng môn lựa chọn."]),
     ("2.24.2", "09/12/2026", ["Toán – Văn thi chung: MỖI KHỐI một mục riêng (khối 9 thi khối 9, khối 12 thi khối 12) — phòng, danh sách, mẫu in riêng; khối thi cùng giờ chia số phòng của lịch theo số học sinh và đánh số phòng nối tiếp để không trùng."]),
     ("2.24.1", "09/12/2026", ["Toán – Văn thi chung: buổi thi trong lịch có 1 khối thi chung thì mọi khối cùng buổi vào chung nhóm (VD khối 9 + 12) dù kế hoạch chưa ghi; ô nhập tên phòng thật (mỗi dòng 1 tên) + nút ✏️ Áp dụng tên phòng không cần xếp lại."]),

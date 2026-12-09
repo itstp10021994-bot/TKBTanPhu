@@ -4044,7 +4044,7 @@ def module_lc_theo_lich():
         st.dataframe(bang_b, hide_index=True, width="stretch")
         c1, c2 = st.columns([1, 2])
         cap = c1.number_input("Sức chứa (khi lịch không đủ phòng cho mỗi khối)", 10, 60, 24, key="lcl_cap")
-        ds_ten = c2.text_area("Tên phòng thật (tuỳ chọn) — mỗi dòng 'Phòng 01 = P.201' hoặc chỉ tên theo thứ tự",
+        ds_ten = c2.text_area("Đổi tên phòng tạm (tuỳ chọn) — mỗi dòng 'Phòng 01 = P.201' hoặc tên theo thứ tự",
                               key="lcl_ten", height=80, placeholder="P.201\nP.202\n…")
         dong_ten = [x.strip() for x in re.split(r"[\n;]", ds_ten or "") if x.strip()]
         ten_map = {}
@@ -4054,9 +4054,41 @@ def module_lc_theo_lich():
                 ten_map[k_] = v_
             else:
                 ten_map[f"Phòng {i + 1:02d}"] = x
+        # phòng ưu tiên từng khối
+        ds_khoi_lc = sorted({k for b in buoi for k in b["khoi"]})
+        uu_cu = ss.get("lcl_phong_uu")
+        if not isinstance(uu_cu, pd.DataFrame) or set(uu_cu.get("Khối", pd.Series(dtype=str)).astype(str)) != set(map(str, ds_khoi_lc)):
+            cu_ = {} if not isinstance(uu_cu, pd.DataFrame) else {str(r["Khối"]): r["Phòng ưu tiên"] for _, r in uu_cu.iterrows()}
+            ss.lcl_phong_uu = pd.DataFrame([{"Khối": str(k), "Phòng ưu tiên": _chuoi_o(cu_.get(str(k), ""))}
+                                            for k in ds_khoi_lc])
+        with st.expander("🚪 Phòng ưu tiên từng khối (VD khối 10 thi ở P.101, P.102…)", expanded=True):
+            st.markdown("- Ghi các phòng **theo thứ tự ưu tiên**, cách nhau dấu phẩy. Khối dùng lần lượt các phòng này; "
+                        "phòng đã có khối / môn khác **cùng giờ** thì bỏ qua sang phòng kế tiếp.\n"
+                        "- *Để trống hoặc hết danh sách: app dùng tên tạm Phòng 01, 02…*")
+            if st.button("🏫 Điền phòng của các lớp trong khối", key="lcl_uu_lop"):
+                pl = ss.get("tl_phong_lop")
+                ten_lop = ({str(r["Lớp"]): _chuoi_o(r["Phòng thi"]) for _, r in pl.iterrows()}
+                           if isinstance(pl, pd.DataFrame) else {})
+                hs_all = ss.get("tl_hoc_sinh")
+                lops = (hs_all[el.COT_LOP].astype(str).unique().tolist() if isinstance(hs_all, pd.DataFrame)
+                        and not hs_all.empty else ss.classes["Tên lớp"].astype(str).tolist())
+                ss.lcl_phong_uu = pd.DataFrame([{"Khối": str(k), "Phòng ưu tiên": ", ".join(
+                    ten_lop.get(l) or f"Lớp {l}" for l in pcg.thu_tu_lop(lops) if el.khoi_cua(l) == k)}
+                    for k in ds_khoi_lc])
+                ss.pop("editor_lcl_phong_uu", None)
+                st.rerun()
+            moi_uu = bang_nhap(ss.lcl_phong_uu, width="stretch", key="editor_lcl_phong_uu",
+                               column_config={"Khối": st.column_config.TextColumn(width=60, disabled=True),
+                                              "Phòng ưu tiên": st.column_config.TextColumn(
+                                                  width="large", help="VD: P.101, P.102, P.103")})
+            if moi_uu is not ss.lcl_phong_uu:
+                ss.lcl_phong_uu = moi_uu
+        phong_uu = {int(r["Khối"]): [x.strip() for x in re.split(r"[,;\n]", _chuoi_o(r["Phòng ưu tiên"])) if x.strip()]
+                    for _, r in ss.lcl_phong_uu.iterrows() if str(r["Khối"]).strip().isdigit()}
         b1, b2 = st.columns([2, 1])
         if b1.button("📅 Xếp môn lựa chọn theo lịch (từng khối)", type="primary", width="stretch", key="lcl_xep"):
-            ss.lcl_kq = el.doi_ten_phong_lc(el.xep_lc_theo_lich(hs_lc, sbd_chung_ky_thi(), buoi, int(cap)), ten_map)
+            ss.lcl_kq = el.doi_ten_phong_lc(el.xep_lc_theo_lich(hs_lc, sbd_chung_ky_thi(), buoi, int(cap),
+                                                                 phong_uu_tien=phong_uu), ten_map)
         if b2.button("✏️ Áp dụng tên phòng", width="stretch", key="lcl_ten_ap", disabled=not ss.get("lcl_kq")):
             ss.lcl_kq = el.doi_ten_phong_lc(ss.lcl_kq, ten_map)
         kq = ss.get("lcl_kq")
