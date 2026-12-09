@@ -3846,6 +3846,26 @@ def module_lich_kiem_tra():
                                key="dl_lk_ct")
 
 
+def sbd_chung_ky_thi() -> dict:
+    """SBD DUY NHẤT của mỗi học sinh cho cả kỳ thi, đánh theo thiết lập ở tab 🏫 trên TOÀN BỘ học sinh
+    (mọi khối) -> {(họ tên, lớp): SBD}. Tab 📚 và 🎓 dùng lại, không tự sinh số khác. Rỗng nếu tab 🏫 chưa có DS."""
+    ss = st.session_state
+    hs = ss.get("tl_hoc_sinh")
+    if not isinstance(hs, pd.DataFrame) or hs.empty:
+        return {}
+    kh = ss.get("tl_ke_hoach")
+    mon_chung = ({int(r["Khối"]): el.tach_ds_mon(r["Môn thi chung toàn khối"]) for _, r in kh.iterrows()
+                  if str(r["Khối"]).strip().isdigit()} if isinstance(kh, pd.DataFrame) else {})
+    tham = ("khoi" if str(ss.get("tl_sbd_theo", "Mỗi")).startswith("Mỗi") else "truong",
+            "lop" if str(ss.get("tl_thu_tu", "Theo lớp")).startswith("Theo lớp") else "abc",
+            str(ss.get("tl_tien_to") or ""), int(ss.get("tl_so_bd", 1) or 1))
+    khoa = (len(hs), pd.util.hash_pandas_object(hs.astype(str), index=False).sum(), tham, str(sorted(mon_chung.items())))
+    bo = ss.get("_sbd_chung")
+    if not bo or bo[0] != khoa:
+        bo = ss["_sbd_chung"] = (khoa, el.sbd_toan_truong(hs, *tham, mon_chung=mon_chung))
+    return bo[1]
+
+
 def module_thi_tai_lop():
     """Thi TẠI LỚP theo khối: mỗi lớp thi tại phòng của lớp (lớp đông thì tách phòng), SBD theo khối."""
     ss = st.session_state
@@ -3952,7 +3972,7 @@ def module_thi_tai_lop():
                     {str(r["Lớp"]): str(r["Phòng thi"]) for _, r in ss.tl_phong_lop.iterrows()},
                     mon_chung={k: el.tach_ds_mon(r["Môn thi chung toàn khối"]) for k, r in ke_hoach.items()
                                if k in khoi_chon},
-                    suc_chua_chung=int(suc_chua_chung))
+                    suc_chua_chung=int(suc_chua_chung), sbd_cho=sbd_chung_ky_thi())
                 ss.tl_kq_mon = {k: el.tach_ds_mon(r["Môn thi tại lớp"]) for k, r in ke_hoach.items()}
                 st.rerun()   # để tab Lịch kiểm tra (vẽ trước) đối chiếu ngay với phòng vừa xếp
     kq = ss.get("tl_kq")
@@ -4071,6 +4091,12 @@ def module_thi_tot_nghiep():
     else:
         sbd_chung = tn.sbd_theo_abc(hs, str(ss.tn_tien_to or "").strip(), int(ss.tn_so_bat_dau)) \
             if ss.tn_sbd_chung else None
+        _sbd_ct = sbd_chung_ky_thi()   # SBD chung cả kỳ thi (tab 🏫) được ưu tiên: 1 học sinh 1 số ở mọi môn
+        if _sbd_ct:
+            _map = el.gan_sbd_theo_thu_tu([(i, el.khoa_hs(r[tn.COT_TEN], r[tn.COT_LOP])) for i, r in hs.iterrows()],
+                                          _sbd_ct)
+            if len(_map) == len(hs):
+                sbd_chung = _map
         with tb3:
             kq_tc = _the_tu_chon(ds_phong, sbd_chung)
         with tb4:
@@ -5630,6 +5656,12 @@ elif module == "🪑 Xếp Phòng Thi":
                 hs_co_sbd = [None] * len(ds_hoc_sinh)
                 for i, hs in zip(thu_tu_sbd, co_sbd):
                     hs_co_sbd[i] = hs
+                _sbd_ct = sbd_chung_ky_thi()   # SBD chung cả kỳ thi (tab 🏫) — 1 học sinh 1 số
+                if _sbd_ct:
+                    _gan = el.gan_sbd_theo_thu_tu([(i, el.khoa_hs(h.get("ho_ten", ""), h.get("lop", "")))
+                                                   for i, h in enumerate(hs_co_sbd)], _sbd_ct)
+                    for i, hs in enumerate(hs_co_sbd):
+                        hs["sbd"] = _gan.get(i, hs["sbd"])
                 dem_sbd: dict[str, int] = {}
                 for hs in hs_co_sbd:
                     dem_sbd[hs["sbd"]] = dem_sbd.get(hs["sbd"], 0) + 1

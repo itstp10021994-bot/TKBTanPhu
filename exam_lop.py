@@ -39,6 +39,11 @@ def tach_ds_mon(v) -> list[str]:
     return [m.strip() for m in re.split(r"[,;]", "" if tn._o_trong(v) else str(v)) if m.strip()]   # bảng tuỳ chọn: lớp -> tên phòng (VD 10A1 -> P.201)
 
 
+def khoa_hs(ten, lop) -> tuple:
+    """Khoá nhận ra 1 học sinh ở mọi danh sách: (họ tên, lớp) chuẩn hoá."""
+    return (tn.khoa(ten), tn.khoa(lop))
+
+
 def khoi_cua(lop: str) -> int | None:
     m = re.match(r"\s*(\d{1,2})", str(lop or ""))
     return int(m.group(1)) if m else None
@@ -76,7 +81,7 @@ def doc_danh_sach(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
 def xep_tai_lop(hs: pd.DataFrame, khoi_chon: list[int] | None = None, suc_chua: int = 0,
                 sbd_theo: str = "khoi", thu_tu: str = "abc", tien_to: str = "", so_bat_dau: int = 1,
                 phong_theo_lop: dict | None = None, mon_chung: dict | None = None,
-                suc_chua_chung: int = 24) -> dict:
+                suc_chua_chung: int = 24, sbd_cho: dict | None = None) -> dict:
     """-> {"phong": DataFrame(Khối, Phòng, Lớp, Sĩ số, SBD từ, SBD đến), "hoc_sinh": DataFrame(SBD, Họ và tên, Lớp,
     Khối, Phòng, STT)}.
     sbd_theo: 'khoi' (mỗi khối đánh lại, SBD = tiền tố + khối + số) | 'truong' (liên tục toàn trường).
@@ -94,6 +99,8 @@ def xep_tai_lop(hs: pd.DataFrame, khoi_chon: list[int] | None = None, suc_chua: 
     if khoi_chon:
         hs = hs[hs["Khối"].isin([int(k) for k in khoi_chon])]
     phong_theo_lop = {str(k).strip(): str(v).strip() for k, v in (phong_theo_lop or {}).items() if str(v).strip()}
+    sbd_goc = gan_sbd_theo_thu_tu([(i, khoa_hs(hs.at[i, COT_TEN], hs.at[i, COT_LOP])) for i in sorted(hs.index)],
+                                  sbd_cho) if sbd_cho else {}
     dong_phong, dong_hs, dong_chung = [], [], []
     mon_chung = {int(k): [m for m in v if m] for k, v in (mon_chung or {}).items() if v}
     so = int(so_bat_dau)
@@ -113,6 +120,8 @@ def xep_tai_lop(hs: pd.DataFrame, khoi_chon: list[int] | None = None, suc_chua: 
         for i, r in ds:
             sbd[i] = f"{tien_to}{khoi if sbd_theo == 'khoi' else ''}{str(so).zfill(do_dai)}"
             so += 1
+            if sbd_goc.get(i):   # SBD chung toàn trường đã đánh trước (1 học sinh 1 số cho mọi môn, mọi tab)
+                sbd[i] = sbd_goc[i]
         # phòng = lớp (tách nếu quá sức chứa); trong phòng xếp theo SBD
         for lop in sorted(hk[COT_LOP].unique(), key=_khoa_lop):
             idx = sorted(hk.index[hk[COT_LOP] == lop], key=lambda i: sbd[i])
@@ -129,8 +138,8 @@ def xep_tai_lop(hs: pd.DataFrame, khoi_chon: list[int] | None = None, suc_chua: 
                 for stt, i in enumerate(phan, 1):
                     r = hs.loc[i]
                     dong_hs.append({"SBD": sbd[i], "Họ và tên": r[COT_TEN], "Lớp": lop, "Khối": int(khoi),
-                                    "Phòng": ten, "STT": stt, "Mã HS": r[COT_MA]})
-    hs_df = pd.DataFrame(dong_hs, columns=["SBD", "Họ và tên", "Lớp", "Khối", "Phòng", "STT", "Mã HS"])
+                                    "Phòng": ten, "STT": stt, "Mã HS": r[COT_MA], "_i": i})
+    hs_df = pd.DataFrame(dong_hs, columns=["SBD", "Họ và tên", "Lớp", "Khối", "Phòng", "STT", "Mã HS", "_i"])
     hs_df["Phòng chung"] = ""
     for khoi, mons in mon_chung.items():   # môn thi chung toàn khối: trộn lớp theo SBD, chia đều các phòng
         idx = sorted(hs_df.index[hs_df["Khối"] == khoi], key=lambda i: hs_df.at[i, "SBD"])
@@ -186,7 +195,7 @@ def xuat_excel(kq: dict) -> bytes:
         kq["phong"].to_excel(w, sheet_name="Phong_tai_lop", index=False)
         if kq.get("phong_chung") is not None and not kq["phong_chung"].empty:
             kq["phong_chung"].to_excel(w, sheet_name="Phong_chung_khoi", index=False)
-        kq["hoc_sinh"].to_excel(w, sheet_name="Hoc_sinh", index=False)
+        kq["hoc_sinh"].drop(columns=["_i"], errors="ignore").to_excel(w, sheet_name="Hoc_sinh", index=False)
     return b.getvalue()
 
 
@@ -244,3 +253,31 @@ def doc_dshs_nhom_mon(raw: pd.DataFrame) -> dict:
     return {"tat_ca": pd.DataFrame(tat_ca, columns=COT_CHUAN),
             "lua_chon": pd.DataFrame(lua_chon, columns=["SBD", "Họ và tên (không bắt buộc)", "Lớp", "Môn thi"]),
             "tot_nghiep": pd.DataFrame(tot_nghiep, columns=tn.COT_CHUAN + [tn.COT_LC]), "ghi_chu": gc}
+
+
+def sbd_toan_truong(hs: pd.DataFrame, sbd_theo: str = "khoi", thu_tu: str = "lop", tien_to: str = "",
+                    so_bat_dau: int = 1, mon_chung: dict | None = None) -> dict:
+    """SBD DUY NHẤT của mỗi học sinh cho cả kỳ thi (mọi khối, mọi hình thức thi) -> {(họ tên, lớp): [SBD…]}
+    — danh sách theo thứ tự xuất hiện trong file (2 em trùng họ tên cùng lớp vẫn 2 số khác nhau)."""
+    if hs is None or hs.empty:
+        return {}
+    kq = xep_tai_lop(hs, None, 0, sbd_theo, thu_tu, tien_to, so_bat_dau, {}, mon_chung or {}, 24)
+    ra: dict = {}
+    for _, r in kq["hoc_sinh"].sort_values("_i").iterrows():
+        ra.setdefault(khoa_hs(r["Họ và tên"], r["Lớp"]), []).append(r["SBD"])
+    return ra
+
+
+def gan_sbd_theo_thu_tu(ds: list, sbd_map: dict) -> dict:
+    """ds: [(mã dòng, khoá học sinh)] theo thứ tự trong danh sách -> {mã dòng: SBD} (em trùng tên lấy lần lượt)."""
+    dem: dict = {}
+    ra = {}
+    for ma, k in ds:
+        n = dem.get(k, 0)
+        dem[k] = n + 1
+        v = sbd_map.get(k) or []
+        if isinstance(v, str):
+            v = [v]
+        if n < len(v):
+            ra[ma] = v[n]
+    return ra
