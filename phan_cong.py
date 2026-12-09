@@ -15,9 +15,9 @@ import pandas as pd
 
 import storage
 
-COT_PC = ["Giáo viên", "Môn", "Lớp", "Số tiết", "Học chung", "Phòng"]
+COT_PC = ["Giáo viên", "Môn", "Môn cụ thể", "Lớp", "Số tiết", "Học chung", "Phòng"]
 COT_HD = ["Tên hoạt động", "Môn", "Số tiết/tuần", "Lớp", "GV chính", "GV phụ (đồng giảng)", "Loại phòng cần",
-          "Mã đồng bộ (CLB/tự chọn)", "Cố định trước (Thứ:Tiết,...)"]
+          "Mã đồng bộ (CLB/tự chọn)", "Cố định trước (Thứ:Tiết,...)", "Môn cụ thể"]
 COT_GIU = ["GV phụ (đồng giảng)", "Loại phòng cần", "Mã đồng bộ (CLB/tự chọn)", "Cố định trước (Thứ:Tiết,...)"]
 
 MON_CHUAN = {   # mã môn -> tên môn chuẩn (dùng khi tên hoạt động không tách được tên môn)
@@ -72,6 +72,7 @@ def ten_mon_chuan(ten_hd: str, lop: list[str], ma_mon: str = "") -> str:
     """'Toán 10A1' -> 'Toán'; 'Tiếng Anh 6.1 (C.Như)' -> 'Tiếng Anh'; 'Môn lựa chọn 1 khối 10' ->
     'Môn lựa chọn 1': bỏ tên lớp, phần trong ngoặc, 'khối N'. Không còn gì -> tra MON_CHUAN theo mã môn."""
     t = re.sub(r"\(.*?\)", " ", str(ten_hd or ""))
+    t = re.sub(r"\s+–\s+.*$", "", t)   # 'Môn LC 1 – Vật lí 10A1' -> phần sau ' – ' là môn cụ thể, bỏ
     for l in sorted({str(x) for x in lop} | {str(x).replace(" ", "") for x in lop}, key=len, reverse=True):
         t = re.sub(rf"(?<![\w.]){re.escape(str(l))}(?![\w.])", " ", t)
     t = re.sub(r"\b(khối|khoi|lớp|lop)\s*\d+(\s*[-–,]\s*\d+)*\b", " ", t, flags=re.I)
@@ -109,14 +110,14 @@ def tu_hoat_dong(hd: pd.DataFrame, lop_ds: list[str] | None = None) -> tuple[pd.
             continue
         mon = ten_mon_chuan(_o(r.get("Tên hoạt động")), lops, _o(r.get("Môn")))
         dong.append({"Giáo viên": gv, "Môn": mon, "Lớp": lops, "Số tiết": n, "Học chung": len(lops) > 1,
-                     "Phòng": _o(r.get("Loại phòng cần"))})
+                     "Phòng": _o(r.get("Loại phòng cần")), "Môn cụ thể": _o(r.get("Môn cụ thể"))})
         for l in lops:
             tiet.setdefault(mon, {})
             tiet[mon][l] = tiet[mon].get(l, 0) + n
     # số tiết = trọn môn của lớp -> để trống; gom các lớp của cùng GV + môn vào 1 dòng
     gom, rieng = {}, []
     for d in dong:
-        tron = not d["Học chung"] and tiet[d["Môn"]][d["Lớp"][0]] == d["Số tiết"]
+        tron = not d["Học chung"] and tiet[d["Môn"]][d["Lớp"][0]] == d["Số tiết"] and not d["Môn cụ thể"]
         if tron:
             gom.setdefault((d["Giáo viên"], d["Môn"], d["Phòng"]), []).extend(d["Lớp"])
         else:
@@ -175,10 +176,11 @@ def tao_hoat_dong(pc: pd.DataFrame, so_tiet: pd.DataFrame, cu: pd.DataFrame | No
                 canh_bao.append(f"{mon} {', '.join(nhom)} ({gv}): chưa có số tiết — điền ở bảng Số tiết "
                                 "hoặc cột Số tiết của phân công.")
                 continue
-            ten = f"{mon} {', '.join(nhom)}"
+            ten = f"{mon}{' – ' + _o(r.get('Môn cụ thể')) if _o(r.get('Môn cụ thể')) else ''} {', '.join(nhom)}"
             them = dict(giu.get(_khoa(mon, nhom, gv)) or {c: "" for c in COT_GIU})
             if len(ds_gv) > 1:   # nhiều GV ghi trong 1 dòng -> GV phụ theo dòng phân công
                 them["GV phụ (đồng giảng)"] = noi_gv(ds_gv[1:])
+            them["Môn cụ thể"] = _o(r.get("Môn cụ thể"))   # môn GV dạy trong khung chạy lớp (VD Vật lí của Môn LC 1)
             if _o(r.get("Phòng")):   # phòng ghi ở phân công (VD Phòng máy 1) -> phòng của hoạt động
                 them["Loại phòng cần"] = _o(r.get("Phòng"))
             hd.append({"Tên hoạt động": ten, "Môn": mon, "Số tiết/tuần": n, "Lớp": ",".join(nhom),
@@ -279,7 +281,7 @@ def chuan_pc(pc: pd.DataFrame | None) -> pd.DataFrame:
             df[c] = None
     df["Số tiết"] = pd.to_numeric(df["Số tiết"], errors="coerce")
     df["Học chung"] = df["Học chung"].map(lambda v: str(v).strip().lower() in ("true", "1", "x", "có", "yes"))
-    for c in ("Môn", "Lớp", "Phòng"):
+    for c in ("Môn", "Môn cụ thể", "Lớp", "Phòng"):
         df[c] = df[c].map(_o)
     df["Giáo viên"] = df["Giáo viên"].map(lambda v: noi_gv(tach_gv(v)))
     return df[COT_PC + [c for c in df.columns if c not in COT_PC]]

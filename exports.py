@@ -178,6 +178,7 @@ def timetable_to_pdf_bytes(
     logo: bytes | None = None,
     nen: bytes | None = None,
     phong=None,
+    mon_cu_the=None,
 ) -> bytes:
     """Mỗi lớp (hoặc GV) 1 trang A4 ngang: băng tiêu đề có logo, bảng nổi 3D, màu theo môn, chú thích môn.
     ten_hien_thi(lesson): chỉ ghi chuỗi này (không tên GV); ten_mon(lesson): tên môn chuẩn (kèm tên GV bên dưới).
@@ -217,6 +218,9 @@ def timetable_to_pdf_bytes(
                 else:
                     mon = str(ten_mon(l) if ten_mon else l.activity_name)
                     gv = ", ".join(teacher_id_to_name.get(t, t) for t in l.teacher_ids)
+                    ct = mon_cu_the(l) if mon_cu_the else ""
+                    if ct:   # môn chạy lớp: ghi môn cụ thể của GV (VD Bùi Công Dũng: Vật lí)
+                        gv = f"{gv}: {ct}" if gv else ct
                     ph = phong(l) if phong else ""
                     if ph:
                         gv = f"{gv} · {ph}" if gv else ph
