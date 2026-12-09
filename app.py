@@ -3597,10 +3597,13 @@ def mon_thi_tu_lich(lich: pd.DataFrame, ds_lop: list[str]) -> pd.DataFrame:
         ds_k = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
                             .replace("THPT (10–12)", "THPT"))
         m = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
-        dong.append({"Môn thi": tn.chuan_mon(r["Môn"]),
-                     "Lớp áp dụng (không bắt buộc)": ", ".join(l for l in pcg.thu_tu_lop(ds_lop) if el.khoi_cua(l) in ds_k),
-                     "Ngày thi": m.group(0) if m else str(r["Ngày"]), "Ca thi": f"{r['Buổi']} {r['Có mặt']}".strip(),
-                     "Chế độ xếp": "Trộn theo khối (xáo giữa các lớp)"})
+        for k in ds_k:   # môn lựa chọn thi CHUNG TRONG TỪNG KHỐI: mỗi khối 1 dòng (phòng, danh sách riêng)
+            lop_k = [l for l in pcg.thu_tu_lop(ds_lop) if el.khoi_cua(l) == k]
+            if not lop_k:
+                continue
+            dong.append({"Môn thi": tn.chuan_mon(r["Môn"]), "Lớp áp dụng (không bắt buộc)": ", ".join(lop_k),
+                         "Ngày thi": m.group(0) if m else str(r["Ngày"]), "Ca thi": f"{r['Buổi']} {r['Có mặt']}".strip(),
+                         "Chế độ xếp": "Trộn theo khối (xáo giữa các lớp)"})
     return pd.DataFrame(dong, columns=EXAM_SUBJECT_COLUMNS)
 
 
@@ -3643,10 +3646,22 @@ def khung_nhap_dshs_nhom_mon():
         if isinstance(hs_lc, pd.DataFrame) and not hs_lc.empty:
             r1, r2 = st.columns([1, 2], vertical_alignment="bottom")
             cap_ = r1.number_input("Sức chứa phòng (tab 📚)", 15, 60, 24, key="cap_phong_lc")
-            dem_ = Counter(m for v in hs_lc["Môn thi"] for m in tn.tach_mon(v))
-            can_ = max([-(-n // int(cap_)) for n in dem_.values()] + [1])
-            if r2.button(f"🚪 Tạo {can_} phòng thi cho tab 📚 (đủ cho môn đông nhất: "
-                         f"{max(dem_.values()) if dem_ else 0} HS)", key="tao_phong_lc", width="stretch"):
+            # số phòng cần = lúc đông nhất: cộng các buổi thi CÙNG ngày + ca (môn / khối khác nhau thi cùng giờ)
+            mt_ = ss.get("exam_subjects")
+            theo_ca_ = Counter()
+            if isinstance(mt_, pd.DataFrame) and not mt_.empty:
+                for _, m_ in mt_.iterrows():
+                    lop_ap = {tn.khoa(l) for l in str(m_.get("Lớp áp dụng (không bắt buộc)") or "").split(",") if l.strip()}
+                    n_ = sum(1 for _, h in hs_lc.iterrows()
+                             if tn.khoa(m_["Môn thi"]) in {tn.khoa(x) for x in tn.tach_mon(h["Môn thi"])}
+                             and (not lop_ap or tn.khoa(h["Lớp"]) in lop_ap))
+                    theo_ca_[(str(m_.get("Ngày thi")), str(m_.get("Ca thi")))] += -(-n_ // int(cap_))
+            if not theo_ca_:
+                dem_ = Counter(m for v in hs_lc["Môn thi"] for m in tn.tach_mon(v))
+                theo_ca_ = Counter({("", m): -(-n // int(cap_)) for m, n in dem_.items()})
+            ca_dong, can_ = max(theo_ca_.items(), key=lambda x: x[1]) if theo_ca_ else (("", ""), 1)
+            if r2.button(f"🚪 Tạo {can_} phòng thi cho tab 📚 (lúc đông nhất: {' '.join(ca_dong).strip()})",
+                         key="tao_phong_lc", width="stretch"):
                 ss.exam_rooms = pd.DataFrame([{"Tên phòng": f"Phòng {k + 1:02d}", "Sức chứa": int(cap_), "Số cột bàn": 4}
                                               for k in range(can_)])
                 ss.pop("editor_exam_rooms", None)
@@ -5581,6 +5596,7 @@ elif module == "🪑 Xếp Phòng Thi":
                     loi_xep_phong.append("Chưa khai báo môn thi nào ở mục 3.")
 
                 lich_thi_cua_hs: dict[str, list] = {}  # sbd -> [(ngay, ca, mon)]
+                phong_da_dung: dict = defaultdict(set)   # (ngày, ca) -> phòng đã dùng
                 if not loi_xep_phong:
                     for _, mon in subjects_df.iterrows():
                         ten_mon = str(mon["Môn thi"]).strip()
@@ -5602,11 +5618,17 @@ elif module == "🪑 Xếp Phòng Thi":
                         for hs in hs_dang_ky:
                             lich_thi_cua_hs.setdefault(hs["sbd"], []).append((ngay, ca, ten_mon))
 
-                        ket_qua, thieu = er.xep_phong_thi(hs_dang_ky, rooms_list_all, che_do)
+                        # các môn thi CÙNG ngày + ca không dùng chung phòng
+                        phong_ranh = [p for p in rooms_list_all if p["ten_phong"] not in phong_da_dung[(ngay, ca)]]
+                        ket_qua, thieu = er.xep_phong_thi(hs_dang_ky, phong_ranh, che_do)
+                        phong_da_dung[(ngay, ca)].update(p["ten_phong"] for p in ket_qua)
                         for phong in ket_qua:
                             phong["so_cot"] = room_so_cot.get(phong["ten_phong"], 4)
                             phong["hoc_sinh_cho_ngoi"] = er.xao_tron_cho_ngoi(phong["hoc_sinh"])
-                        khoa_kq = ten_mon if ten_mon not in ket_qua_moi else f"{ten_mon} — {ngay} {ca}"   # môn thi 2 buổi
+                        khoi_ap = sorted({el.khoi_cua(l) for l in lop_ap_dung if el.khoi_cua(l)})
+                        khoa_kq = ten_mon + (f" (Khối {', '.join(map(str, khoi_ap))})" if khoi_ap else "")
+                        if khoa_kq in ket_qua_moi:   # môn thi 2 buổi cùng khối
+                            khoa_kq = f"{khoa_kq} — {ngay} {ca}"
                         ket_qua_moi[khoa_kq] = {
                             "rooms": ket_qua, "thieu": thieu, "ngay": ngay, "ca": ca,
                             "lop_ap_dung": lop_ap_dung, "so_hs": len(hs_dang_ky),
@@ -5669,6 +5691,40 @@ elif module == "🪑 Xếp Phòng Thi":
                     width="stretch", key="xls_tong_hop_sbd",
                 )
 
+            _kq_all = st.session_state.exam_results
+            _khoi_kq = sorted({el.khoi_cua(l) for e_ in _kq_all.values() for l in e_.get("lop_ap_dung", [])
+                               if el.khoi_cua(l)})
+            if _khoi_kq:
+                st.markdown("**📋 Danh sách theo khối** — *mỗi khối các môn lựa chọn, phòng và học sinh riêng.*")
+                kk1, kk2, kk3 = st.columns([1, 1.5, 1.5], vertical_alignment="bottom")
+                khoi_xem = kk1.selectbox("Khối", _khoi_kq, key="lc_khoi_xem")
+                cua_khoi = {k_: e_ for k_, e_ in _kq_all.items()
+                            if e_.get("lop_ap_dung") and all(el.khoi_cua(l) == khoi_xem for l in e_["lop_ap_dung"])}
+                dong_k = []
+                for k_, e_ in cua_khoi.items():
+                    for p_ in e_["rooms"]:
+                        for hs_ in p_["hoc_sinh"]:
+                            dong_k.append({"SBD": hs_["sbd"], "Họ và tên": hs_.get("ho_ten", ""), "Lớp": hs_["lop"],
+                                           "Môn": k_.split(" (Khối")[0], "Ngày": e_["ngay"], "Ca": e_["ca"],
+                                           "Phòng": p_["ten_phong"]})
+                df_k = pd.DataFrame(dong_k)
+                if not df_k.empty:
+                    df_k = df_k.sort_values(["Môn", "Phòng", "SBD"]).reset_index(drop=True)
+                    kk2.download_button(f"📋 Danh sách khối {khoi_xem} (Excel)", df_to_excel_bytes(df_k, f"Khoi_{khoi_xem}"),
+                                        f"danh_sach_mon_lua_chon_khoi_{khoi_xem}.xlsx",
+                                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                        width="stretch", key=f"dl_lc_khoi_{khoi_xem}")
+                    trang_k = [{"phong": f"{p_['ten_phong']} — {k_.split(' (Khối')[0]}", "mon": [k_.split(" (Khối")[0]],
+                                "hs": [(h["sbd"], h.get("ho_ten", ""), h["lop"], {k_.split(" (Khối")[0]})
+                                       for h in p_["hoc_sinh"]]}
+                               for k_, e_ in cua_khoi.items() for p_ in e_["rooms"]]
+                    _td = _tieu_de_mau()
+                    kk3.download_button(f"🧾 Mẫu in phòng thi khối {khoi_xem}", tn.xuat_mau_phong(trang_k, *_td),
+                                        f"phong_thi_mon_lua_chon_khoi_{khoi_xem}.xlsx",
+                                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                        type="primary", width="stretch", key=f"dl_lc_mau_{khoi_xem}")
+                    tk_k = df_k.groupby("Môn").agg(**{"Số HS": ("SBD", "size"), "Số phòng": ("Phòng", "nunique")})
+                    st.dataframe(tk_k.reset_index(), hide_index=True, width="stretch")
             mon_chon = st.selectbox("Chọn môn thi để xem", options=list(st.session_state.exam_results.keys()))
             entry = st.session_state.exam_results[mon_chon]
             st.caption(
