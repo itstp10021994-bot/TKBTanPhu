@@ -442,3 +442,26 @@ def ap_dung_cho(pham_vi: str, lop: str, khoi: int, khoi_buoi: list[int]) -> bool
     for l in lop_ds:
         con = con.replace(l, " ")
     return khoi in tach_khoi(con)
+
+
+def anh_tu_pdf(pdf: bytes, ten_lop: list[str], dinh_dang: str = "PNG", dpi: int = 170) -> tuple[bytes, str, str]:
+    """PDF lịch từng lớp -> ảnh mỗi trang 1 lớp. 1 lớp -> 1 file ảnh; nhiều lớp -> file .zip.
+    Trả (dữ liệu, tên file, mime)."""
+    import io
+    import zipfile
+    import pymupdf
+    duoi = "png" if dinh_dang.upper() == "PNG" else "jpg"
+    doc = pymupdf.open(stream=pdf, filetype="pdf")
+    anh = []
+    for i, pg in enumerate(doc):
+        pix = pg.get_pixmap(dpi=dpi)
+        b = pix.tobytes("png") if duoi == "png" else pix.tobytes("jpg", jpg_quality=92)
+        ten = re.sub(r"[^\w.-]+", "_", str(ten_lop[i] if i < len(ten_lop) else i + 1))
+        anh.append((f"lich_kiem_tra_{ten}.{duoi}", b))
+    if len(anh) == 1:
+        return anh[0][1], anh[0][0], "image/png" if duoi == "png" else "image/jpeg"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for ten, b in anh:
+            z.writestr(ten, b)
+    return buf.getvalue(), f"lich_kiem_tra_tung_lop_{duoi}.zip", "application/zip"

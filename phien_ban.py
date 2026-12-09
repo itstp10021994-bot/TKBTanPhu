@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.28.2"
+PHIEN_BAN = "2.29.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.29.0", "09/12/2026", ["Lịch kiểm tra từng lớp: chọn xuất PDF / Ảnh PNG / Ảnh JPG — ảnh nét (≈2900×2060), mỗi lớp 1 ảnh đặt tên theo lớp; nhiều lớp gom 1 file .zip."]),
     ("2.28.2", "09/12/2026", ["Lịch kiểm tra từng lớp: ghi chú canh giữa bảng, có vạch ngăn phía trên."]),
     ("2.28.1", "09/12/2026", ["Lịch kiểm tra từng lớp: ghi chú xuống dòng theo cụm (sau dấu “:” “,”), không còn tách chữ “thời khoá biểu” sang 2 dòng."]),
     ("2.28.0", "09/12/2026", ["Lịch kiểm tra từng lớp dùng nền mẫu mới của trường (bảng đen khung vàng): chữ thứ in sẵn đã xoá để ghi thứ song ngữ theo lịch, chữ chân trang gõ lại bằng chữ thật cho nét; tiêu đề gọn trong dải đầu trang; thẻ thi to hơn; ghi chú chữ to, tự xuống dòng."]),
