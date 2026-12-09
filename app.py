@@ -26,6 +26,22 @@ import streamlit.components.v1 as components
 import pandas as pd
 import requests
 
+import importlib
+import os
+import sys
+
+# Streamlit Cloud cập nhật code mới nhưng có thể giữ module cũ trong bộ nhớ (app.py mới gọi hàm
+# chưa có trong module cũ -> AttributeError). Nạp lại module nội bộ khi file nguồn đã đổi.
+_MODULE_NOI_BO = ("storage", "phien_ban", "auth", "teams", "scheduler", "exports", "phan_cong", "chan_doan",
+                  "exam_rooms", "exam_tn")
+for _ten in _MODULE_NOI_BO:
+    _m = sys.modules.get(_ten)
+    try:
+        if _m is not None and getattr(_m, "_tp_mtime", None) != os.path.getmtime(_m.__file__):
+            importlib.reload(_m)
+    except Exception:  # noqa: BLE001 - không nạp lại được thì dùng bản đang có
+        pass
+
 from models import (
     TimetableInput, ScheduleConfig, Department, Teacher, SchoolClass,
     Room, Activity, Slot, GradeDayCapacity,
@@ -45,6 +61,12 @@ import exam_tn as tn
 import storage
 import teams
 from models import TimetableResult
+
+for _ten in _MODULE_NOI_BO:
+    try:
+        sys.modules[_ten]._tp_mtime = os.path.getmtime(sys.modules[_ten].__file__)
+    except Exception:  # noqa: BLE001
+        pass
 
 st.set_page_config(page_title="Thời khoá biểu — THPT Tân Phú", layout="wide", page_icon="🗓️",
                    initial_sidebar_state="auto")
