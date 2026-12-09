@@ -222,7 +222,7 @@ def xuat_lich_khoi(lich: pd.DataFrame, tai_lop: pd.DataFrame | None, ds_khoi: li
 # ---------------------------------------------------------------------------
 _MAU_COT = [(274, 423), (444, 593), (618, 768), (788, 937), (962, 1111)]
 _MAU_TAG = (1031, 31, 1153, 68)
-_VUNG = (100, 1128)   # chiều ngang vùng thẻ trên bảng đen
+_VUNG = (96, 1130)   # chiều ngang vùng thẻ trên bảng đen
 _MAU_TIEU_DE = (404, 8, 909, 72)
 
 
@@ -300,12 +300,21 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
         for i, da in enumerate(dai):
             by0, by1 = y_dau + i * cao_dai, y_dau + (i + 1) * cao_dai - 12
             n = max(1, len(da))
-            gap = 18
-            rong = (_VUNG[1] - _VUNG[0] - gap * (n - 1)) / n if n > 1 else 260
-            x_dau = _VUNG[0] if n > 1 else (_VUNG[0] + _VUNG[1]) / 2 - rong / 2
-            the_y0 = by0 + 66
-            k_max = max([len(c["the"]) for c in da] + [1])
-            cao = min(80.0, (by1 - the_y0 - 10 * (k_max - 1)) / k_max)
+            gap = 16
+            x_trai = _VUNG[0] + 74   # chừa cột nhãn SÁNG / CHIỀU
+            rong = (_VUNG[1] - x_trai - gap * (n - 1)) / n if n > 1 else 260
+            x_dau = x_trai if n > 1 else (x_trai + _VUNG[1]) / 2 - rong / 2
+
+            def _sang(b):
+                return (phut(str(b["gio"]).split("–")[0]) or 0) < 12 * 60
+            # 2 hàng: SÁNG / CHIỀU, mỗi hàng cao theo số thẻ nhiều nhất
+            hang = []
+            for nhan, la_sang in (("SÁNG", True), ("CHIỀU", False)):
+                k = max([sum(1 for b in c["the"] if _sang(b) == la_sang) for c in da] + [1])
+                hang.append((nhan, la_sang, k))
+            the_y0 = by0 + 76
+            tong_k = sum(k for *_, k in hang)
+            cao = min(74.0, (by1 - the_y0 - 26 - 10 * (tong_k - 2)) / tong_k)
             for j, c in enumerate(da):
                 cx0 = x_dau + j * (rong + gap)
                 cx1 = cx0 + rong
@@ -313,25 +322,45 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                 m = mau_thu[j % 5]
                 co = _vua(c["thu"], f_d, 22, rong)
                 w = f_d.text_length(c["thu"], fontsize=co)
-                pg.insert_text((cx - w / 2 + 1.5, by0 + 26 + 2), c["thu"], fontname="vnb", fontsize=co, color=(0, 0, 0))
-                pg.insert_text((cx - w / 2, by0 + 26), c["thu"], fontname="vnb", fontsize=co, color=m)
+                pg.insert_text((cx - w / 2 + 1.5, by0 + 24 + 2), c["thu"], fontname="vnb", fontsize=co, color=(0, 0, 0))
+                pg.insert_text((cx - w / 2, by0 + 24), c["thu"], fontname="vnb", fontsize=co, color=m)
+                en = c.get("thu_en", "")
+                if en:
+                    w = f_d.text_length(en, fontsize=12)
+                    pg.insert_text((cx - w / 2, by0 + 42), en, fontname="vnb", fontsize=12, color=m, fill_opacity=0.85)
                 w = f_d.text_length(c["ngay"], fontsize=15)
-                pg.insert_text((cx - w / 2, by0 + 50), c["ngay"], fontname="vnb", fontsize=15, color=(1, 1, 1))
-                if not c["the"]:
-                    r = pymupdf.Rect(cx0, the_y0, cx1, the_y0 + min(cao, 44))
-                    o_trong(pg, r)
-                    _giua(pg, r, [("Học theo TKB", "vn", f_t, 10)], (0.85, 0.92, 0.95))
-                    continue
-                for k, b in enumerate(c["the"]):
-                    r = pymupdf.Rect(cx0, the_y0 + k * (cao + 10), cx1, the_y0 + k * (cao + 10) + cao)
-                    hop3d(pg, r, (1.0, 0.95, 0.70), (0.85, 0.55, 0.0), bo=0.16)
-                    lon = cao > 56
-                    dong = [(b["gio"], "vnb", f_d, _vua(b["gio"], f_d, 14 if lon else 11, r.width - 12),
-                             (0.70, 0.25, 0.0)),
-                            (b["mon"], "vnb", f_d, _vua(b["mon"], f_d, 17 if lon else 12.5, r.width - 12))]
-                    if b.get("co_mat") and cao > 50:
-                        dong.append((f"có mặt {b['co_mat']}", "vn", f_t, 9.5, (0.30, 0.36, 0.45)))
-                    _giua(pg, r, dong, navy)
+                pg.insert_text((cx - w / 2, by0 + 63), c["ngay"], fontname="vnb", fontsize=15, color=(1, 1, 1))
+            y = the_y0
+            for h_i, (nhan, la_sang, k) in enumerate(hang):
+                hy0, hy1 = y, y + k * cao + (k - 1) * 10
+                if h_i:   # vạch ngăn sáng / chiều
+                    pg.draw_line((_VUNG[0], hy0 - 13), (_VUNG[1], hy0 - 13), color=(1, 1, 1), width=0.8,
+                                 stroke_opacity=0.35, dashes="[5 4] 0")
+                r = pymupdf.Rect(_VUNG[0], hy0, _VUNG[0] + 60, hy1)
+                hop3d(pg, r, (1.0, 0.82, 0.30), (0.80, 0.55, 0.05), bo=0.25, noi=2.5)
+                _giua(pg, r, [(nhan, "vnb", f_d, _vua(nhan, f_d, 13, 54)),
+                              ("MORNING" if la_sang else "AFTERNOON", "vnb", f_d, _vua("AFTERNOON", f_d, 7.5, 54),
+                               (0.45, 0.30, 0.05))], navy)
+                for j, c in enumerate(da):
+                    cx0 = x_dau + j * (rong + gap)
+                    cx1 = cx0 + rong
+                    ds = [b for b in c["the"] if _sang(b) == la_sang]
+                    if not ds:
+                        r = pymupdf.Rect(cx0, hy0, cx1, hy0 + min(cao, 44))
+                        o_trong(pg, r)
+                        _giua(pg, r, [("Học theo TKB", "vn", f_t, 10)], (0.85, 0.92, 0.95))
+                        continue
+                    for kk, b in enumerate(ds):
+                        r = pymupdf.Rect(cx0, hy0 + kk * (cao + 10), cx1, hy0 + kk * (cao + 10) + cao)
+                        hop3d(pg, r, (1.0, 0.95, 0.70), (0.85, 0.55, 0.0), bo=0.16)
+                        lon = cao > 56
+                        dong = [(b["gio"], "vnb", f_d, _vua(b["gio"], f_d, 14 if lon else 11, r.width - 12),
+                                 (0.70, 0.25, 0.0)),
+                                (b["mon"], "vnb", f_d, _vua(b["mon"], f_d, 17 if lon else 12.5, r.width - 12))]
+                        if b.get("co_mat") and cao > 50:
+                            dong.append((f"có mặt {b['co_mat']}", "vn", f_t, 9.5, (0.30, 0.36, 0.45)))
+                        _giua(pg, r, dong, navy)
+                y = hy1 + 26
         y = y_het + 4
         for g in t.get("ghi_chu", [])[:6]:
             co = _vua(g, f_t if not g.startswith("Ghi chú") else f_d, 10.5, 1111 - 100)

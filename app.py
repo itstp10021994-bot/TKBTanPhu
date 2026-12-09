@@ -3714,6 +3714,7 @@ def khung_nhap_dshs_nhom_mon():
 
 
 _THU_VN = ["THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY", "CHỦ NHẬT"]
+_THU_EN = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
 
 
 def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
@@ -3753,7 +3754,6 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
             tg = (f"từ ngày {ngay[0]:%d/%m} đến ngày {ngay[-1]:%d/%m/%Y}" if len(ngay) > 1
                   else f"ngày {ngay[0]:%d/%m/%Y}" if ngay else str(r.iloc[0]))
             ghi.append(f"Ghi chú: Môn {str(r.iloc[-1]).strip()}: kiểm tra tại lớp theo thời khoá biểu, {tg}.")
-    ghi.append("Thời gian học sinh ra về giống các ngày trong tuần.")
     buoi = []
     for _, r in lich.iterrows():
         d = lk.ngay_cua(r["Ngày"])
@@ -3788,7 +3788,8 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
         for d in ngay_thi:
             the = [{k: v[k] for k in ("gio", "mon", "co_mat")}
                    for v in sorted(gop.values(), key=lambda v: v["_bd"]) if v["_d"] == d]
-            cot.append({"thu": _THU_VN[d.weekday()], "ngay": f"{d:%d/%m}", "the": the})
+            cot.append({"thu": _THU_VN[d.weekday()], "thu_en": _THU_EN[d.weekday()], "ngay": f"{d:%d/%m}",
+                        "the": the})
         dai = [cot[i:i + 5] for i in range(0, len(cot), 5)]
         trang.append({"lop": lop, "dai": dai, "ghi_chu": ghi})
     return trang
