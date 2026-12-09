@@ -3582,7 +3582,7 @@ def hinh_thuc_buoi_thi(r) -> str:
     if isinstance(kh, pd.DataFrame):
         chung = {int(x["Khối"]): {tn.khoa(m) for m in el.tach_ds_mon(x["Môn thi chung toàn khối"])}
                  for _, x in kh.iterrows() if str(x["Khối"]).strip().isdigit()}
-    if ds_k and all(tn.khoa(r["Môn"]) in chung.get(k, set()) for k in ds_k):
+    if ds_k and any(tn.khoa(r["Môn"]) in chung.get(k, set()) for k in ds_k):   # 1 khối chung -> cả buổi chung
         return "Chung khối"
     hs = ss.get("tl_hoc_sinh")
     lop = (hs[el.COT_LOP].astype(str).unique().tolist() if isinstance(hs, pd.DataFrame) and not hs.empty
@@ -3630,7 +3630,9 @@ def ke_hoach_tu_lich(lich: pd.DataFrame) -> pd.DataFrame:
         tai_lop, chung, lc = [], [], []
         for _, r in lk.lich_theo_khoi(lich, k).iterrows():
             ten = str(r["Môn"]).strip()
-            if tn.khoa(tn.chuan_mon(ten)) in chung_cu.get(k, set()):
+            ds_buoi = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
+                                   .replace("THPT (10–12)", "THPT"))
+            if any(tn.khoa(tn.chuan_mon(ten)) in chung_cu.get(kk, set()) for kk in ds_buoi):
                 chung.append(ten)
             elif hinh_thuc_buoi_thi(r) == "Môn lựa chọn":
                 lc.append(ten)
@@ -3887,9 +3889,12 @@ def nhom_thi_chung() -> list[dict]:
     nhom: dict = {}
     if isinstance(lich, pd.DataFrame) and not lich.empty:
         for _, r in lich.iterrows():
-            ds_k = tuple(k for k in lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace(
-                "THCS (6–9)", "THCS").replace("THPT (10–12)", "THPT")) if k in chung)
-            if ds_k and all(tn.khoa(tn.chuan_mon(r["Môn"])) in {tn.khoa(tn.chuan_mon(m)) for m in chung[k]} for k in ds_k):
+            ds_buoi = tuple(lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace(
+                "THCS (6–9)", "THCS").replace("THPT (10–12)", "THPT")))
+            mon_r = tn.khoa(tn.chuan_mon(r["Môn"]))
+            # buổi thi có ít nhất 1 khối thi CHUNG môn này -> cả các khối trong buổi (cùng giờ, chung số phòng) vào nhóm
+            ds_k = ds_buoi if any(mon_r in {tn.khoa(tn.chuan_mon(m)) for m in chung.get(k, [])} for k in ds_buoi) else ()
+            if ds_k:
                 g = nhom.setdefault(ds_k, {"khoi": list(ds_k), "mon": [], "buoi": [], "so_phong": 0})
                 g["mon"].append(str(r["Môn"]).strip())
                 g["buoi"].append(r)
@@ -3936,9 +3941,19 @@ def module_thi_chung_khoi():
             cap = c2.number_input("Sức chứa (khi số phòng = 0)", 10, 60, 24, key=f"tv_cap_{khoa_g}")
             ten_p = c3.text_input("Tên phòng", "Phòng", key=f"tv_ten_{khoa_g}")
             so_dau = c4.number_input("Đánh số phòng từ", 1, 999, 1, key=f"tv_dau_{khoa_g}")
-            if st.button(f"🔀 Xếp phòng Toán – Văn khối {khoa_g}", type="primary", width="stretch", key=f"tv_xep_{khoa_g}"):
-                ss.tv_kq[khoa_g] = {"kq": el.xep_chung_khoi(hs, sbd, g["khoi"], int(so_phong), int(cap), ten_p, int(so_dau)),
-                                    "mon": list(dict.fromkeys(g["mon"])), "khoi": g["khoi"]}
+            ds_ten = st.text_area(
+                "Tên phòng thật (tuỳ chọn) — mỗi dòng 1 tên, theo thứ tự phòng 1, 2, 3…; để trống = Phòng 01, 02…",
+                key=f"tv_ds_ten_{khoa_g}", height=90, placeholder="P.201\nP.202\nP.203\n…")
+            ten_list = [x.strip() for x in re.split(r"[\n;]", ds_ten or "") if x.strip()]
+            x1_, x2_ = st.columns([2, 1])
+            if x1_.button(f"🔀 Xếp phòng Toán – Văn khối {khoa_g}", type="primary", width="stretch", key=f"tv_xep_{khoa_g}"):
+                ss.tv_kq[khoa_g] = {"kq": el.doi_ten_phong(
+                    el.xep_chung_khoi(hs, sbd, g["khoi"], int(so_phong), int(cap), ten_p, int(so_dau)), ten_list),
+                    "mon": list(dict.fromkeys(g["mon"])), "khoi": g["khoi"]}
+            if x2_.button("✏️ Áp dụng tên phòng", width="stretch", key=f"tv_ten_ap_{khoa_g}",
+                          disabled=not ss.tv_kq.get(khoa_g),
+                          help="Đổi tên phòng của kết quả đã xếp theo danh sách bên trái, không xếp lại."):
+                ss.tv_kq[khoa_g]["kq"] = el.doi_ten_phong(ss.tv_kq[khoa_g]["kq"], ten_list, theo_goc=True)
             kq_g = ss.tv_kq.get(khoa_g)
             if not kq_g or kq_g["kq"]["phong"].empty:
                 continue
