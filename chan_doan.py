@@ -104,12 +104,23 @@ def chan_doan(data: TimetableInput, flags: dict | None = None) -> dict:
             co_dinh.append(f"GV **{ten_gv.get(t, t)}** {_nhan(o)}: cố định 2 nơi cùng lúc — "
                            + ", ".join(sorted({x for _, x in ds})) + ".")
 
-    lop = []
+    lop, tom_tat_them = [], []
+    khoa_tgb = {g.grade for g in data.grade_day_periods}
     for c in data.classes:
         co = len(o_lop.get(c.id, set()))
         can = can_lop.get(c.id, 0)
-        lop.append({"Lớp": c.name, "Cần xếp": can, "Có thể học": co, "Chênh lệch": co - can,
-                    "Tình trạng": "❌ Thiếu chỗ" if can > co else ("⚠️ Vừa khít" if can == co else "✅")})
+        k = c.time_group or c.grade
+        tt = "❌ Thiếu chỗ" if can > co else ("⚠️ Vừa khít" if can == co else "✅")
+        # lớp đang theo giờ khối chung trong khi thời gian biểu có dòng riêng cùng khối (VD '6 ESL') chưa lớp nào dùng
+        khac = sorted(str(x) for x in khoa_tgb if isinstance(x, str) and x != k and str(x).split()[0] == str(c.grade)
+                      and not any((o.time_group or o.grade) == x for o in data.classes))
+        if can > co and khac:
+            tt += f" — TGB có dòng {', '.join(repr(x) for x in khac)} chưa lớp nào dùng: kiểm tra cột Phân hệ"
+            tom_tat_them.append(f"Lớp {c.name} đang theo giờ {k if isinstance(k, str) else 'Khối ' + str(k)}; "
+                                f"thời gian biểu có dòng {', '.join(repr(x) for x in khac)} chưa lớp nào dùng — "
+                                f"nếu {c.name} là lớp ESL, sửa cột Phân hệ = ESL ở bảng Lớp học.")
+        lop.append({"Lớp": c.name, "Giờ học theo": k if isinstance(k, str) else f"Khối {k}", "Cần xếp": can,
+                    "Có thể học": co, "Chênh lệch": co - can, "Tình trạng": tt})
     gv = []
     for t in data.teachers:
         can = can_gv.get(t.id, 0)
@@ -125,6 +136,7 @@ def chan_doan(data: TimetableInput, flags: dict | None = None) -> dict:
     tom_tat = []
     if so_lop:
         tom_tat.append(f"{so_lop} lớp có số tiết cần xếp NHIỀU HƠN số tiết được học theo thời gian biểu.")
+        tom_tat += tom_tat_them
     if so_gv:
         tom_tat.append(f"{so_gv} giáo viên có số tiết dạy NHIỀU HƠN số ô có thể dạy.")
     if hd_loi:

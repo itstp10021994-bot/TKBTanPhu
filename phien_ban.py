@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.8.2"
+PHIEN_BAN = "2.8.3"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.8.3", "09/12/2026", ["Chẩn đoán lớp: thêm cột 'Giờ học theo' (Khối 6 / 6 ESL / tên lớp); lớp thiếu chỗ trong khi thời gian biểu có dòng riêng cùng khối chưa lớp nào dùng (VD '6 ESL') -> nhắc sửa cột Phân hệ."]),
     ("2.8.2", "09/12/2026", ["Thời gian biểu từng khối hiện theo TỪNG NGÀY (cột Thứ 2 … Thứ 6): giờ từng tiết, ra chơi / nghỉ giữa tiết của mỗi ngày; ngày có giờ sáng khác (VD 5 tiết sáng theo giờ khối 12) được tô màu."]),
     ("2.8.1", "09/12/2026", ["Sửa lỗi AttributeError sau khi cập nhật: app tự nạp lại các module đã đổi thay vì dùng bản cũ còn trong bộ nhớ."]),
     ("2.8.0", "09/12/2026", ["Phân công: 1 dòng ghi được nhiều giáo viên cùng dạy (VD 'Cô A; Mr.B' — người đầu là GV chính, còn lại đồng giảng), dùng cho tiết tăng cường có GV nước ngoài, câu lạc bộ, năng khiếu, môn tự chọn; tổng tiết từng GV tính cả tiết đồng giảng."]),
