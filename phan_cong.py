@@ -157,7 +157,7 @@ def tao_hoat_dong(pc: pd.DataFrame, so_tiet: pd.DataFrame, cu: pd.DataFrame | No
             gc = [_o(r.get("GV chính"))] + tach_gv(r.get("GV phụ (đồng giảng)"))
             for k in {noi_gv(gc), gc[0]}:   # khớp cả dòng ghi đủ GV lẫn dòng chỉ ghi GV chính
                 giu.setdefault(_khoa(mon, lops, k), {c: _o(r.get(c)) for c in COT_GIU})
-    hd, da_xep = [], {}
+    hd = []
     for i, r in (pc if pc is not None else pd.DataFrame(columns=COT_PC)).iterrows():
         ds_gv, mon, lops = tach_gv(r.get("Giáo viên")), _o(r.get("Môn")), tach_lop(r.get("Lớp"))
         gv = noi_gv(ds_gv)
@@ -180,8 +180,28 @@ def tao_hoat_dong(pc: pd.DataFrame, so_tiet: pd.DataFrame, cu: pd.DataFrame | No
                 them["GV phụ (đồng giảng)"] = noi_gv(ds_gv[1:])
             hd.append({"Tên hoạt động": ten, "Môn": mon, "Số tiết/tuần": n, "Lớp": ",".join(nhom),
                        "GV chính": ds_gv[0], **them})
-            for l in nhom:
-                da_xep[(mon, l)] = da_xep.get((mon, l), 0) + n
+    # MÔN CHẠY LỚP: nhiều dòng 'Học chung' cùng môn + cùng nhóm lớp (VD Môn TN1 12C1,12C3,12C4 mỗi GV 1 dòng)
+    # -> cùng 1 khung giờ của khối: gán chung mã đồng bộ (dòng nhiều tiết nhất là khung, dòng ít tiết nằm trong khung)
+    nhom_chay = {}
+    for h in hd:
+        if "," in h["Lớp"]:
+            nhom_chay.setdefault((storage.khoa_cot(h["Môn"]), tuple(sorted(tach_lop(h["Lớp"])))), []).append(h)
+    for (_, lops), ds in nhom_chay.items():
+        if len(ds) > 1 and not any(_o(h.get("Mã đồng bộ (CLB/tự chọn)")) for h in ds):
+            for h in ds:
+                h["Mã đồng bộ (CLB/tự chọn)"] = f"{ds[0]['Môn']} {','.join(lops)}"
+    # số tiết đã phân công của mỗi (môn, lớp): nhóm cùng mã đồng bộ tính 1 lần (= khung nhiều tiết nhất)
+    da_xep, khung = {}, {}
+    for h in hd:
+        ma = _o(h.get("Mã đồng bộ (CLB/tự chọn)"))
+        for l in tach_lop(h["Lớp"]):
+            if ma:
+                k = (h["Môn"], l, ma)
+                khung[k] = max(khung.get(k, 0), h["Số tiết/tuần"])
+            else:
+                da_xep[(h["Môn"], l)] = da_xep.get((h["Môn"], l), 0) + h["Số tiết/tuần"]
+    for (mon_, l, _), n_ in khung.items():
+        da_xep[(mon_, l)] = da_xep.get((mon_, l), 0) + n_
     # tên trùng (nhiều GV cùng dạy 1 môn của 1 lớp) -> thêm tên GV trong ngoặc
     dem = {}
     for h in hd:

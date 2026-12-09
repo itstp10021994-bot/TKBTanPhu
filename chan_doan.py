@@ -70,16 +70,16 @@ def chan_doan(data: TimetableInput, flags: dict | None = None) -> dict:
         ten_nhom = ds[0].name if len(ds) == 1 else f"nhóm đồng bộ '{khoa}' ({len(ds)} hoạt động)"
         for cid in lop_nhom:
             can_lop[cid] += n
-        gv_nhom = {t for a in ds for t in a.teachers}
-        for t in gv_nhom:
-            can_gv[t] += n
+        gv_nhom = {}
+        for a in ds:   # môn chạy lớp: GV chỉ dạy số tiết của hoạt động mình (nằm trong khung n tiết)
+            for t in a.teachers:
+                gv_nhom[t] = max(gv_nhom.get(t, 0), a.periods_per_week)
+        for t, n_gv in gv_nhom.items():
+            can_gv[t] += n_gv
             o_gv[t] |= o_chung
         if len(o_chung) < n:
             hd_loi.append(f"**{ten_nhom}** cần {n} tiết nhưng các lớp "
                           f"({', '.join(ten_lop.get(c, c) for c in sorted(lop_nhom))}) chỉ cùng học {len(o_chung)} tiết/tuần.")
-        if len(ds) > 1 and len({a.periods_per_week for a in ds}) > 1:
-            hd_loi.append(f"**{ten_nhom}**: các hoạt động cùng mã đồng bộ có số tiết khác nhau "
-                          f"({', '.join(f'{a.name}: {a.periods_per_week}' for a in ds)}).")
         if flags.get("period_spread"):
             cap = 2 if n in (3, 4) else 3 if n >= 5 else None
             ngay = {d for d, _ in o_chung}

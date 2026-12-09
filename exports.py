@@ -178,6 +178,9 @@ def timetable_to_pdf_bytes(
                 else:
                     mon = str(ten_mon(l) if ten_mon else l.activity_name)
                     gv = ", ".join(teacher_id_to_name.get(t, t) for t in l.teacher_ids)
+                    cu = o.get((l.day, l.period))
+                    if cu and cu[0] == mon:   # môn chạy lớp: nhiều GV cùng giờ -> gộp tên GV
+                        gv = ", ".join(dict.fromkeys([x for x in (cu[1] + ", " + gv).split(", ") if x]))
                     o[(l.day, l.period)] = (mon, gv)
         # hàng bỏ trống hoàn toàn (không tiết, không giờ, không học) -> bỏ để bảng gọn
         def _co_dung(p):

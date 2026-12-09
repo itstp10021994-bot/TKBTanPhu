@@ -213,6 +213,10 @@ def solve_timetable(
     for a in standalone:
         for c in a.blocked_classes:
             class_to_units[c].append((a.id, [a]))
+    # Đại diện mỗi nhóm = activity NHIỀU TIẾT NHẤT (khung giờ chung); activity ít tiết hơn trong nhóm
+    # (VD GV chỉ dạy 2/7 tiết của môn chạy lớp) phải nằm TRONG khung đó (bước 6).
+    for key in sync_groups:
+        sync_groups[key].sort(key=lambda a: -a.periods_per_week)
     for key, acts in sync_groups.items():
         classes_in_group = {c for a in acts for c in a.blocked_classes}
         for c in classes_in_group:
@@ -254,6 +258,17 @@ def solve_timetable(
     for key, acts in sync_groups.items():
         base = acts[0]
         for other in acts[1:]:
+            if other.periods_per_week < base.periods_per_week:   # nằm trong khung giờ của nhóm
+                for d in days:
+                    for p in periods:
+                        ov1, ov2 = occ(base.id, d, p), occ(other.id, d, p)
+                        if isinstance(ov1, int) and isinstance(ov2, int):
+                            if ov2 > ov1:
+                                raise SchedulerError(
+                                    f"sync_key '{key}': tiết cố định của {other.id} nằm ngoài khung giờ của nhóm.")
+                        else:
+                            model.Add(ov2 <= ov1)
+                continue
             for d in days:
                 for p in periods:
                     ov1 = occ(base.id, d, p)

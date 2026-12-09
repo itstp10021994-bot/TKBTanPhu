@@ -1709,7 +1709,8 @@ def luoi_tkb(result, classes, config, loc, noi_dung, grade_times_df, tuan_bat_da
         r, c = f"Tiết {l.period}", cot.get(l.day)
         if r in luoi.index and c in luoi.columns:
             chu = noi_dung(l) + (f" · {gio}" if gio else "")
-            luoi.loc[r, c] = f"{luoi.loc[r, c]} / {chu}" if luoi.loc[r, c] else chu
+            if chu not in str(luoi.loc[r, c]).split(" / "):   # môn chạy lớp: nhiều GV cùng giờ -> ghi 1 lần
+                luoi.loc[r, c] = f"{luoi.loc[r, c]} / {chu}" if luoi.loc[r, c] else chu
         if gio:
             gio_o[(l.day, l.period)] = gio
     return luoi, gio_o
