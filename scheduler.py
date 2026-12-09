@@ -51,7 +51,57 @@ DEFAULT_CONSTRAINT_FLAGS = {
     "dept_free_session": True,   # (5) buổi trống chung theo tổ
     "no_gap": True,              # (10) 2 tiết cùng môn trong ngày phải liền kề
     "class_compact": True,       # (11) lớp không có tiết trống giữa buổi, ưu tiên buổi sáng
+    "move_gap": True,            # (12) GV chuyển lớp khác giờ (khối khác): cách >= N phút, không chồng giờ
 }
+
+
+def _rang_buoc_chuyen_khoi(model, data, days, periods, occ, teacher_to_activities):
+    gio = {(g.grade, g.day): g.period_times for g in data.grade_day_periods if g.period_times}
+    if not gio:
+        return
+    G = max(0, int(getattr(data.config, "min_move_minutes", 5)))
+    nhom_lop = {c.id: (c.time_group or c.grade) for c in data.classes}
+    acts = {a.id: a for a in data.activities}
+
+    khoi_lop = {c.id: c.grade for c in data.classes}
+
+    def khoa(a):   # (nhóm giờ, khối) của activity — nhiều lớp khác nhóm -> tập nhóm
+        return (frozenset(nhom_lop.get(c) for c in a.blocked_classes if c in nhom_lop),
+                frozenset(khoi_lop.get(c) for c in a.blocked_classes if c in khoi_lop))
+
+    def khoang(k, d, p):   # giờ thực của tiết p theo nhóm k: (bắt đầu sớm nhất, kết thúc muộn nhất)
+        ds = [gio.get((g, d), {}).get(p) for g in k]
+        ds = [x for x in ds if x]
+        return (min(x[0] for x in ds), max(x[1] for x in ds)) if ds else None
+
+    for t, ids in teacher_to_activities.items():
+        theo_khoa: dict = defaultdict(list)
+        for aid in ids:
+            theo_khoa[khoa(acts[aid])].append(aid)
+        ks = [k for k in theo_khoa if k[0]]
+        if len(ks) < 2:
+            continue
+        for i, k1 in enumerate(ks):
+            for k2 in ks[i + 1:]:
+                if k1[0] == k2[0]:
+                    continue
+                # khác khối: cách >= G phút; cùng khối khác nhóm giờ (VD 6 ESL và 6): chỉ cấm chồng giờ
+                cach = G if not (k1[1] & k2[1]) else 0
+                for d in days:
+                    for p in periods:
+                        g1 = khoang(k1[0], d, p)
+                        if not g1:
+                            continue
+                        for q in periods:
+                            if q == p:
+                                continue   # cùng tiết đã chặn bằng ràng buộc không trùng giờ GV
+                            g2 = khoang(k2[0], d, q)
+                            if not g2 or g1[1] + cach <= g2[0] or g2[1] + cach <= g1[0]:
+                                continue
+                            ve = [occ(a, d, p) for a in theo_khoa[k1]] + [occ(b, d, q) for b in theo_khoa[k2]]
+                            if all(isinstance(v, int) for v in ve):
+                                continue   # toàn tiết cố định: không ép (tránh vô nghiệm do dữ liệu cố định)
+                            model.Add(sum(ve) <= 1)
 
 
 def solve_timetable(
@@ -250,6 +300,13 @@ def solve_timetable(
                 terms = [occ(aid, d, p) for aid in act_ids]
                 if terms:
                     model.Add(sum(terms) <= 1)
+
+    # ---------------------------------------------------------------
+    # 5b) Chuyển khối: các khối / nhóm giờ có giờ thực khác nhau -> 1 GV không được dạy 2 tiết
+    #     mà tiết sau bắt đầu chưa đủ N phút sau khi tiết trước kết thúc (hoặc chồng giờ).
+    # ---------------------------------------------------------------
+    if flags.get("move_gap"):
+        _rang_buoc_chuyen_khoi(model, data, days, periods, occ, teacher_to_activities)
 
     # ---------------------------------------------------------------
     # 6) Đồng giờ trên khối: các activity cùng sync_key phải trùng
