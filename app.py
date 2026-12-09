@@ -371,6 +371,21 @@ table.tkb tr.tkb-buoi td{ background:var(--chinh-50); color:var(--chinh-d); }
     flex:1 1 auto; display:flex; flex-direction:column; }
 [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:last-child > [class*="st-key-the_"]{
     flex:1 1 auto; }
+.tgb-mau table{ width:100%; border-collapse:separate; border-spacing:0; font-size:.84rem; background:#fff;
+    border:1px solid #CFE3F4; border-radius:12px; overflow:hidden;
+    box-shadow:0 2px 3px rgba(11,58,91,.06), 0 10px 22px -14px rgba(2,132,199,.45); }
+.tgb-mau th{ background:linear-gradient(180deg, #0369A1, #0284C7); color:#fff; font-weight:700; padding:7px 10px; text-align:center; }
+.tgb-mau td{ padding:5px 10px; border-top:1px solid #EAF2FA; text-align:center; color:var(--text); }
+.tgb-mau td:first-child{ text-align:left; font-weight:600; color:var(--navy); }
+.tgb-mau td span{ color:var(--muted); font-weight:400; font-size:.76rem; }
+.tgb-mau tr.buoi td{ background:var(--chinh-50); color:var(--chinh-d); font-weight:800; font-size:.76rem; letter-spacing:.4px; text-align:left; }
+.tgb-mau tr.nghi td{ background:#FAFCFE; color:var(--muted); font-size:.78rem; padding:3px 10px; }
+.tgb-mau tr.nghi td:first-child{ color:var(--muted); font-weight:500; }
+.tgb-mau tr.ra-choi td{ background:#FFF7ED; color:#C2410C; }
+.tgb-mau tr.ra-choi td:first-child{ color:#C2410C; font-weight:700; }
+.tgb-luu-y{ margin-top:8px; font-size:.8rem; color:var(--text-2); background:#F0F9FF; border-left:3px solid var(--chinh);
+    border-radius:8px; padding:6px 10px; }
+.tgb-luu-y ul{ margin:2px 0 0 0; padding-left:1.1rem; }
 .tom-tat-ch{ display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:2px 0 4px 0; }
 .tom-tat-ch > div{ background:linear-gradient(180deg, #F0F9FF, #fff); border:1px solid #D6ECFB; border-radius:10px;
     padding:6px 8px; box-shadow:0 2px 0 #E0F2FE; }
@@ -1327,6 +1342,86 @@ def lich_hoc_theo_khoi_ngay(df: pd.DataFrame, days: list[int]):
         for d in days:
             lich.setdefault((khoi, d), dict(tiet_dict))
     return lich, errors
+
+
+def _phut(hhmm: str) -> int | None:
+    m = re.match(r"\s*(\d{1,2}):(\d{2})", str(hhmm or ""))
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
+def nhom_thoi_gian_bieu(lich: dict, days: list[int]) -> list[dict]:
+    """Gom các khối / nhóm có CÙNG giờ học cả tuần thành 1 nhóm (giống thông báo: '6 IEP, khối 7, 8, 9').
+    -> [{"nhan", "khoa": [...], "mau": {tiết: giờ} (ngày phổ biến nhất), "ngoai_le": {ngày: {tiết: giờ}}}]."""
+    khoa = sorted({k for k, _ in lich}, key=_thu_tu_khoa)
+    theo_chu_ky = {}
+    for k in khoa:
+        chu_ky = tuple(tuple(sorted((lich.get((k, d)) or {}).items())) for d in days)
+        theo_chu_ky.setdefault(chu_ky, []).append(k)
+    co_esl = {k.split()[0] for k in khoa if isinstance(k, str) and k.upper().endswith("ESL")}
+    ra = []
+    for chu_ky, ds in theo_chu_ky.items():
+        dem = Counter(chu_ky)
+        mau = dict(dem.most_common(1)[0][0])
+        ngoai_le = {d: dict(c) for d, c in zip(days, chu_ky) if c != dem.most_common(1)[0][0]}
+        so = [k for k in ds if isinstance(k, int)]
+        chu = [k for k in ds if not isinstance(k, int)]
+        nhan = []
+        if so:
+            nhan.append("Khối " + " · ".join(f"{k} IEP" if str(k) in co_esl else str(k) for k in so))
+        nhan += [f"Lớp {k}" if re.match(r"^\d+[.A-Za-z]", str(k)) and not str(k).upper().endswith(("ESL", "IEP")) else str(k)
+                 for k in chu]
+        ra.append({"nhan": " · ".join(nhan), "khoa": ds, "mau": mau, "ngoai_le": ngoai_le})
+    return sorted(ra, key=lambda n: _thu_tu_khoa(n["khoa"][0]))
+
+
+def bang_tgb_mau_html(nhom: dict, so_tiet_sang: int) -> str:
+    """Bảng giờ học kiểu thông báo của trường: Nội dung · Thời gian · Ghi chú, có dòng nghỉ giữa tiết / ra chơi."""
+    def _dong(noi_dung, gio, ghi_chu="", lop=""):
+        return f"<tr class='{lop}'><td>{noi_dung}</td><td>{gio}</td><td>{ghi_chu}</td></tr>"
+
+    def _buoi(tiet: dict, ten: str, dau: int):
+        if not tiet:
+            return ""
+        h = [f"<tr class='buoi'><td colspan='3'>{ten}</td></tr>"]
+        truoc = None
+        for i, (p, gio) in enumerate(sorted(tiet.items())):
+            bd, _, kt = str(gio).partition("–")
+            if truoc is not None and _phut(bd) is not None and _phut(truoc) is not None:
+                nghi = _phut(bd) - _phut(truoc)
+                if nghi > 0:
+                    h.append(_dong("<i>Ra chơi</i>" if nghi >= 15 else "<i>Nghỉ giữa tiết</i>",
+                                   f"<i>{truoc} – {bd}</i>", f"<i>{nghi:02d} phút</i>", "nghi" + (" ra-choi" if nghi >= 15 else "")))
+            h.append(_dong(f"Tiết {p - dau + 1}" + (f" <span>(tiết {p})</span>" if dau > 1 else ""),
+                           f"{bd} – {kt}" if kt else (bd or "—")))
+            truoc = kt or None
+        return "".join(h)
+
+    mau = nhom["mau"]
+    sang = {p: g for p, g in mau.items() if p <= so_tiet_sang}
+    chieu = {p: g for p, g in mau.items() if p > so_tiet_sang}
+    than = _buoi(sang, "☀ Buổi sáng", 1) + _buoi(chieu, "☾ Buổi chiều", so_tiet_sang + 1)
+    if not mau:
+        than = "<tr><td colspan='3'><i>Nghỉ cả tuần</i></td></tr>"
+    ghi = ""
+    if nhom["ngoai_le"]:
+        dong = []
+        for d, tiet in nhom["ngoai_le"].items():
+            thieu = sorted(set(mau) - set(tiet))
+            them = sorted(set(tiet) - set(mau))
+            phan = []
+            if not tiet:
+                phan.append("nghỉ cả ngày")
+            else:
+                if thieu:
+                    phan.append("không học tiết " + ", ".join(map(str, thieu)))
+                if them:
+                    phan.append("học thêm tiết " + ", ".join(f"{p} ({tiet[p]})" for p in them))
+                if not phan:
+                    phan.append("giờ khác: " + ", ".join(f"tiết {p} {g}" for p, g in sorted(tiet.items()) if mau.get(p) != g))
+            dong.append(f"<li><b>{DAY_NAMES.get(d, d)}</b>: {'; '.join(phan)}</li>")
+        ghi = f"<div class='tgb-luu-y'><b>Lưu ý:</b><ul>{''.join(dong)}</ul></div>"
+    return (f"<div class='tgb-mau'><table><thead><tr><th>Nội dung</th><th>Thời gian</th><th>Ghi chú</th></tr></thead>"
+            f"<tbody>{than}</tbody></table>{ghi}</div>")
 
 
 def tao_bang_gio_tu_dong(
@@ -3581,27 +3676,12 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 )
                 for e in loi_xem:
                     st.warning(e)
-                khoi_da_cau_hinh = sorted({k for k, _ in lich_xem}, key=_thu_tu_khoa)
-                if khoi_da_cau_hinh:
-                    pass
-                    khoi_tabs = st.tabs([ten_khoa_khoi(k) for k in khoi_da_cau_hinh])
-                    for tab, k in zip(khoi_tabs, khoi_da_cau_hinh):
+                nhom_tgb = nhom_thoi_gian_bieu(lich_xem, list(range(1, int(num_days) + 1)))
+                if nhom_tgb:
+                    tab_tg = st.tabs([n["nhan"] for n in nhom_tgb])
+                    for tab, n in zip(tab_tg, nhom_tgb):
                         with tab:
-                            luoi = pd.DataFrame(
-                                "", index=[f"Tiết {p}" for p in range(1, int(periods_per_day) + 1)],
-                                columns=thu_hien_co,
-                            )
-                            for d in range(1, int(num_days) + 1):
-                                tiet_dict = lich_xem.get((k, d))
-                                for p in range(1, int(periods_per_day) + 1):
-                                    if tiet_dict is None:
-                                        luoi.iloc[p - 1, d - 1] = "(mặc định)"
-                                    elif p in tiet_dict:
-                                        luoi.iloc[p - 1, d - 1] = tiet_dict[p] or "✔"
-                                    else:
-                                        luoi.iloc[p - 1, d - 1] = "—"
-                            st.dataframe(luoi, width="stretch", row_height=29)
-                    st.caption("— = khối không học tiết đó; (mặc định) = ngày đó chưa khai báo, học đủ các tiết.")
+                            st.markdown(bang_tgb_mau_html(n, int(morning_count)), unsafe_allow_html=True)
 
         # ---------------------------------------------------------------------
         # TAB 2 — Tổ chuyên môn / Giáo viên / Lớp học / Phòng đặc biệt
