@@ -369,3 +369,67 @@ def chia_phong_theo_ti_le(n_k: dict, so_phong: int) -> dict:
         k = max((x for x in ra if ra[x] > 1), key=lambda x: ra[x] - tho[x])
         ra[k] -= 1
     return ra
+
+
+def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], suc_chua: int = 24,
+                     ten_phong: str = "Phòng") -> dict:
+    """Môn lựa chọn thi THEO TỪNG KHỐI theo lịch. hs_lc: (Họ và tên, Lớp, Môn thi 'Địa lí, Hóa học').
+    ds_buoi: [{"mon", "ngay", "ca", "khoi": [10, 11, 12], "so_phong": N (0 = theo sức chứa)}].
+    Mỗi buổi: học sinh từng khối thi môn đó -> phòng riêng của khối (số phòng lịch chia theo tỉ lệ HS); các buổi
+    cùng ngày + ca đánh số phòng nối tiếp (không trùng phòng). SBD theo sbd_map (SBD chung cả kỳ thi).
+    -> {"phong": (Khối, Môn, Ngày, Ca, Phòng, Sĩ số, SBD từ, SBD đến), "hoc_sinh": (SBD, Họ và tên, Lớp, Khối, Môn,
+        Ngày, Ca, Phòng, STT)}."""
+    cot_ten = COT_TEN if COT_TEN in hs_lc.columns else "Họ và tên (không bắt buộc)"
+    hs = hs_lc.reset_index(drop=True).copy()
+    hs["_khoi"] = hs["Lớp"].map(khoi_cua)
+    hs["_mon"] = hs["Môn thi"].map(lambda v: {tn.khoa(tn.chuan_mon(m)) for m in tn.tach_mon(v)})
+    gan = gan_sbd_theo_thu_tu([(i, khoa_hs(hs.at[i, cot_ten], hs.at[i, "Lớp"])) for i in hs.index], sbd_map or {})
+    so_ca: dict = {}
+    dong_p, dong_h = [], []
+    for b in ds_buoi:
+        mk = tn.khoa(tn.chuan_mon(b["mon"]))
+        theo_k = {k: [i for i in hs.index if hs.at[i, "_khoi"] == k and mk in hs.at[i, "_mon"]] for k in b["khoi"]}
+        theo_k = {k: v for k, v in theo_k.items() if v}
+        chia = chia_phong_theo_ti_le({k: len(v) for k, v in theo_k.items()}, int(b.get("so_phong") or 0))
+        for k in sorted(theo_k):
+            idx = sorted(theo_k[k], key=lambda i: str(gan.get(i, "")))
+            np_ = chia.get(k) or max(1, math.ceil(len(idx) / max(int(suc_chua), 1)))
+            co = [len(idx) // np_ + (1 if j < len(idx) % np_ else 0) for j in range(np_)]
+            dau = 0
+            for n in co:
+                so = so_ca.get((b["ngay"], b["ca"]), 1)
+                so_ca[(b["ngay"], b["ca"])] = so + 1
+                ten = f"{ten_phong} {so:02d}"
+                phan = idx[dau:dau + n]
+                dau += n
+                dong_p.append({"Khối": k, "Môn": b["mon"], "Ngày": b["ngay"], "Ca": b["ca"], "Phòng": ten, "Sĩ số": n,
+                               "SBD từ": gan.get(phan[0], ""), "SBD đến": gan.get(phan[-1], "")})
+                for stt, i in enumerate(phan, 1):
+                    dong_h.append({"SBD": gan.get(i, ""), "Họ và tên": hs.at[i, cot_ten], "Lớp": hs.at[i, "Lớp"],
+                                   "Khối": k, "Môn": b["mon"], "Ngày": b["ngay"], "Ca": b["ca"], "Phòng": ten, "STT": stt})
+    return {"phong": pd.DataFrame(dong_p, columns=["Khối", "Môn", "Ngày", "Ca", "Phòng", "Sĩ số", "SBD từ", "SBD đến"]),
+            "hoc_sinh": pd.DataFrame(dong_h, columns=["SBD", "Họ và tên", "Lớp", "Khối", "Môn", "Ngày", "Ca", "Phòng",
+                                                      "STT"])}
+
+
+def trang_in_lc(kq: dict, khoi: int) -> list[dict]:
+    """Trang in phòng thi môn lựa chọn của 1 khối: mỗi (môn, phòng) 1 trang."""
+    ph, hs = kq["phong"], kq["hoc_sinh"]
+    ph = ph[ph["Khối"] == khoi]
+    ra = []
+    for _, p in ph.iterrows():
+        h_ = hs[(hs["Khối"] == khoi) & (hs["Môn"] == p["Môn"]) & (hs["Phòng"] == p["Phòng"]) & (hs["Ngày"] == p["Ngày"])]
+        ra.append({"phong": f"{p['Phòng']} — {p['Môn']}", "mon": [p["Môn"]],
+                   "hs": [(h["SBD"], h["Họ và tên"], h["Lớp"], {p["Môn"]}) for _, h in h_.iterrows()]})
+    return ra
+
+
+def doi_ten_phong_lc(kq: dict, ten_theo_so: dict) -> dict:
+    """Đổi tên phòng theo bảng {'Phòng 01': 'P.201', …} (áp cho mọi buổi thi)."""
+    ph, hs = kq["phong"].copy(), kq["hoc_sinh"].copy()
+    if "Phòng gốc" not in ph.columns:
+        ph["Phòng gốc"] = ph["Phòng"]
+        hs["Phòng gốc"] = hs["Phòng"]
+    ph["Phòng"] = ph["Phòng gốc"].map(lambda p: ten_theo_so.get(p) or p)
+    hs["Phòng"] = hs["Phòng gốc"].map(lambda p: ten_theo_so.get(p) or p)
+    return {**kq, "phong": ph, "hoc_sinh": hs}

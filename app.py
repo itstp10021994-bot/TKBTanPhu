@@ -3803,11 +3803,18 @@ def module_lich_kiem_tra():
             for _, r in lich.iterrows():
                 ht = hinh_thuc_buoi_thi(r)
                 ph_ = None if ht == "Môn lựa chọn" else _phong_app_xep(r)
+                lcl_ = ss.get("lcl_kq")
+                if ht == "Môn lựa chọn" and lcl_ and not lcl_["phong"].empty:   # đã xếp theo lịch từng khối
+                    m_ = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
+                    p_ = lcl_["phong"]
+                    p_ = p_[(p_["Môn"] == str(r["Môn"]).strip()) & (p_["Ngày"] == (m_.group(0) if m_ else str(r["Ngày"])))
+                            & (p_["Ca"] == f"{r['Buổi']} {r['Có mặt']}".strip())]
+                    ph_ = p_["Phòng"].tolist() if not p_.empty else None
                 so = pd.to_numeric(r["Số phòng"], errors="coerce")
                 dc.append({"Ngày": re.sub(r"/\d{4}$", "", str(r["Ngày"])),
                            "Môn": r["Môn"], "Khối": r["Khối thi"], "Hình thức": ht, "Lịch": None if pd.isna(so) else int(so),
                            "App xếp": None if ph_ is None else len(ph_),
-                           "": "tab 📚" if ht == "Môn lựa chọn" else ("" if ph_ is None or pd.isna(so)
+                           "": "tab 📚" if ht == "Môn lựa chọn" and ph_ is None else ("" if ph_ is None or pd.isna(so)
                                                                      else ("✅" if len(ph_) == int(so) else "⚠️"))})
             st.dataframe(_so_sang_chu(pd.DataFrame(dc), ["Lịch", "App xếp"]), hide_index=True, width="stretch",
                          height=min(35 * len(dc) + 40, 520))
@@ -4003,6 +4010,87 @@ def module_thi_chung_khoi():
                 hs_p = kq_g["kq"]["hoc_sinh"]
                 hs_p = hs_p[hs_p["Phòng"] == p_chon][["STT", "SBD", "Họ và tên", "Lớp"]]
                 st.dataframe(hs_p, hide_index=True, width="stretch", height=min(35 * len(hs_p) + 40, 470))
+
+
+def module_lc_theo_lich():
+    """Môn lựa chọn thi THEO TỪNG KHỐI theo lịch kiểm tra: số phòng lịch chia cho các khối theo số học sinh, các buổi
+    cùng giờ không trùng phòng, SBD chung cả kỳ thi; mỗi khối danh sách / mẫu in / sơ đồ riêng."""
+    ss = st.session_state
+    lich = ss.get("lich_kt")
+    hs_lc = ss.get("exam_students")
+    buoi = []
+    if isinstance(lich, pd.DataFrame) and not lich.empty:
+        for _, r in lich.iterrows():
+            if hinh_thuc_buoi_thi(r) != "Môn lựa chọn":
+                continue
+            m = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
+            so = pd.to_numeric(r["Số phòng"], errors="coerce")
+            buoi.append({"mon": str(r["Môn"]).strip(), "ngay": m.group(0) if m else str(r["Ngày"]),
+                         "ca": f"{r['Buổi']} {r['Có mặt']}".strip(), "gio": f"{r['Có mặt']}–{r['Kết thúc']}",
+                         "khoi": lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace(
+                             "THCS (6–9)", "THCS").replace("THPT (10–12)", "THPT")),
+                         "so_phong": int(so) if pd.notna(so) else 0})
+    with the_khung():
+        section_header("📅", "Xếp môn lựa chọn theo lịch — từng khối",
+                       "<ul><li>Mỗi buổi thi môn lựa chọn trong lịch: <b>mỗi khối phòng & danh sách riêng</b>; số phòng "
+                       "của lịch chia cho các khối theo số học sinh, các buổi cùng giờ đánh số phòng nối tiếp.</li>"
+                       "<li><i>Cần: lịch kiểm tra (tab 📅) và DSHS nhóm môn (ô 📥). Phần xếp thủ công bên dưới vẫn dùng được."
+                       "</i></li></ul>")
+        if not buoi or not isinstance(hs_lc, pd.DataFrame) or hs_lc.empty:
+            st.info("Chưa có lịch kiểm tra có môn lựa chọn hoặc chưa có danh sách học sinh môn lựa chọn.")
+            return
+        bang_b = pd.DataFrame([{"Môn": b["mon"], "Ngày": b["ngay"], "Giờ": b["gio"],
+                                "Khối": ", ".join(map(str, b["khoi"])), "Số phòng (lịch)": b["so_phong"]} for b in buoi])
+        st.dataframe(bang_b, hide_index=True, width="stretch")
+        c1, c2 = st.columns([1, 2])
+        cap = c1.number_input("Sức chứa (khi lịch không đủ phòng cho mỗi khối)", 10, 60, 24, key="lcl_cap")
+        ds_ten = c2.text_area("Tên phòng thật (tuỳ chọn) — mỗi dòng 'Phòng 01 = P.201' hoặc chỉ tên theo thứ tự",
+                              key="lcl_ten", height=80, placeholder="P.201\nP.202\n…")
+        dong_ten = [x.strip() for x in re.split(r"[\n;]", ds_ten or "") if x.strip()]
+        ten_map = {}
+        for i, x in enumerate(dong_ten):
+            if "=" in x:
+                k_, v_ = [y.strip() for y in x.split("=", 1)]
+                ten_map[k_] = v_
+            else:
+                ten_map[f"Phòng {i + 1:02d}"] = x
+        b1, b2 = st.columns([2, 1])
+        if b1.button("📅 Xếp môn lựa chọn theo lịch (từng khối)", type="primary", width="stretch", key="lcl_xep"):
+            ss.lcl_kq = el.doi_ten_phong_lc(el.xep_lc_theo_lich(hs_lc, sbd_chung_ky_thi(), buoi, int(cap)), ten_map)
+        if b2.button("✏️ Áp dụng tên phòng", width="stretch", key="lcl_ten_ap", disabled=not ss.get("lcl_kq")):
+            ss.lcl_kq = el.doi_ten_phong_lc(ss.lcl_kq, ten_map)
+        kq = ss.get("lcl_kq")
+        if not kq or kq["phong"].empty:
+            return
+        _td = _tieu_de_mau()
+        xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ds_k = sorted(kq["phong"]["Khối"].unique())
+        for t_, k in zip(st.tabs([f"Khối {k}" for k in ds_k]), ds_k):
+            with t_:
+                ph_k = kq["phong"][kq["phong"]["Khối"] == k]
+                hs_k = kq["hoc_sinh"][kq["hoc_sinh"]["Khối"] == k]
+                tk = ph_k.groupby(["Môn", "Ngày", "Ca"], sort=False).agg(
+                    **{"Số HS": ("Sĩ số", "sum"), "Số phòng": ("Phòng", "size"),
+                       "Phòng": ("Phòng", lambda s: f"{s.iloc[0]} → {s.iloc[-1]}" if len(s) > 1 else s.iloc[0])}).reset_index()
+                st.dataframe(tk, hide_index=True, width="stretch")
+                d1, d2, d3 = st.columns(3)
+                d1.download_button(f"🧾 Mẫu in phòng thi khối {k}", tn.xuat_mau_phong(el.trang_in_lc(kq, k), *_td),
+                                   f"mon_lua_chon_khoi_{k}_mau_in.xlsx", xlsx, type="primary", width="stretch",
+                                   key=f"lcl_mau_{k}")
+                d2.download_button(f"🪑 Sơ đồ chỗ ngồi khối {k}", tn.xuat_so_do(
+                    el.trang_in_lc(kq, k), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1],
+                    don_vi=_td[2]), f"mon_lua_chon_khoi_{k}_so_do.xlsx", xlsx, width="stretch", key=f"lcl_sd_{k}")
+                b_ = io.BytesIO()
+                with pd.ExcelWriter(b_, engine="openpyxl") as w_:
+                    ph_k.to_excel(w_, sheet_name="Phong", index=False)
+                    hs_k.sort_values(["Môn", "Phòng", "SBD"]).to_excel(w_, sheet_name="Hoc_sinh", index=False)
+                d3.download_button(f"📊 Danh sách khối {k} (Excel)", b_.getvalue(), f"mon_lua_chon_khoi_{k}.xlsx", xlsx,
+                                   width="stretch", key=f"lcl_xls_{k}")
+                lua = [f"{r['Môn']} · {r['Phòng']}" for _, r in ph_k.iterrows()]
+                chon = st.selectbox("Xem phòng", lua, key=f"lcl_xem_{k}")
+                mon_c, ph_c = chon.split(" · ", 1)
+                st.dataframe(hs_k[(hs_k["Môn"] == mon_c) & (hs_k["Phòng"] == ph_c)][["STT", "SBD", "Họ và tên", "Lớp"]],
+                             hide_index=True, width="stretch", height=380)
 
 
 def module_thi_tai_lop():
@@ -5556,6 +5644,8 @@ elif module == "🪑 Xếp Phòng Thi":
     else:
         _tab_thi_ky = st.container()
     with _tab_thi_ky:
+        if LA_ADMIN:
+            module_lc_theo_lich()
         if LA_ADMIN:   # ô số liệu của phần thi học kỳ (trước đây nằm trên cùng, lẫn sang tab thi tốt nghiệp)
             _ss = st.session_state
             _suc_chua = int(pd.to_numeric(_ss.exam_rooms.get("Sức chứa"), errors="coerce").fillna(0).sum())
