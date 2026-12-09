@@ -858,7 +858,26 @@ def tham_so_in() -> dict:
         except Exception:
             logo = None
     d = ss.get("tuan_bat_dau")
-    return dict(ap_dung_tu=d.strftime("%d/%m/%Y") if d else "", gvcn_by_class=gvcn, logo=logo)
+    return dict(ap_dung_tu=d.strftime("%d/%m/%Y") if d else "", gvcn_by_class=gvcn, logo=logo, nen=anh_nen_in())
+
+
+NEN_MAC_DINH = Path(__file__).parent / "assets" / "nen_truong.jpg"
+
+
+def anh_nen_in() -> bytes | None:
+    """Ảnh nền mờ in dưới thời khoá biểu: ảnh đã tải lên (cfg_nen) hoặc ảnh trường mặc định; None nếu tắt."""
+    ss = st.session_state
+    if not ss.get("cfg_in_nen", True):
+        return None
+    if ss.get("cfg_nen"):
+        try:
+            return base64.b64decode(ss["cfg_nen"])
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        return NEN_MAC_DINH.read_bytes()
+    except OSError:
+        return None
 
 
 def lam_sach_bang_nhap(df: pd.DataFrame) -> pd.DataFrame:
@@ -3576,7 +3595,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 section_header("1", "Cấu hình lịch học",
                                "<ul><li><i>Tên trường, ngày áp dụng và logo được in trên mẫu TKB.</i></li></ul>")
 
-                @st.dialog("🖼️ Logo trường (in trên thời khoá biểu)", width="medium")
+                @st.dialog("🖼️ Logo & ảnh nền (in trên thời khoá biểu)", width="medium")
                 def _dlg_logo():
                     st.markdown("- Ảnh **PNG / JPG**, nên là ảnh vuông, nền trong suốt.\n- *Ảnh được thu nhỏ còn 300 px.*")
                     if st.session_state.get("cfg_logo"):
@@ -3594,6 +3613,26 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     if st.session_state.get("cfg_logo") and l2.button("🗑️ Bỏ logo", width="stretch"):
                         st.session_state["cfg_logo"] = ""
                         st.rerun()
+                    st.markdown("---\n**🏫 Ảnh nền mờ** *(in chìm dưới bảng thời khoá biểu)*")
+                    st.session_state["cfg_in_nen"] = st.toggle(
+                        "In ảnh nền", value=bool(st.session_state.get("cfg_in_nen", True)), key="tg_in_nen")
+                    if st.session_state["cfg_in_nen"]:
+                        _nen = anh_nen_in()
+                        if _nen:
+                            st.image(_nen, width=260, caption="Ảnh tải lên" if st.session_state.get("cfg_nen")
+                                     else "Ảnh trường (mặc định)")
+                        f_nen = st.file_uploader("Đổi ảnh nền", type=["png", "jpg", "jpeg"], key="up_nen")
+                        n1, n2 = st.columns(2)
+                        if f_nen is not None and n1.button("💾 Dùng ảnh nền này", type="primary", width="stretch"):
+                            from PIL import Image
+                            anh = Image.open(f_nen).convert("RGB")
+                            anh.thumbnail((1800, 1800))
+                            b_ = io.BytesIO(); anh.save(b_, format="JPEG", quality=78)
+                            st.session_state["cfg_nen"] = base64.b64encode(b_.getvalue()).decode()
+                            st.rerun()
+                        if st.session_state.get("cfg_nen") and n2.button("↩️ Ảnh trường mặc định", width="stretch"):
+                            st.session_state["cfg_nen"] = ""
+                            st.rerun()
 
                 o_ch = None
                 c1, c2 = st.columns(2)
