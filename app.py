@@ -840,6 +840,28 @@ def dau_muc(number: str, title: str, subtitle: str = "", so_nut: int = 2, khoa: 
     return o[:so_nut]
 
 
+def ds_phong_hoc() -> list[str]:
+    """Tên phòng cụ thể và loại phòng ở bảng Phòng đặc biệt (dùng cho cột Phòng của phân công)."""
+    r = st.session_state.get("rooms")
+    if r is None or r.empty:
+        return []
+    ra = [_chuoi_o(x) for x in r.get("Tên phòng", [])] + [_chuoi_o(x) for x in r.get("Loại phòng", [])]
+    return list(dict.fromkeys(x for x in ra if x))
+
+
+def phong_tiet(lesson) -> str:
+    """Phòng của 1 tiết đã xếp (theo cột Loại phòng cần / Phòng của hoạt động)."""
+    acts = st.session_state.get("activities")
+    if acts is None or "Loại phòng cần" not in acts.columns:
+        return ""
+    khoa = (id(acts), len(acts))
+    bo = st.session_state.get("_phong_cache")
+    if not bo or bo[0] != khoa:
+        bo = st.session_state["_phong_cache"] = (khoa, {_chuoi_o(t): _chuoi_o(p) for t, p in
+                                                       zip(acts["Tên hoạt động"], acts["Loại phòng cần"])})
+    return bo[1].get(lesson.activity_name, "")
+
+
 def tham_so_in() -> dict:
     """Thông tin in trên mẫu TKB: ngày áp dụng, GVCN từng lớp, logo trường."""
     ss = st.session_state
@@ -858,7 +880,8 @@ def tham_so_in() -> dict:
         except Exception:
             logo = None
     d = ss.get("tuan_bat_dau")
-    return dict(ap_dung_tu=d.strftime("%d/%m/%Y") if d else "", gvcn_by_class=gvcn, logo=logo, nen=anh_nen_in())
+    return dict(ap_dung_tu=d.strftime("%d/%m/%Y") if d else "", gvcn_by_class=gvcn, logo=logo, nen=anh_nen_in(),
+                phong=phong_tiet)
 
 
 NEN_MAC_DINH = Path(__file__).parent / "assets" / "nen_truong.jpg"
@@ -4017,6 +4040,9 @@ if module == "📅 Xếp Thời Khoá Biểu":
                                                                help="Để trống = trọn số tiết của môn ở lớp đó."),
                         "Học chung": st.column_config.CheckboxColumn(width=82,
                                                                      help="Các lớp học cùng giờ như 1 nhóm."),
+                        "Phòng": st.column_config.SelectboxColumn(
+                            options=ds_phong_hoc(), width=120,
+                            help="Phòng cố định cho dòng này (VD Phòng máy 1). Khai báo phòng ở mục Phòng đặc biệt."),
                     })
                 if moi_pc is not hien_pc:
                     ss_.phan_cong = pcg.chuan_pc(moi_pc)
@@ -4131,8 +4157,10 @@ if module == "📅 Xếp Thời Khoá Biểu":
         room_df = st.session_state.rooms.dropna(subset=["Loại phòng"])
         room_df = room_df[room_df["Loại phòng"].astype(str).str.strip() != ""]
         rooms = [
-            Room(id=slugify(rt, "room_"), name=(name or rt), room_type=rt, capacity=int(cap) if pd.notna(cap) else 1)
-            for name, rt, cap in zip(room_df.get("Tên phòng", []), room_df["Loại phòng"], room_df["Số phòng cùng loại"])
+            Room(id=slugify(_chuoi_o(name) or rt, "room_"), name=(_chuoi_o(name) or str(rt).strip()),
+                 room_type=str(rt).strip(), capacity=int(cap) if pd.notna(cap) else 1)
+            for name, rt, cap in zip(room_df.get("Tên phòng", [""] * len(room_df)), room_df["Loại phòng"],
+                                     room_df["Số phòng cùng loại"])
         ]
 
         activities = []
@@ -4468,7 +4496,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
                             teacher_display = ", ".join(
                                 teacher_id_to_name.get(tid, tid) for tid in lesson.teacher_ids
                             )
-                            text = mon_cua(lesson) if chi_mon else f"{mon_cua(lesson)} ({teacher_display})"
+                            _ph = phong_tiet(lesson)
+                            text = mon_cua(lesson) if chi_mon else f"{mon_cua(lesson)} ({teacher_display}{' · ' + _ph if _ph else ''})"
                             gio = cell_times_by_class[c.id].get((lesson.day, lesson.period))
                             grid.loc[row_label, col_label] = f"{text} · {gio}" if gio else text
                 return grid
@@ -4529,7 +4558,8 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     lop_ten = {c.id: c.name for c in classes}
                     luoi_gv, _ = luoi_tkb(
                         result, classes, config, lambda l: tid_chon in l.teacher_ids,
-                        lambda l: f"{mon_cua(l)} — {', '.join(lop_ten.get(x, x) for x in l.class_ids)}",
+                        lambda l: f"{mon_cua(l)} — {', '.join(lop_ten.get(x, x) for x in l.class_ids)}"
+                                  + (f" · {phong_tiet(l)}" if phong_tiet(l) else ""),
                         st.session_state.get("grade_times"), tuan_bat_dau,
                     )
                     st.caption(f"{sum(1 for l in result.lessons if tid_chon in l.teacher_ids)} tiết/tuần")

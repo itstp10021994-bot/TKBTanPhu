@@ -15,7 +15,7 @@ import pandas as pd
 
 import storage
 
-COT_PC = ["Giáo viên", "Môn", "Lớp", "Số tiết", "Học chung"]
+COT_PC = ["Giáo viên", "Môn", "Lớp", "Số tiết", "Học chung", "Phòng"]
 COT_HD = ["Tên hoạt động", "Môn", "Số tiết/tuần", "Lớp", "GV chính", "GV phụ (đồng giảng)", "Loại phòng cần",
           "Mã đồng bộ (CLB/tự chọn)", "Cố định trước (Thứ:Tiết,...)"]
 COT_GIU = ["GV phụ (đồng giảng)", "Loại phòng cần", "Mã đồng bộ (CLB/tự chọn)", "Cố định trước (Thứ:Tiết,...)"]
@@ -108,7 +108,8 @@ def tu_hoat_dong(hd: pd.DataFrame, lop_ds: list[str] | None = None) -> tuple[pd.
         if not lops or not _o(r.get("Tên hoạt động")):
             continue
         mon = ten_mon_chuan(_o(r.get("Tên hoạt động")), lops, _o(r.get("Môn")))
-        dong.append({"Giáo viên": gv, "Môn": mon, "Lớp": lops, "Số tiết": n, "Học chung": len(lops) > 1})
+        dong.append({"Giáo viên": gv, "Môn": mon, "Lớp": lops, "Số tiết": n, "Học chung": len(lops) > 1,
+                     "Phòng": _o(r.get("Loại phòng cần"))})
         for l in lops:
             tiet.setdefault(mon, {})
             tiet[mon][l] = tiet[mon].get(l, 0) + n
@@ -117,11 +118,11 @@ def tu_hoat_dong(hd: pd.DataFrame, lop_ds: list[str] | None = None) -> tuple[pd.
     for d in dong:
         tron = not d["Học chung"] and tiet[d["Môn"]][d["Lớp"][0]] == d["Số tiết"]
         if tron:
-            gom.setdefault((d["Giáo viên"], d["Môn"]), []).extend(d["Lớp"])
+            gom.setdefault((d["Giáo viên"], d["Môn"], d["Phòng"]), []).extend(d["Lớp"])
         else:
             rieng.append({**d, "Lớp": ", ".join(d["Lớp"])})
-    pc = [{"Giáo viên": gv, "Môn": mon, "Lớp": ", ".join(thu_tu_lop(ls)), "Số tiết": None, "Học chung": False}
-          for (gv, mon), ls in gom.items()] + rieng
+    pc = [{"Giáo viên": gv, "Môn": mon, "Lớp": ", ".join(thu_tu_lop(ls)), "Số tiết": None, "Học chung": False,
+           "Phòng": phong} for (gv, mon, phong), ls in gom.items()] + rieng
     pc_df = pd.DataFrame(pc, columns=COT_PC)
     if not pc_df.empty:
         pc_df = pc_df.iloc[sorted(range(len(pc_df)), key=lambda i: (
@@ -178,6 +179,8 @@ def tao_hoat_dong(pc: pd.DataFrame, so_tiet: pd.DataFrame, cu: pd.DataFrame | No
             them = dict(giu.get(_khoa(mon, nhom, gv)) or {c: "" for c in COT_GIU})
             if len(ds_gv) > 1:   # nhiều GV ghi trong 1 dòng -> GV phụ theo dòng phân công
                 them["GV phụ (đồng giảng)"] = noi_gv(ds_gv[1:])
+            if _o(r.get("Phòng")):   # phòng ghi ở phân công (VD Phòng máy 1) -> phòng của hoạt động
+                them["Loại phòng cần"] = _o(r.get("Phòng"))
             hd.append({"Tên hoạt động": ten, "Môn": mon, "Số tiết/tuần": n, "Lớp": ",".join(nhom),
                        "GV chính": ds_gv[0], **them})
     # MÔN CHẠY LỚP: nhiều dòng 'Học chung' cùng môn + cùng nhóm lớp (VD Môn TN1 12C1,12C3,12C4 mỗi GV 1 dòng)
@@ -276,7 +279,7 @@ def chuan_pc(pc: pd.DataFrame | None) -> pd.DataFrame:
             df[c] = None
     df["Số tiết"] = pd.to_numeric(df["Số tiết"], errors="coerce")
     df["Học chung"] = df["Học chung"].map(lambda v: str(v).strip().lower() in ("true", "1", "x", "có", "yes"))
-    for c in ("Môn", "Lớp"):
+    for c in ("Môn", "Lớp", "Phòng"):
         df[c] = df[c].map(_o)
     df["Giáo viên"] = df["Giáo viên"].map(lambda v: noi_gv(tach_gv(v)))
     return df[COT_PC + [c for c in df.columns if c not in COT_PC]]

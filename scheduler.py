@@ -133,7 +133,15 @@ def solve_timetable(
     activities: dict[str, Activity] = {a.id: a for a in data.activities}
     teacher_dept = {t.id: t.department_id for t in data.teachers}
     class_order_group = {c.id: c.order_group for c in data.classes}
-    room_capacity = {r.room_type: r.capacity for r in data.rooms}
+    # Sức chứa: theo LOẠI phòng (tổng các phòng cùng loại) và theo TÊN phòng cụ thể (VD 'Phòng máy 1').
+    room_capacity: dict[str, int] = defaultdict(int)
+    loai_cua_phong: dict[str, str] = {}
+    for r in data.rooms:
+        room_capacity[r.room_type] += r.capacity
+    for r in data.rooms:
+        if r.name and r.name != r.room_type:
+            room_capacity[r.name] = r.capacity
+            loai_cua_phong[r.name] = r.room_type
 
     # ---------------------------------------------------------------
     # 1) Biến quyết định x[a, d, p] cho từng activity KHÔNG cố định.
@@ -349,6 +357,8 @@ def solve_timetable(
         for a in data.activities:
             if a.room_type:
                 room_type_to_activities[a.room_type].append(a.id)
+                if a.room_type in loai_cua_phong:   # phòng cụ thể cũng chiếm 1 chỗ của loại phòng đó
+                    room_type_to_activities[loai_cua_phong[a.room_type]].append(a.id)
 
         for rtype, act_ids in room_type_to_activities.items():
             cap = room_capacity.get(rtype, 1)
