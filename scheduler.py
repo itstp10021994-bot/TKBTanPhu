@@ -109,6 +109,7 @@ def solve_timetable(
     enabled: dict | None = None,
     forbid_signatures: list[dict] | None = None,
     random_seed: int | None = None,
+    chi_uu_tien: bool = False,
 ) -> TimetableResult:
     """enabled: dict bật/tắt các ràng buộc TUỲ CHỌN (xem DEFAULT_CONSTRAINT_FLAGS).
     Các ràng buộc CỐT LÕI (không trùng giờ GV/lớp, đồng bộ sync_key, đủ số
@@ -567,8 +568,49 @@ def solve_timetable(
                     thieu = model.NewIntVar(0, muc, f"thieu_{c}_{d}")
                     model.Add(thieu >= muc - sum(sum(class_slot.get((c, d, p), [])) for p in periods))
                     phat.append(3 * thieu)
-        if phat:
-            model.Minimize(sum(phat))
+
+    # ---------------------------------------------------------------
+    # 12) Ưu tiên giáo viên: lịch bận (bắt buộc); ô muốn dạy và dạy gọn (mục tiêu, trọng số theo thứ tự ưu tiên).
+    #     chi_uu_tien=True: chỉ tối ưu phần ưu tiên GV (bước 1 của "xếp GV ưu tiên trước").
+    # ---------------------------------------------------------------
+    phat_uu = []
+    prefs = [pf for pf in data.teacher_prefs if pf.teacher_id in teacher_to_activities]
+    muc_max = max([pf.priority for pf in prefs] + [1])
+    for pf in prefs:
+        w = 10 * (muc_max + 1 - max(1, pf.priority))
+        ids = teacher_to_activities[pf.teacher_id]
+        ban = {(s_.day, s_.period) for s_ in pf.busy}
+        for aid in ids:
+            for (d, p) in ban:
+                v = occ(aid, d, p)
+                if isinstance(v, int):
+                    if v:
+                        raise SchedulerError(f"Hoạt động {activities[aid].name}: tiết cố định rơi vào lịch bận của GV "
+                                             f"(Thứ {d + 1} tiết {p}).")
+                else:
+                    model.Add(v == 0)
+        muon = {(s_.day, s_.period) for s_ in pf.preferred}
+        if muon:
+            for aid in ids:
+                for d in days:
+                    for p in periods:
+                        if (d, p) not in muon and (aid, d, p) in x:
+                            phat_uu.append(3 * w * x[(aid, d, p)])
+        if pf.compact:
+            for d in days:
+                for ss_ in sessions:
+                    vs = [x[(aid, d, p)] for aid in ids for p in periods
+                          if _session_of(p, cfg) == ss_ and (aid, d, p) in x]
+                    if not vs:
+                        continue
+                    b = model.NewBoolVar(f"buoi_{pf.teacher_id}_{d}_{ss_}")
+                    for v in vs:
+                        model.Add(b >= v)
+                    phat_uu.append(4 * w * b)
+    if chi_uu_tien and phat_uu:
+        model.Minimize(sum(phat_uu))
+    elif phat or phat_uu:
+        model.Minimize(sum(phat) + sum(phat_uu))
 
     # ---------------------------------------------------------------
     # "Xếp phương án khác": ép lời giải mới khác MỖI lời giải trước đó

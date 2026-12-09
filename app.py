@@ -44,7 +44,7 @@ for _ten in _MODULE_NOI_BO:
 
 from models import (
     TimetableInput, ScheduleConfig, Department, Teacher, SchoolClass,
-    Room, Activity, Slot, GradeDayCapacity,
+    Room, Activity, Slot, GradeDayCapacity, TeacherPref,
 )
 from scheduler import solve_timetable, SchedulerError
 from exports import (
@@ -631,6 +631,35 @@ def doc_co_dinh(raw) -> list[tuple[int, int]]:
     return kq
 
 
+COT_UU_TIEN = ["Giáo viên", "Thứ tự ưu tiên", "Không dạy", "Muốn dạy", "Dạy gọn"]
+
+
+def doc_o_lich(raw, days: list[int], periods: list[int], so_tiet_sang: int) -> set[tuple[int, int]]:
+    """'T2; T3 chiều; T5:1-3; sáng' -> tập (ngày, tiết). Mỗi mục: [Thứ] [sáng|chiều] [:tiết hoặc :a-b].
+    Thiếu Thứ = mọi ngày; chỉ ghi Thứ = cả ngày đó. Sai định dạng -> ValueError(mục sai)."""
+    kq = set()
+    for muc in re.split(r"[;,]", _chuoi_o(raw)):
+        if not muc.strip():
+            continue
+        tiet_m = re.search(r":\s*(\d{1,2})(?:\s*-\s*(\d{1,2}))?\s*$", muc)
+        dau = muc[:tiet_m.start()] if tiet_m else muc
+        m = re.fullmatch(r"(?:(?:thu|t)([2-7])|(cn))?(sang|chieu)?", storage.khoa_cot(dau))
+        if not m or not (m.group(1) or m.group(2) or m.group(3) or tiet_m):
+            raise ValueError(muc.strip())
+        ngay = [int(m.group(1)) - 1] if m.group(1) else ([7] if m.group(2) else list(days))
+        if tiet_m:
+            a_, b_ = int(tiet_m.group(1)), int(tiet_m.group(2) or tiet_m.group(1))
+            tiet = list(range(min(a_, b_), max(a_, b_) + 1))
+        elif m.group(3) == "sang":
+            tiet = [p for p in periods if p <= so_tiet_sang]
+        elif m.group(3) == "chieu":
+            tiet = [p for p in periods if p > so_tiet_sang]
+        else:
+            tiet = list(periods)
+        kq |= {(d, p) for d in ngay for p in tiet if d in days and p in periods}
+    return kq
+
+
 def ghi_co_dinh(slots) -> str:
     """[(ngày, tiết)] -> 'T2:1, T4:3' (ghi đúng thứ, dễ đọc)."""
     return ", ".join(f"{'CN' if d == 7 else f'T{d + 1}'}:{p}" for d, p in sorted(set(slots)))
@@ -1030,7 +1059,7 @@ def khung_co_dinh_tiet():
 
 TEN_BANG = {"Thoi_gian_bieu": "Thời gian biểu", "To_chuyen_mon": "Tổ chuyên môn", "Giao_vien": "Giáo viên",
             "Lop_hoc": "Lớp học", "Phong_dac_biet": "Phòng đặc biệt", "So_tiet_mon": "Số tiết từng môn",
-            "Phan_cong_GV": "Phân công giảng dạy", "Hoat_dong": "Danh sách hoạt động",
+            "Phan_cong_GV": "Phân công giảng dạy", "Uu_tien_GV": "Ưu tiên giáo viên", "Hoat_dong": "Danh sách hoạt động",
             "Danh_sach_phong_thi": "Danh sách phòng thi", "Mon_thi": "Môn thi"}
 
 
@@ -2044,6 +2073,8 @@ DEFAULTS = dict(
     exam_subjects=SAMPLE_EXAM_SUBJECTS,
     free_depts=["Tổ Ngoại ngữ"],
     mon_tiet_doi=["Tin học"],
+    uu_tien_gv=pd.DataFrame(columns=COT_UU_TIEN),
+    ut_xep_truoc=False,
     tn_hoc_sinh=pd.DataFrame(columns=tn.COT_CHUAN),
     tn_phong=pd.DataFrame(columns=[tn.COT_TEN_PHONG, tn.COT_SUC_CHUA]),
 )
@@ -3597,11 +3628,12 @@ def _the_tu_chon(ds_phong, sbd_chung):
 if module == "📅 Xếp Thời Khoá Biểu":
     generate = regenerate = kiem_tra = False
     if LA_ADMIN:
-        tab_cfg, tab_data, tab_activities, tab_constraints = st.tabs([
+        tab_cfg, tab_data, tab_activities, tab_uu_tien, tab_constraints = st.tabs([
             "① Cấu hình chung",
             "② Tổ / GV / Lớp / Phòng",
             "③ Môn học & phân công",
-            "④ Xếp lịch & Kết quả",
+            "④ Ưu tiên GV",
+            "⑤ Xếp lịch & Kết quả",
         ])
         # kết quả hiện ngay bên dưới nút "Xếp thời khoá biểu" (cùng tab)
         tab_result = tab_constraints
@@ -4068,7 +4100,60 @@ if module == "📅 Xếp Thời Khoá Biểu":
                                 unsafe_allow_html=True)
 
         # ---------------------------------------------------------------------
-        # TAB 4 — Ràng buộc + nút xếp lịch
+        # TAB 4 — Ưu tiên giáo viên
+        # ---------------------------------------------------------------------
+        with tab_uu_tien:
+            with the_khung():
+                o_ut = dau_muc(
+                    "⭐", "Ưu tiên xếp lịch giáo viên",
+                    "<ul><li><b>Không dạy</b>: ô GV bận — <b>bắt buộc</b> tránh.</li>"
+                    "<li><b>Muốn dạy</b>, <b>Dạy gọn</b> (dồn vào ít buổi): <i>đáp ứng hết mức có thể, "
+                    "thứ tự 1 được ưu tiên nhất.</i></li>"
+                    "<li>Cách ghi: <code>T2</code> (cả ngày) · <code>T3 chiều</code> · <code>T5:1-3</code> (tiết 1–3) · "
+                    "<code>sáng</code> (mọi ngày) — cách nhau bằng dấu <code>;</code>. Tiết chiều đánh số tiếp "
+                    "buổi sáng (VD tiết 6 = tiết 1 chiều).</li></ul>", so_nut=2, khoa="uu_tien")
+                excel_io_row("uu_tien_gv", "Uu_tien_GV", cot=o_ut[:2])
+                ss_ = st.session_state
+                ut = ss_.uu_tien_gv.copy()
+                for c_ in COT_UU_TIEN:
+                    if c_ not in ut.columns:
+                        ut[c_] = False if c_ == "Dạy gọn" else ""
+                ut["Dạy gọn"] = ut["Dạy gọn"].map(lambda v: str(v).strip().lower() in ("true", "1", "x", "có", "yes"))
+                hien_ut = _so_sang_chu(ut[COT_UU_TIEN], ["Thứ tự ưu tiên"])
+                for c_ in ("Giáo viên", "Không dạy", "Muốn dạy"):
+                    hien_ut[c_] = hien_ut[c_].map(_chuoi_o)
+                moi_ut = bang_nhap(
+                    hien_ut, num_rows="dynamic", width="stretch", key="editor_uu_tien",
+                    column_config={
+                        "Giáo viên": st.column_config.SelectboxColumn(options=teacher_names, required=True),
+                        "Thứ tự ưu tiên": st.column_config.TextColumn(width=110, validate=r"^\s*\d{0,2}\s*$",
+                                                                     help="1 = ưu tiên nhất; để trống = 1."),
+                        "Không dạy": st.column_config.TextColumn(help="Bắt buộc tránh. VD: T2; T6 chiều; T4:1-2"),
+                        "Muốn dạy": st.column_config.TextColumn(help="Ưu tiên xếp vào đây. VD: sáng hoặc T3; T5"),
+                        "Dạy gọn": st.column_config.CheckboxColumn(width=80, help="Dồn tiết vào ít buổi / ít ngày."),
+                    })
+                if moi_ut is not hien_ut:
+                    ss_.uu_tien_gv = moi_ut
+                ss_.ut_xep_truoc = st.toggle(
+                    "Xếp GV ưu tiên TRƯỚC (2 bước)", value=bool(ss_.ut_xep_truoc),
+                    help="Bước 1: xếp toàn trường nhưng chỉ tối ưu lịch của GV trong bảng này; giữ cố định các tiết của họ. "
+                         "Bước 2: xếp các GV còn lại vào chỗ trống. Mỗi bước dùng 1/2 thời gian giải.")
+                _d = list(range(1, int(ss_.get("cfg_num_days", 5)) + 1))
+                _p = list(range(1, int(ss_.get("cfg_periods_per_day", 10)) + 1))
+                _loi = []
+                for _, r_ in ss_.uu_tien_gv.iterrows():
+                    for c_ in ("Không dạy", "Muốn dạy"):
+                        try:
+                            doc_o_lich(r_.get(c_), _d, _p, int(ss_.get("cfg_morning_count", 5)))
+                        except ValueError as e_:
+                            _loi.append(f"{_chuoi_o(r_.get('Giáo viên'))} — cột {c_}: không hiểu '{e_}'")
+                for x_ in _loi:
+                    st.warning(x_)
+                if not ss_.uu_tien_gv.empty and not _loi:
+                    st.caption(f"✅ {len(ss_.uu_tien_gv)} giáo viên được ưu tiên — áp dụng khi bấm Xếp ở tab ⑤.")
+
+        # ---------------------------------------------------------------------
+        # TAB 5 — Ràng buộc + nút xếp lịch
         # ---------------------------------------------------------------------
         with tab_constraints:
             with the_khung():
@@ -4131,6 +4216,59 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     disabled=not st.session_state.ct_dept_free_session,
                 )
 
+
+    def uu_tien_gv_tu_bang(ten_sang_id: dict, errors: list) -> list:
+        """Bảng Ưu tiên GV -> [TeacherPref]."""
+        ss_ = st.session_state
+        bang = ss_.get("uu_tien_gv")
+        if bang is None or bang.empty:
+            return []
+        _d = list(range(1, int(num_days) + 1)); _p = list(range(1, int(periods_per_day) + 1))
+        ra = []
+        for _, r_ in bang.iterrows():
+            ten = _chuoi_o(r_.get("Giáo viên"))
+            if not ten:
+                continue
+            if ten not in ten_sang_id:
+                errors.append(f"Ưu tiên GV: '{ten}' chưa có ở bảng Giáo viên.")
+                continue
+            try:
+                ban = doc_o_lich(r_.get("Không dạy"), _d, _p, int(morning_count))
+                muon = doc_o_lich(r_.get("Muốn dạy"), _d, _p, int(morning_count))
+            except ValueError as e_:
+                errors.append(f"Ưu tiên GV '{ten}': không hiểu '{e_}' (VD đúng: T2; T3 chiều; T5:1-3).")
+                continue
+            muc = pd.to_numeric(r_.get("Thứ tự ưu tiên"), errors="coerce")
+            ra.append(TeacherPref(
+                teacher_id=ten_sang_id[ten], priority=int(muc) if pd.notna(muc) and muc >= 1 else 1,
+                busy=[Slot(day=d, period=p) for d, p in sorted(ban)],
+                preferred=[Slot(day=d, period=p) for d, p in sorted(muon - ban)],
+                compact=str(r_.get("Dạy gọn")).strip().lower() in ("true", "1", "x", "có", "yes")))
+        return ra
+
+    def xep_co_uu_tien(data, flags):
+        """Xếp lịch; nếu bật 'Xếp GV ưu tiên TRƯỚC': bước 1 chỉ tối ưu GV ưu tiên rồi giữ cố định tiết của họ,
+        bước 2 xếp phần còn lại. Mỗi bước 1/2 thời gian."""
+        hat = random.randint(1, 10_000_000)
+        if not (st.session_state.get("ut_xep_truoc") and data.teacher_prefs):
+            return solve_timetable(data, enabled=flags, random_seed=hat)
+        nua = data.model_copy(deep=True)
+        nua.config.max_solver_seconds = max(10.0, data.config.max_solver_seconds / 2)
+        b1 = solve_timetable(nua, enabled=flags, random_seed=hat, chi_uu_tien=True)
+        if b1.status in ("INFEASIBLE", "ERROR"):
+            return b1
+        gv_ut = {pf.teacher_id for pf in data.teacher_prefs}
+        o_cua = defaultdict(set)
+        for l in b1.lessons:
+            o_cua[l.activity_id].add((l.day, l.period))
+        for a_ in nua.activities:
+            if set(a_.teachers) & gv_ut and not a_.fixed_slots and len(o_cua[a_.id]) == a_.periods_per_week:
+                a_.fixed_slots = [Slot(day=d, period=p) for d, p in sorted(o_cua[a_.id])]
+        b2 = solve_timetable(nua, enabled=flags, random_seed=hat)
+        if b2.status in ("INFEASIBLE", "ERROR"):
+            return b1   # bước 2 không cải thiện được -> dùng lịch bước 1 (đã đủ mọi ràng buộc)
+        b2.message = (b2.message or "") + " Đã xếp GV ưu tiên trước."
+        return b2
 
     def build_input_from_tables():
         errors = []
@@ -4282,6 +4420,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
         return TimetableInput(
             config=config, departments=departments, teachers=teachers, classes=classes,
             rooms=rooms, activities=activities, departments_needing_free_session=free_dept_ids,
+            teacher_prefs=uu_tien_gv_tu_bang(teacher_name_to_id, errors),
             grade_day_periods=grade_day_periods,
         )
 
@@ -4309,9 +4448,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
             if data is not None:
                 with st.spinner("Đang xếp lịch bằng CP-SAT..."):
                     try:
-                        result = solve_timetable(
-                            data, enabled=constraint_flags, random_seed=random.randint(1, 10_000_000)
-                        )
+                        result = xep_co_uu_tien(data, constraint_flags)
                         if result.status in ("INFEASIBLE", "ERROR"):
                             st.session_state.result = result
                             st.session_state.solutions_history = []

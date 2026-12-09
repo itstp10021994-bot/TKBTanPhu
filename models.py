@@ -89,6 +89,15 @@ class Activity(BaseModel):
     consecutive: bool = False
 
 
+class TeacherPref(BaseModel):
+    """Ưu tiên của 1 giáo viên: lịch bận (bắt buộc tránh), ô muốn dạy và dạy gọn (càng ưu tiên càng được đáp ứng)."""
+    teacher_id: str
+    priority: int = 1                 # 1 = ưu tiên cao nhất
+    busy: list[Slot] = Field(default_factory=list)
+    preferred: list[Slot] = Field(default_factory=list)   # rỗng = không giới hạn
+    compact: bool = False             # dồn tiết vào ít buổi / ít ngày
+
+
 class ScheduleConfig(BaseModel):
     days: list[int] = Field(default_factory=lambda: [1, 2, 3, 4, 5, 6])
     periods_per_day: int = 10
@@ -110,6 +119,7 @@ class TimetableInput(BaseModel):
     departments_needing_free_session: list[str] = Field(default_factory=list)
     # Số tiết thực tế theo (khối, ngày) — nếu khác nhau giữa các ngày/khối.
     grade_day_periods: list[GradeDayCapacity] = Field(default_factory=list)
+    teacher_prefs: list[TeacherPref] = Field(default_factory=list)
 
 
 class ScheduledLesson(BaseModel):

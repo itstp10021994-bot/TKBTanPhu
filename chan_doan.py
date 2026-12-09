@@ -105,6 +105,9 @@ def chan_doan(data: TimetableInput, flags: dict | None = None) -> dict:
             co_dinh.append(f"GV **{ten_gv.get(t, t)}** {_nhan(o)}: cố định 2 nơi cùng lúc — "
                            + ", ".join(sorted({x for _, x in ds})) + ".")
 
+    for pf in getattr(data, "teacher_prefs", []) or []:   # lịch bận của GV ưu tiên -> bớt ô có thể dạy
+        if pf.busy and pf.teacher_id in o_gv:
+            o_gv[pf.teacher_id] -= {(s_.day, s_.period) for s_ in pf.busy}
     lop, tom_tat_them = [], []
     khoa_tgb = {g.grade for g in data.grade_day_periods}
     for c in data.classes:
