@@ -3713,6 +3713,9 @@ def khung_nhap_dshs_nhom_mon():
                 st.toast(f"Đã tạo {can_} phòng thi {int(cap_)} chỗ ở tab 📚.", icon="✅")
 
 
+_THU_VN = ["THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY", "CHỦ NHẬT"]
+
+
 def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
     """Lịch kiểm tra gọn từng lớp: mỗi buổi thi của lớp = thứ + giờ làm bài + môn (môn lựa chọn chỉ khi lớp học môn
     đó; các môn thi cùng giờ gộp 1 thẻ); các môn kiểm tra tại lớp theo TKB ghi ở phần ghi chú."""
@@ -3757,6 +3760,7 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
         if d:
             buoi.append((d, r, lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace(
                 "THCS (6–9)", "THCS").replace("THPT (10–12)", "THPT")), hinh_thuc_buoi_thi(r)))
+    ngay_thi = sorted({d for d, *_ in buoi})   # các ngày thi của trường, liên tiếp, không chia tuần
     trang = []
     for lop in ds_lop:
         khoi = el.khoi_cua(lop)
@@ -3780,16 +3784,13 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
                            "_bd": lk.phut(bd) or 0}
         if not gop:
             continue
-        tuan = []
-        for thu2 in sorted({v["_d"] - _dt.timedelta(days=v["_d"].weekday()) for v in gop.values()}):
-            ngay5 = [thu2 + _dt.timedelta(days=i) for i in range(5)]
-            o = {}
-            for v in sorted(gop.values(), key=lambda v: (v["_d"], v["_bd"])):
-                if v["_d"] in ngay5:
-                    o.setdefault(ngay5.index(v["_d"]), []).append({k: v[k] for k in ("gio", "mon", "co_mat")})
-            tuan.append({"nhan": f"{ngay5[0]:%d/%m} – {ngay5[-1]:%d/%m}", "ngay": [d.strftime("%d.%m") for d in ngay5],
-                         "o": o})
-        trang.append({"lop": lop, "tuan": tuan, "ghi_chu": ghi})
+        cot = []
+        for d in ngay_thi:
+            the = [{k: v[k] for k in ("gio", "mon", "co_mat")}
+                   for v in sorted(gop.values(), key=lambda v: v["_bd"]) if v["_d"] == d]
+            cot.append({"thu": _THU_VN[d.weekday()], "ngay": f"{d:%d/%m}", "the": the})
+        dai = [cot[i:i + 5] for i in range(0, len(cot), 5)]
+        trang.append({"lop": lop, "dai": dai, "ghi_chu": ghi})
     return trang
 
 
@@ -3946,7 +3947,7 @@ def module_lich_kiem_tra():
                                key="dl_lk_ct")
     with the_khung():
         section_header("5", "In lịch kiểm tra từng lớp (mẫu bảng đen của trường)",
-                       "<ul><li>Mỗi lớp 1 trang: từng tuần, từng thứ ghi <b>giờ làm bài + môn</b> lớp đó kiểm tra. Môn lựa "
+                       "<ul><li>Mỗi lớp 1 trang, các ngày thi liên tiếp (VD Thứ 5 → Thứ 4 tuần sau, không chia tuần): mỗi ngày ghi <b>giờ làm bài + môn</b> lớp đó kiểm tra. Môn lựa "
                        "chọn chỉ hiện ở lớp học môn đó (theo <b>Môn cụ thể</b> trong phân công, chưa có thì theo danh sách "
                        "học sinh nhóm môn); các môn thi cùng giờ gộp 1 thẻ.</li><li><i>Các môn kiểm tra tại lớp theo TKB "
                        "(Tin học, Công nghệ…) ghi ở phần ghi chú cuối trang.</i></li></ul>")
