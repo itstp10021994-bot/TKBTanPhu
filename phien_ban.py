@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.6.5"
+PHIEN_BAN = "2.7.0"
 NGAY_PHAT_HANH = "08/12/2026"
 
 LICH_SU = [
+    ("2.7.0", "09/12/2026", ["Chẩn đoán khi không xếp được TKB: lớp nào thiếu chỗ (cần xếp / có thể học), giáo viên nào quá tải, hoạt động không đủ chỗ, tiết cố định trùng; thử nới từng ràng buộc để tìm ràng buộc gây vướng; nút 🔍 Kiểm tra dữ liệu trước khi xếp."]),
     ("2.6.5", "09/12/2026", ["Thời gian biểu hiển thị theo mẫu thông báo của trường: gộp các khối cùng giờ (VD Khối 6 IEP · 7 · 8 · 9), có dòng ra chơi / nghỉ giữa tiết và lưu ý ngày khác giờ."]),
     ("2.6.4", "08/12/2026", ["Bảng Lớp học: cột Phân hệ (IEP / ESL) thay cho Nhóm giờ học; lớp ESL dùng giờ dòng 'khối + ESL' (VD 6 ESL) ở Thời gian biểu, dữ liệu cũ tự chuyển."]),
     ("2.6.3", "08/12/2026", ["Các khung đặt 2 cột bằng nhau đầu và đuôi; thanh tab không còn dính đè lên tiêu đề khi cuộn; khung Cấu hình thêm tóm tắt buổi học + ô logo; bảng Lớp cao vừa khung."]),
