@@ -213,3 +213,162 @@ def xuat_lich_khoi(lich: pd.DataFrame, tai_lop: pd.DataFrame | None, ds_khoi: li
                     ws.cell(r0 + j, 1, t.iloc[0])
                     ws.cell(r0 + j, 3, t.iloc[-1])
     return b.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# In LỊCH KIỂM TRA TỪNG LỚP theo mẫu bảng đen của trường (assets/mau_lich_kiem_tra.pdf):
+# mỗi lớp mỗi tuần 1 trang, cột Thứ 2 → Thứ 6, dòng Tiết 1–9; ô thi (gộp nhiều tiết) tô màu, ô ghi chú, môn học
+# bình thường theo thời khoá biểu.
+# ---------------------------------------------------------------------------
+_MAU_COT = [(274, 423), (444, 593), (618, 768), (788, 937), (962, 1111)]
+_MAU_DONG = {1: (273, 302), 2: (314, 343), 3: (357, 386), 4: (399, 428), 5: (442, 471),
+             6: (529, 558), 7: (567, 596), 8: (605, 634), 9: (643, 672)}
+_MAU_TAG = (1031, 31, 1153, 68)
+_MAU_TIEU_DE = (404, 8, 909, 72)
+MAU_KIEU = {   # loại ô -> (màu nền, màu viền, màu chữ)
+    "thi": ((1.0, 0.93, 0.62), (0.85, 0.55, 0.0), (0.05, 0.10, 0.35)),
+    "chung": ((1.0, 0.84, 0.70), (0.85, 0.35, 0.05), (0.05, 0.10, 0.35)),
+    "lc": ((0.86, 0.95, 0.82), (0.20, 0.55, 0.20), (0.05, 0.10, 0.35)),
+    "ktlop": ((0.88, 0.90, 1.0), (0.30, 0.35, 0.85), (0.05, 0.10, 0.35)),
+    "ghi": ((0.93, 0.97, 1.0), (0.55, 0.70, 0.85), (0.20, 0.30, 0.45)),
+    "tkb": ((1.0, 1.0, 1.0), None, (0.30, 0.36, 0.45)),
+}
+
+
+def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de: str = "LỊCH KIỂM TRA CUỐI HKI",
+                 nam_hoc: str = "") -> bytes:
+    """trang: [{"lop", "ngay": [5 nhãn 'dd.mm' Thứ 2..6], "khoi": {cột: [{"tu", "den", "chinh", "phu", "loai"}]},
+    "ghi_chu": [str]}] -> PDF (mỗi phần tử 1 trang)."""
+    import pymupdf
+    nen_doc = pymupdf.open(nen)
+    f_t, f_d = pymupdf.Font(fontfile=font), pymupdf.Font(fontfile=font_dam)
+    ra = pymupdf.open()
+
+    def _vua(txt, f, co, rong):
+        while co > 6 and f.text_length(txt, fontsize=co) > rong:
+            co -= 0.5
+        return co
+
+    def _giua(pg, rect, dong, mau):
+        """dong: [(chữ, font_name, font_obj, cỡ)] -> vẽ giữa rect theo chiều dọc."""
+        tong = sum(c * 1.18 for *_, c in dong)
+        y = (rect[1] + rect[3]) / 2 - tong / 2
+        for txt, ten_f, f, co in dong:
+            y += co * 1.0
+            w = f.text_length(txt, fontsize=co)
+            pg.insert_text(((rect[0] + rect[2]) / 2 - w / 2, y), txt, fontname=ten_f, fontsize=co, color=mau)
+            y += co * 0.18
+    for t in trang:
+        pg = ra.new_page(width=nen_doc[0].rect.width, height=nen_doc[0].rect.height)
+        pg.show_pdf_page(pg.rect, nen_doc, 0)
+        pg.insert_font(fontname="vn", fontfile=font)
+        pg.insert_font(fontname="vnb", fontfile=font_dam)
+        # tiêu đề (bóng xanh + chữ trắng), năm học, tên lớp
+        x0, y0, x1, y1 = _MAU_TIEU_DE
+        co = _vua(tieu_de, f_d, 34, x1 - x0)
+        w = f_d.text_length(tieu_de, fontsize=co)
+        xt = (x0 + x1) / 2 - w / 2
+        pg.insert_text((xt + 2, 58 + 3), tieu_de, fontname="vnb", fontsize=co, color=(0.17, 0.50, 0.68))
+        pg.insert_text((xt, 58), tieu_de, fontname="vnb", fontsize=co, color=(1, 1, 1))
+        if nam_hoc:
+            w = f_d.text_length(nam_hoc, fontsize=19)
+            pg.insert_text(((x0 + x1) / 2 - w / 2, 93), nam_hoc, fontname="vnb", fontsize=19, color=(1, 0.79, 0.02))
+        tx0, ty0, tx1, ty1 = _MAU_TAG
+        ten = f"LỚP {t['lop']}"
+        co = _vua(ten, f_d, 17, tx1 - tx0 - 8)
+        _giua(pg, _MAU_TAG, [(ten, "vnb", f_d, co)], (0.07, 0.14, 0.42))
+        for j, nhan in enumerate(t["ngay"][:5]):
+            cx = sum(_MAU_COT[j]) / 2
+            w = f_d.text_length(nhan, fontsize=15)
+            pg.insert_text((cx - w / 2, 248), nhan, fontname="vnb", fontsize=15, color=(1, 1, 1))
+        # ô
+        for j, khoi_ds in t["khoi"].items():
+            if j > 4:
+                continue
+            cx0, cx1 = _MAU_COT[j]
+            for b in khoi_ds:
+                tu, den = max(1, b["tu"]), min(9, b["den"])
+                if tu > den:
+                    continue
+                if tu <= 5 < den:   # không gộp qua giờ nghỉ trưa
+                    den = 5
+                ry0, ry1 = _MAU_DONG[tu][0], _MAU_DONG[den][1]
+                nen_m, vien_m, chu_m = MAU_KIEU.get(b.get("loai", "tkb"), MAU_KIEU["tkb"])
+                r = pymupdf.Rect(cx0, ry0, cx1, ry1)
+                if b.get("loai", "tkb") != "tkb":
+                    sh = pg.new_shape()
+                    sh.draw_rect(r, radius=0.18 if den > tu else 0.3)
+                    sh.finish(color=vien_m, fill=nen_m, width=1.4)
+                    sh.commit()
+                dong = []
+                cao = ry1 - ry0
+                co_c = _vua(b["chinh"], f_d, 12.5 if cao > 35 else 10.5, cx1 - cx0 - 8)
+                dong.append((b["chinh"], "vnb", f_d, co_c))
+                if b.get("phu") and cao > 35:
+                    for p_ in str(b["phu"]).split("\n")[: max(1, int((cao - 18) // 12))]:
+                        dong.append((p_, "vn", f_t, _vua(p_, f_t, 9, cx1 - cx0 - 8)))
+                elif b.get("phu") and b.get("loai") not in ("tkb",):
+                    _p1 = re.sub(r"\s*\(có mặt[^)]*\)", "", str(b["phu"]).split("\n")[0]).strip()
+                    dong = [(f"{b['chinh']} · {_p1}", "vnb", f_d,
+                             _vua(f"{b['chinh']} · {_p1}", f_d, 9.5, cx1 - cx0 - 8))]
+                _giua(pg, (cx0, ry0, cx1, ry1), dong, chu_m)
+        # ghi chú dưới bảng
+        y = 700
+        for g in t.get("ghi_chu", [])[:5]:
+            co = _vua(g, f_t, 10, 1111 - 110)
+            pg.insert_text((110, y), g, fontname="vn", fontsize=co, color=(1, 1, 1))
+            y += co + 4
+    try:
+        ra.subset_fonts()   # chỉ nhúng các chữ đã dùng -> file nhẹ
+    except Exception:  # noqa: BLE001
+        pass
+    return ra.tobytes(garbage=3, deflate=True)
+
+
+
+def ngay_cua(v):
+    """'Thứ 5 17/12/2026' -> date | None."""
+    import datetime as _dt
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(v or ""))
+    return _dt.date(int(m.group(3)), int(m.group(2)), int(m.group(1))) if m else None
+
+
+def khoang_ngay(v) -> list:
+    """'16-19/12/2026' -> [date 16, 17, 18, 19]."""
+    import datetime as _dt
+    m = re.search(r"(\d{1,2})\s*[-–]\s*(\d{1,2})/(\d{1,2})/(\d{4})", str(v or ""))
+    if not m:
+        d = ngay_cua(v)
+        return [d] if d else []
+    a, b, th, nam = map(int, m.groups())
+    return [_dt.date(nam, th, x) for x in range(a, b + 1)]
+
+
+def tach_ghi_chu(text: str) -> list[tuple[str, list[int], str]]:
+    """'K.10+lớp 12C1 tiết 3.4.5 học bình thường' -> [(phạm vi, [3, 4, 5], 'học bình thường')]."""
+    s = _o(text)
+    ms = list(re.finditer(r"[Tt]iết\s*((?:\d\s*[,.]?\s*)+)", s))
+    ra = []
+    for i, m in enumerate(ms):
+        pham_vi = s[(ms[i - 1].end() if i else 0):m.start()]
+        if i:   # phạm vi là phần sau câu trước (sau dấu chấm / phẩy cuối)
+            pham_vi = re.split(r"[.;]\s", pham_vi)[-1] if re.search(r"[.;]\s", pham_vi) else ""
+        viec = s[m.end():(ms[i + 1].start() if i + 1 < len(ms) else len(s))].strip(" .;:,")
+        viec = re.split(r"\.\s", viec)[0].strip(" .")
+        tiet = [int(x) for x in re.findall(r"\d+", m.group(1)) if 1 <= int(x) <= 10]
+        ra.append((pham_vi.strip(" .;:,"), tiet, viec))
+    return ra
+
+
+def ap_dung_cho(pham_vi: str, lop: str, khoi: int, khoi_buoi: list[int]) -> bool:
+    """Phạm vi ghi chú ('K.10+lớp 12C1', 'K.THCS, K11 và lớp 10A5', '') có áp cho lớp này không."""
+    pv = _o(pham_vi)
+    if not pv:
+        return khoi in khoi_buoi
+    lop_ds = re.findall(r"(\d{1,2}[A-Za-z]\d{1,2}|\d{1,2}\.\d{1,2})", pv)
+    if any(tn.khoa(l) == tn.khoa(lop) for l in lop_ds):
+        return True
+    con = pv
+    for l in lop_ds:
+        con = con.replace(l, " ")
+    return khoi in tach_khoi(con)
