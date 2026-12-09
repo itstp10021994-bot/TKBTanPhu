@@ -372,11 +372,13 @@ def chia_phong_theo_ti_le(n_k: dict, so_phong: int) -> dict:
 
 
 def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], suc_chua: int = 24,
-                     ten_phong: str = "Phòng") -> dict:
+                     ten_phong: str = "Phòng", phong_uu_tien: dict | None = None) -> dict:
     """Môn lựa chọn thi THEO TỪNG KHỐI theo lịch. hs_lc: (Họ và tên, Lớp, Môn thi 'Địa lí, Hóa học').
     ds_buoi: [{"mon", "ngay", "ca", "khoi": [10, 11, 12], "so_phong": N (0 = theo sức chứa)}].
     Mỗi buổi: học sinh từng khối thi môn đó -> phòng riêng của khối (số phòng lịch chia theo tỉ lệ HS); các buổi
     cùng ngày + ca đánh số phòng nối tiếp (không trùng phòng). SBD theo sbd_map (SBD chung cả kỳ thi).
+    phong_uu_tien: {khối: [tên phòng]} — khối dùng lần lượt các phòng này (bỏ qua phòng đã có buổi khác cùng giờ),
+    hết danh sách thì dùng tên tạm 'Phòng 01…'.
     -> {"phong": (Khối, Môn, Ngày, Ca, Phòng, Sĩ số, SBD từ, SBD đến), "hoc_sinh": (SBD, Họ và tên, Lớp, Khối, Môn,
         Ngày, Ca, Phòng, STT)}."""
     cot_ten = COT_TEN if COT_TEN in hs_lc.columns else "Họ và tên (không bắt buộc)"
@@ -384,7 +386,20 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
     hs["_khoi"] = hs["Lớp"].map(khoi_cua)
     hs["_mon"] = hs["Môn thi"].map(lambda v: {tn.khoa(tn.chuan_mon(m)) for m in tn.tach_mon(v)})
     gan = gan_sbd_theo_thu_tu([(i, khoa_hs(hs.at[i, cot_ten], hs.at[i, "Lớp"])) for i in hs.index], sbd_map or {})
-    so_ca: dict = {}
+    da_dung: dict = {}   # (ngày, ca) -> tên phòng đã dùng
+    uu = {int(k): [str(x).strip() for x in v if str(x).strip()] for k, v in (phong_uu_tien or {}).items()}
+
+    def _lay_phong(k, ngay, ca):
+        dung = da_dung.setdefault((ngay, ca), set())
+        for t in uu.get(k, []):
+            if t not in dung:
+                dung.add(t)
+                return t
+        n = 1
+        while f"{ten_phong} {n:02d}" in dung:
+            n += 1
+        dung.add(f"{ten_phong} {n:02d}")
+        return f"{ten_phong} {n:02d}"
     dong_p, dong_h = [], []
     for b in ds_buoi:
         mk = tn.khoa(tn.chuan_mon(b["mon"]))
@@ -397,9 +412,7 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
             co = [len(idx) // np_ + (1 if j < len(idx) % np_ else 0) for j in range(np_)]
             dau = 0
             for n in co:
-                so = so_ca.get((b["ngay"], b["ca"]), 1)
-                so_ca[(b["ngay"], b["ca"])] = so + 1
-                ten = f"{ten_phong} {so:02d}"
+                ten = _lay_phong(k, b["ngay"], b["ca"])
                 phan = idx[dau:dau + n]
                 dau += n
                 dong_p.append({"Khối": k, "Môn": b["mon"], "Ngày": b["ngay"], "Ca": b["ca"], "Phòng": ten, "Sĩ số": n,
