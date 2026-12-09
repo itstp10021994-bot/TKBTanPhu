@@ -228,8 +228,11 @@ _GHI_RONG = 890   # bề rộng dòng ghi chú (tránh phấn + sách góc phả
 _MAU_TIEU_DE = (300, 8, 1010, 72)
 
 
+_MAU_LOGO = (18.1, 21.4, 100.6, 74.2)   # ô logo trên nền mẫu (đã xoá logo gốc)
+
+
 def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de: str = "LỊCH KIỂM TRA CUỐI HKI",
-                 nam_hoc: str = "") -> bytes:
+                 nam_hoc: str = "", logo: bytes | None = None, logo_mac_dinh: str | None = None) -> bytes:
     """Lịch kiểm tra gọn từng lớp trên nền bảng đen: mỗi ngày thi 1 cột, mỗi buổi thi 1 thẻ nổi 3D
     (giờ làm bài + môn), các ngày thi liên tiếp (tối đa 5 cột / dải). trang: [{"lop", "dai": [[{"thu", "ngay",
     "the": [{"gio", "mon", "co_mat"}]}]], "ghi_chu": [str]}] -> PDF (mỗi lớp 1 trang)."""
@@ -282,6 +285,14 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
         pg.show_pdf_page(pg.rect, nen_doc, 0)
         pg.insert_font(fontname="vn", fontfile=font)
         pg.insert_font(fontname="vnb", fontfile=font_dam)
+        # logo: logo trường tải lên (giữ tỉ lệ, canh giữa ô) hoặc logo gốc của mẫu
+        try:
+            if logo:
+                pg.insert_image(pymupdf.Rect(12, 12, 108, 82), stream=logo, keep_proportion=True)
+            elif logo_mac_dinh:
+                pg.insert_image(pymupdf.Rect(*_MAU_LOGO), filename=logo_mac_dinh, keep_proportion=False)
+        except Exception:  # noqa: BLE001 - ảnh hỏng thì bỏ qua
+            pass
         x0, y0, x1, y1 = _MAU_TIEU_DE
         co = _vua(tieu_de, f_d, 30, x1 - x0)
         w = f_d.text_length(tieu_de, fontsize=co)

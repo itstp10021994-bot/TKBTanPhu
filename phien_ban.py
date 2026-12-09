@@ -1,10 +1,12 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.29.2"
+PHIEN_BAN = "2.30.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.30.0", "09/12/2026", ["Tab 📚 Môn lựa chọn chia 3 module riêng khối 10 · 11 · 12 (xếp / xem / in riêng, phòng khối khác cùng giờ tự bỏ qua). Ưu tiên phòng của các lớp HỌC môn đó (VD Lý: 12C1, 12C2, 12C3 → phòng của 3 lớp), luôn đủ sức chứa. Khối 12: môn lựa chọn trùng môn thi TN → nhóm phòng 'Thi TN môn này', khác → phòng riêng.",
+                              "Lịch kiểm tra từng lớp: tải logo trường lên app để thay logo trên mẫu (dùng chung logo mẫu TKB); không tải thì giữ logo gốc."]),
     ("2.29.2", "09/12/2026", ["Lịch kiểm tra từng lớp: bỏ ô chọn định dạng — tạo xong hiện luôn 3 nút tải PDF · Ảnh PNG · Ảnh JPG (ảnh chỉ tạo khi bấm tải, nhiều lớp gom .zip)."]),
     ("2.29.1", "09/12/2026", ["Sửa lỗi AttributeError khi xuất ảnh lịch kiểm tra trên Streamlit Cloud: module exam_lich / exam_lop cũ còn trong bộ nhớ nay được tự nạp lại khi code cập nhật."]),
     ("2.29.0", "09/12/2026", ["Lịch kiểm tra từng lớp: chọn xuất PDF / Ảnh PNG / Ảnh JPG — ảnh nét (≈2900×2060), mỗi lớp 1 ảnh đặt tên theo lớp; nhiều lớp gom 1 file .zip."]),
