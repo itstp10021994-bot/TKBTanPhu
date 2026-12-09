@@ -531,8 +531,7 @@ def goi_y_khi_khong_xep_duoc(trang_thai: str) -> list[str]:
         so = pd.to_numeric(r.get("Số tiết/tuần"), errors="coerce")
         if pd.isna(so):
             continue
-        for cot in ("GV chính", "GV phụ (đồng giảng)"):
-            t = _chuoi_o(r.get(cot))
+        for t in [_chuoi_o(r.get("GV chính"))] + pcg.tach_gv(_chuoi_o(r.get("GV phụ (đồng giảng)"))):
             if t:
                 tai[t] = tai.get(t, 0) + int(so)
                 for l in str(r.get("Lớp", "")).split(","):
@@ -3897,7 +3896,10 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         column_config={
                             **{c: st.column_config.TextColumn(c, disabled=True) for c in khoa_cot},
                             "Số tiết/tuần": st.column_config.NumberColumn(disabled=True),
-                            "GV phụ (đồng giảng)": st.column_config.SelectboxColumn(options=teacher_names),
+                            "GV phụ (đồng giảng)": st.column_config.SelectboxColumn(
+                                options=teacher_names + sorted({g for g in ss_.activities.get(
+                                    "GV phụ (đồng giảng)", pd.Series(dtype=str)).fillna("").astype(str)
+                                    if ";" in g} - set(teacher_names))),
                             "Loại phòng cần": st.column_config.SelectboxColumn(options=room_types),
                             "Mã đồng bộ (CLB/tự chọn)": st.column_config.TextColumn(),
                             COT_CO_DINH: st.column_config.TextColumn(help="VD T2:1, T4:3 = Thứ 2 tiết 1, Thứ 4 tiết 3."),
@@ -3913,7 +3915,10 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 moi_pc = bang_nhap(
                     hien_pc, num_rows="dynamic", width="stretch", key="editor_phan_cong",
                     column_config={
-                        "Giáo viên": st.column_config.SelectboxColumn(options=teacher_names, required=True),
+                        "Giáo viên": st.column_config.SelectboxColumn(
+                            options=teacher_names + sorted({g for g in ss_.phan_cong["Giáo viên"].astype(str)
+                                                            if ";" in g} - set(teacher_names)), required=True,
+                            help="Nhiều GV cùng dạy: ghi 'GV chính; GV 2; ...' (nhập qua Excel)."),
                         "Môn": st.column_config.SelectboxColumn(options=ds_mon, required=True),
                         "Lớp": st.column_config.TextColumn(required=True, help="VD: 10A1, 10A2, 10A3"),
                         "Số tiết": st.column_config.TextColumn(width=64, validate=r"^\s*\d{0,2}\s*$",
@@ -3926,9 +3931,11 @@ if module == "📅 Xếp Thời Khoá Biểu":
                     dong_bo_phan_cong()
                 cb = ss_.get("_pc_canh_bao") or []
                 hd_ = ss_.activities
-                tiet_gv = (hd_.assign(n=pd.to_numeric(hd_["Số tiết/tuần"], errors="coerce").fillna(0))
-                           .groupby("GV chính")["n"].sum().astype(int).sort_values(ascending=False)
-                           if not hd_.empty else pd.Series(dtype=int))
+                tiet_gv = (hd_.assign(n=pd.to_numeric(hd_["Số tiết/tuần"], errors="coerce").fillna(0),
+                                      gv=[[_chuoi_o(c)] + pcg.tach_gv(_chuoi_o(f)) for c, f in
+                                          zip(hd_["GV chính"], hd_.get("GV phụ (đồng giảng)", [""] * len(hd_)))])
+                           .explode("gv").query("gv != ''").groupby("gv")["n"].sum().astype(int)
+                           .sort_values(ascending=False) if not hd_.empty else pd.Series(dtype=int))
                 k_ = st.container(horizontal=True, vertical_alignment="center", gap="small")
                 k1 = k2 = k_
                 with k1.popover(f"👩‍🏫 Tổng tiết từng giáo viên ({len(tiet_gv)} GV)", width="content"):
@@ -4047,12 +4054,12 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 continue
             blocked_class_ids = [class_name_to_id[c] for c in class_names_raw]
             teacher_ids_for_act = [teacher_name_to_id[teacher_main]]
-            teacher_2 = _chuoi_o(row.get("GV phụ (đồng giảng)"))
-            if isinstance(teacher_2, str) and teacher_2.strip():
-                if teacher_2 not in teacher_name_to_id:
-                    errors.append(f"Hoạt động '{row['Tên hoạt động']}': GV phụ '{teacher_2}' chưa khai báo.")
-                    continue
-                teacher_ids_for_act.append(teacher_name_to_id[teacher_2])
+            gv_phu = pcg.tach_gv(_chuoi_o(row.get("GV phụ (đồng giảng)")))
+            thieu_phu = [t for t in gv_phu if t not in teacher_name_to_id]
+            if thieu_phu:
+                errors.append(f"Hoạt động '{row['Tên hoạt động']}': GV phụ {', '.join(thieu_phu)} chưa khai báo.")
+                continue
+            teacher_ids_for_act += [teacher_name_to_id[t] for t in gv_phu if teacher_name_to_id[t] not in teacher_ids_for_act]
 
             room_type = None if pd.isna(row.get("Loại phòng cần")) else str(row.get("Loại phòng cần")).strip() or None
             sync_key = _chuoi_o(row.get("Mã đồng bộ (CLB/tự chọn)")) or None
@@ -4887,8 +4894,7 @@ elif module == "🪑 Xếp Phòng Thi":
                 if st.button("🎲 Phân công coi thi tự động", type="primary"):
                     mon_gv: dict[str, set] = {}
                     for _, a in st.session_state.activities.iterrows():
-                        for cot_gv in ("GV chính", "GV phụ (đồng giảng)"):
-                            g = a.get(cot_gv)
+                        for g in [a.get("GV chính")] + pcg.tach_gv(a.get("GV phụ (đồng giảng)")):
                             if not _o_trong(g):
                                 mon_gv.setdefault(str(g), set()).update(
                                     {str(a.get("Môn") or ""), str(a.get("Tên hoạt động") or "").split(" ")[0]})

@@ -45,13 +45,23 @@ def khoa_mon(mon: str):
 
 def khoa_gv(ten: str):
     """Sắp tên người Việt theo TÊN (từ cuối) rồi họ đệm."""
-    p = str(ten).split()
+    ten = str(ten).split(";")[0].strip()
+    p = ten.split()
     return (str(ten).startswith(("GV ", "GVCN ")), storage.khoa_cot(p[-1]) if p else "", storage.khoa_cot(ten))
 
 
 def _o(v) -> str:
     return "" if v is None or (isinstance(v, float) and pd.isna(v)) or str(v).strip().lower() in (
         "", "nan", "none", "nat") else str(v).strip()
+
+
+def tach_gv(v) -> list[str]:
+    """'Cô A; Mr.B' -> ['Cô A', 'Mr.B'] (nhiều GV cùng dạy 1 dòng: người đầu là GV chính, còn lại đồng giảng)."""
+    return list(dict.fromkeys(x.strip() for x in re.split(r"[;,]", _o(v)) if x.strip()))
+
+
+def noi_gv(ds) -> str:
+    return "; ".join(ds)
 
 
 def tach_lop(v) -> list[str]:
@@ -93,7 +103,8 @@ def tu_hoat_dong(hd: pd.DataFrame, lop_ds: list[str] | None = None) -> tuple[pd.
     """Bảng hoạt động -> (phan_cong, so_tiet)."""
     dong, tiet = [], {}
     for _, r in (hd if hd is not None else pd.DataFrame()).iterrows():
-        lops, gv, n = tach_lop(r.get("Lớp")), _o(r.get("GV chính")), _so(r.get("Số tiết/tuần")) or 0
+        lops, n = tach_lop(r.get("Lớp")), _so(r.get("Số tiết/tuần")) or 0
+        gv = noi_gv([_o(r.get("GV chính"))] + tach_gv(r.get("GV phụ (đồng giảng)")))
         if not lops or not _o(r.get("Tên hoạt động")):
             continue
         mon = ten_mon_chuan(_o(r.get("Tên hoạt động")), lops, _o(r.get("Môn")))
@@ -143,10 +154,13 @@ def tao_hoat_dong(pc: pd.DataFrame, so_tiet: pd.DataFrame, cu: pd.DataFrame | No
         for _, r in cu.iterrows():
             lops = tach_lop(r.get("Lớp"))
             mon = ten_mon_chuan(_o(r.get("Tên hoạt động")), lops, _o(r.get("Môn")))
-            giu.setdefault(_khoa(mon, lops, _o(r.get("GV chính"))), {c: _o(r.get(c)) for c in COT_GIU})
+            gc = [_o(r.get("GV chính"))] + tach_gv(r.get("GV phụ (đồng giảng)"))
+            for k in {noi_gv(gc), gc[0]}:   # khớp cả dòng ghi đủ GV lẫn dòng chỉ ghi GV chính
+                giu.setdefault(_khoa(mon, lops, k), {c: _o(r.get(c)) for c in COT_GIU})
     hd, da_xep = [], {}
     for i, r in (pc if pc is not None else pd.DataFrame(columns=COT_PC)).iterrows():
-        gv, mon, lops = _o(r.get("Giáo viên")), _o(r.get("Môn")), tach_lop(r.get("Lớp"))
+        ds_gv, mon, lops = tach_gv(r.get("Giáo viên")), _o(r.get("Môn")), tach_lop(r.get("Lớp"))
+        gv = noi_gv(ds_gv)
         if not (gv or mon or lops):
             continue
         if not (gv and mon and lops):
@@ -161,8 +175,11 @@ def tao_hoat_dong(pc: pd.DataFrame, so_tiet: pd.DataFrame, cu: pd.DataFrame | No
                                 "hoặc cột Số tiết của phân công.")
                 continue
             ten = f"{mon} {', '.join(nhom)}"
+            them = dict(giu.get(_khoa(mon, nhom, gv)) or {c: "" for c in COT_GIU})
+            if len(ds_gv) > 1:   # nhiều GV ghi trong 1 dòng -> GV phụ theo dòng phân công
+                them["GV phụ (đồng giảng)"] = noi_gv(ds_gv[1:])
             hd.append({"Tên hoạt động": ten, "Môn": mon, "Số tiết/tuần": n, "Lớp": ",".join(nhom),
-                       "GV chính": gv, **giu.get(_khoa(mon, nhom, gv), {c: "" for c in COT_GIU})})
+                       "GV chính": ds_gv[0], **them})
             for l in nhom:
                 da_xep[(mon, l)] = da_xep.get((mon, l), 0) + n
     # tên trùng (nhiều GV cùng dạy 1 môn của 1 lớp) -> thêm tên GV trong ngoặc
@@ -172,6 +189,12 @@ def tao_hoat_dong(pc: pd.DataFrame, so_tiet: pd.DataFrame, cu: pd.DataFrame | No
     for h in hd:
         if dem[h["Tên hoạt động"]] > 1:
             h["Tên hoạt động"] += f" ({h['GV chính']})"
+    thu = {}
+    for h in hd:   # vẫn trùng (1 GV chính ở nhiều nhóm GV khác nhau) -> đánh số
+        t = h["Tên hoạt động"]
+        thu[t] = thu.get(t, 0) + 1
+        if thu[t] > 1:
+            h["Tên hoạt động"] = f"{t} #{thu[t]}"
     # đối chiếu với bảng số tiết
     for mon, theo_lop in bang.items():
         for l, n in theo_lop.items():
@@ -233,8 +256,9 @@ def chuan_pc(pc: pd.DataFrame | None) -> pd.DataFrame:
             df[c] = None
     df["Số tiết"] = pd.to_numeric(df["Số tiết"], errors="coerce")
     df["Học chung"] = df["Học chung"].map(lambda v: str(v).strip().lower() in ("true", "1", "x", "có", "yes"))
-    for c in ("Giáo viên", "Môn", "Lớp"):
+    for c in ("Môn", "Lớp"):
         df[c] = df[c].map(_o)
+    df["Giáo viên"] = df["Giáo viên"].map(lambda v: noi_gv(tach_gv(v)))
     return df[COT_PC + [c for c in df.columns if c not in COT_PC]]
 
 
