@@ -188,3 +188,59 @@ def xuat_excel(kq: dict) -> bytes:
             kq["phong_chung"].to_excel(w, sheet_name="Phong_chung_khoi", index=False)
         kq["hoc_sinh"].to_excel(w, sheet_name="Hoc_sinh", index=False)
     return b.getvalue()
+
+
+def doc_dshs_nhom_mon(raw: pd.DataFrame) -> dict:
+    """File DSHS toàn trường kèm nhóm môn (VD DSHS_NHÓM_MÔN.xlsx): Lớp (năm học mới) · Họ và tên · các cột môn lựa
+    chọn (Địa, GDKTPL, Hóa, Sinh… — ô có chữ = học môn đó) · Môn thi TN (khối 12, VD 'Lý - Anh').
+    -> {"tat_ca": (Mã HS, Họ và tên, Lớp), "lua_chon": (SBD, Họ và tên (không bắt buộc), Lớp, Môn thi),
+        "tot_nghiep": (Mã HS, Họ và tên, Lớp, Môn thi, Môn lựa chọn), "ghi_chu": [...]}"""
+    raw = raw.dropna(how="all").dropna(axis=1, how="all")
+    raw.columns = range(raw.shape[1])
+    dau = None
+    for i in range(min(len(raw), 20)):
+        hang = [tn.khoa(x) for x in raw.iloc[i].tolist()]
+        if any(h in ("hovaten", "hoten") for h in hang) and any(h.startswith("lop") for h in hang):
+            dau = i
+            break
+    if dau is None:
+        raise ValueError("Không tìm thấy dòng tiêu đề có 'Họ và tên' và 'Lớp'.")
+    tieu = [" ".join(str(x).split()) if not tn._o_trong(x) else "" for x in raw.iloc[dau].tolist()]
+    k = [tn.khoa(t) for t in tieu]
+    c_ten = next(j for j, h in enumerate(k) if h in ("hovaten", "hoten"))
+    ung_lop = [j for j, h in enumerate(k) if h.startswith("lop") and "cu" not in h.replace("lop", "", 1)[:3]]
+    ung_lop = ung_lop or [j for j, h in enumerate(k) if h.startswith("lop")]
+    c_lop = ung_lop[-1]
+    c_tn = next((j for j, h in enumerate(k) if "thitn" in h or "totnghiep" in h), None)
+    c_ma = next((j for j, h in enumerate(k) if h in ("mahs", "mahocsinh", "madinhdanh", "mavnedu", "mshs")), None)
+    mon_biet = set(tn._TEN_MON.values())
+    c_mon = {j: tn.chuan_mon(t) for j, t in enumerate(tieu)
+             if t and j not in (c_ten, c_lop, c_tn, c_ma) and tn.chuan_mon(t) in mon_biet}
+
+    def _lop(v):
+        if tn._o_trong(v):
+            return ""
+        if isinstance(v, float):
+            return f"{v:g}"
+        return str(v).strip()
+    tat_ca, lua_chon, tot_nghiep = [], [], []
+    for i in range(dau + 1, len(raw)):
+        r = raw.iloc[i]
+        ten, lop = ("" if tn._o_trong(r[c_ten]) else " ".join(str(r[c_ten]).split())), _lop(r[c_lop])
+        if not ten or not lop or khoi_cua(lop) is None:
+            continue
+        ma = "" if c_ma is None or tn._o_trong(r[c_ma]) else str(r[c_ma]).strip()
+        lc = [m for j, m in c_mon.items() if not tn._o_trong(r[j]) and str(r[j]).strip()]
+        tat_ca.append({COT_MA: ma, COT_TEN: ten, COT_LOP: lop})
+        if lc:
+            lua_chon.append({"SBD": ma, "Họ và tên (không bắt buộc)": ten, "Lớp": lop, "Môn thi": ", ".join(lc)})
+        if khoi_cua(lop) == 12:
+            mon_tn = tn.tach_mon(r[c_tn]) if c_tn is not None else []
+            tot_nghiep.append({tn.COT_MA: ma, tn.COT_TEN: ten, tn.COT_LOP: lop, tn.COT_MON: ", ".join(mon_tn),
+                               tn.COT_LC: ", ".join(lc)})
+    gc = [f"{len(tat_ca)} học sinh · {len(lua_chon)} em có môn lựa chọn ({', '.join(c_mon.values()) or 'không thấy cột môn'})"
+          f" · {len(tot_nghiep)} em khối 12" + (f" (cột thi TN: '{tieu[c_tn]}')" if c_tn is not None else "") +
+          f" · cột lớp dùng: '{tieu[c_lop]}'."]
+    return {"tat_ca": pd.DataFrame(tat_ca, columns=COT_CHUAN),
+            "lua_chon": pd.DataFrame(lua_chon, columns=["SBD", "Họ và tên (không bắt buộc)", "Lớp", "Môn thi"]),
+            "tot_nghiep": pd.DataFrame(tot_nghiep, columns=tn.COT_CHUAN + [tn.COT_LC]), "ghi_chu": gc}
