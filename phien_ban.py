@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.31.0"
+PHIEN_BAN = "2.31.1"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.31.1", "10/12/2026", ["Ràng buộc: trùng giờ thì 1 phòng chỉ 1 môn thi — xếp môn lựa chọn tự tránh mọi phòng đang bận TRÙNG GIỜ (thi tại lớp, Toán – Văn, môn lựa chọn khối khác; xét theo giờ có mặt → kết thúc, không chỉ cùng ca); tab 📋 Tổng hợp kiểm tra và liệt kê các phòng bị 2 môn trùng giờ."]),
     ("2.31.0", "10/12/2026", ["Tab mới 📋 Tổng hợp SBD & phòng (Xếp phòng thi): mỗi học sinh 1 dòng — SBD, họ tên, lớp và phòng thi của TỪNG môn theo lịch, gom từ Thi tại lớp, Toán – Văn chung khối, Môn lựa chọn; xem theo lớp; tải Excel in A4 ngang (toàn trường + mỗi lớp 1 sheet)."]),
     ("2.30.3", "09/12/2026", ["Mẫu lịch kiểm tra từng lớp: thay cả cụm logo + tên trường (bản mờ trong ảnh nền) bằng logo gốc nét của trường; bỏ phần tải logo lên."]),
     ("2.30.2", "09/12/2026", ["Tab 📚 Môn lựa chọn chỉ còn 3 module khối 10 · 11 · 12: bỏ phần xếp thủ công chung mọi khối (DS học sinh / môn thi / phòng thi cũ), bỏ bảng buổi thi gộp khối và 2 nút điền môn / tạo phòng cũ ở ô nhập DSHS."]),

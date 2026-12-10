@@ -4127,6 +4127,62 @@ def module_thi_chung_khoi():
                 st.dataframe(hs_p, hide_index=True, width="stretch", height=min(35 * len(hs_p) + 40, 470))
 
 
+def phong_ban_theo_gio(bo_lc_khoi: int | None = None, co_lc: bool = True) -> list[tuple]:
+    """Mọi phòng đang dùng theo lịch: [(ngày dd/mm/yyyy, phút có mặt, phút kết thúc, phòng, môn, nguồn)] từ
+    🏫 Thi tại lớp, 🔀 Toán – Văn chung khối, 📚 Môn lựa chọn (bỏ khối bo_lc_khoi — khối đang xếp lại)."""
+    ss = st.session_state
+    lich = ss.get("lich_kt")
+    if not isinstance(lich, pd.DataFrame) or lich.empty:
+        return []
+    buoi = []
+    for _, r in lich.iterrows():
+        m = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
+        bd, kt = lk.phut(_chuoi_o(r["Có mặt"]) or _chuoi_o(r["Bắt đầu"])), lk.phut(_chuoi_o(r["Kết thúc"]))
+        if not m or bd is None or kt is None:
+            continue
+        ks = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
+                          .replace("THPT (10–12)", "THPT"))
+        buoi.append((m.group(0), bd, kt, _chuoi_o(r["Môn"]), ks))
+    ra = []
+    tv = ss.get("tv_kq") or {}
+    khoi_tv = {k for g in tv.values() if g for k in g.get("khoi", [])}
+    tl = ss.get("tl_kq")
+    if tl and isinstance(tl.get("phong"), pd.DataFrame) and not tl["phong"].empty:
+        kh = ss.get("tl_ke_hoach")
+        chung = ({int(r["Khối"]): el.tach_ds_mon(r["Môn thi chung toàn khối"]) for _, r in kh.iterrows()
+                  if str(r["Khối"]).strip().isdigit()} if isinstance(kh, pd.DataFrame) else {})
+        mon_tl = {int(k): v for k, v in (ss.get("tl_kq_mon") or {}).items()}
+        pc = tl.get("phong_chung")
+        for ngay, bd, kt, mon, ks in buoi:
+            for k in ks:
+                if any(el._km(x) == el._km(mon) for x in mon_tl.get(k, [])):
+                    for p in tl["phong"][tl["phong"]["Khối"] == k]["Phòng"]:
+                        ra.append((ngay, bd, kt, str(p), mon, f"Tại lớp K{k}"))
+                elif (k not in khoi_tv and isinstance(pc, pd.DataFrame) and not pc.empty
+                      and any(el._km(x) == el._km(mon) for x in chung.get(k, []))):
+                    for p in pc[pc["Khối"] == k]["Phòng"].unique():
+                        ra.append((ngay, bd, kt, str(p), mon, f"Chung khối K{k}"))
+    for g in tv.values():
+        if not g or not isinstance(g.get("kq", {}).get("phong"), pd.DataFrame):
+            continue
+        ph = g["kq"]["phong"]
+        for ngay, bd, kt, mon, ks in buoi:
+            if any(el._km(x) == el._km(mon) for x in g["mon"]):
+                for _, p in ph[ph["Khối"].isin(ks)].iterrows():
+                    ra.append((ngay, bd, kt, str(p["Phòng"]), mon, f"Toán–Văn K{p['Khối']}"))
+    lc = ss.get("lcl_kq")
+    if co_lc and lc and not lc["phong"].empty:
+        gio = {(n, el._km(m), k): (s, e) for n, s, e, m, ks in buoi for k in ks}
+        for _, p in lc["phong"].iterrows():
+            if bo_lc_khoi is not None and int(p["Khối"]) == int(bo_lc_khoi):
+                continue
+            se = gio.get((str(p["Ngày"]), el._km(p["Môn"]), int(p["Khối"])))
+            if se:
+                ra.append((str(p["Ngày"]), se[0], se[1], str(p["Phòng"]), p["Môn"],
+                           f"Môn lựa chọn K{p['Khối']}"))
+    return ra
+
+
 def module_tong_hop_thi():
     """Bảng tổng quát sau khi xếp xong: mỗi học sinh — SBD, lớp và phòng thi của TỪNG môn (theo lịch), gom từ
     🏫 Thi tại lớp, 🔀 Toán – Văn chung khối, 📚 Môn lựa chọn."""
@@ -4185,6 +4241,13 @@ def module_tong_hop_thi():
         else:
             trang_thai.append("⬜ Môn lựa chọn: chưa xếp")
         st.markdown(" · ".join(trang_thai))
+        trung = el.kiem_tra_trung_phong(phong_ban_theo_gio())
+        if trung.empty:
+            st.success("✅ Không có phòng nào bị 2 môn thi trùng giờ.")
+        else:
+            st.error(f"⛔ {len(trung)} trường hợp 1 phòng có 2 môn thi TRÙNG GIỜ — đổi tên phòng / xếp lại ở tab tương "
+                     "ứng (môn lựa chọn xếp lại sẽ tự tránh các phòng đang bận):")
+            st.dataframe(trung, hide_index=True, width="stretch")
         bang = el.tong_hop_phong_thi(hs, sbd_chung_ky_thi(), mon_theo_khoi, nguon)
         if bang.empty:
             st.info("Chưa có học sinh.")
@@ -4227,7 +4290,9 @@ def module_lc_theo_lich():
                          "ca": f"{r['Buổi']} {r['Có mặt']}".strip(), "gio": f"{r['Có mặt']}–{r['Kết thúc']}",
                          "khoi": lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace(
                              "THCS (6–9)", "THCS").replace("THPT (10–12)", "THPT")),
-                         "so_phong": int(so) if pd.notna(so) else 0})
+                         "so_phong": int(so) if pd.notna(so) else 0,
+                         "bd": lk.phut(_chuoi_o(r["Có mặt"]) or _chuoi_o(r["Bắt đầu"])),
+                         "kt": lk.phut(_chuoi_o(r["Kết thúc"]))})
     with the_khung():
         section_header("📅", "Xếp môn lựa chọn theo lịch — 3 module riêng khối 10 · 11 · 12",
                        "<ul><li>Mỗi khối 1 thẻ riêng: xếp, xem, in riêng; phòng khối khác đã dùng cùng giờ được bỏ qua."
@@ -4305,7 +4370,8 @@ def module_lc_theo_lich():
                         hs_lc, sbd_chung_ky_thi(), buoi, int(cap),
                         phong_uu_tien={k: [x.strip() for x in re.split(r"[,;\n]", uu_txt) if x.strip()]},
                         khoi_chi=[k], phong_lop=phong_lop if theo_lop else None,
-                        tn_map=tn_map if tach_tn else None, da_dung_ngoai=da_dung)
+                        tn_map=tn_map if tach_tn else None, da_dung_ngoai=da_dung,
+                        ban_ngoai=[x[:4] for x in phong_ban_theo_gio(bo_lc_khoi=k)])
                     ds_kq = [v for v in ss.lcl_kq_khoi.values() if v is not None]
                     ss.lcl_kq = el.doi_ten_phong_lc({"phong": pd.concat([v["phong"] for v in ds_kq], ignore_index=True),
                                                      "hoc_sinh": pd.concat([v["hoc_sinh"] for v in ds_kq],
