@@ -284,8 +284,21 @@ def gan_sbd_theo_thu_tu(ds: list, sbd_map: dict) -> dict:
     return ra
 
 
+def tron_lop_thu_tu(ds: list, lop_cua) -> list:
+    """Xếp xen kẽ các lớp (lấy lần lượt 1 em mỗi lớp, giữ thứ tự trong lớp) -> chia phòng liên tiếp thì mỗi phòng
+    có nhiều lớp."""
+    theo: dict = {}
+    for x in ds:
+        theo.setdefault(lop_cua(x), []).append(x)
+    nhom = sorted(theo.values(), key=len, reverse=True)
+    ra = []
+    for j in range(max((len(g) for g in nhom), default=0)):
+        ra += [g[j] for g in nhom if j < len(g)]
+    return ra
+
+
 def xep_chung_khoi(hs: pd.DataFrame, sbd_map: dict, ds_khoi: list[int], so_phong: int = 0, suc_chua: int = 24,
-                   ten_phong: str = "Phòng", so_dau: int = 1) -> dict:
+                   ten_phong: str = "Phòng", so_dau: int = 1, tron_lop: bool = False) -> dict:
     """Môn thi CHUNG toàn khối (VD Toán, Ngữ văn khối 9 + 12 cùng giờ): trộn lớp trong khối, theo SBD; các khối thi
     cùng lúc dùng dãy phòng nối tiếp (không trùng phòng).
     so_phong > 0: tổng số phòng theo lịch, chia cho các khối theo tỉ lệ học sinh; = 0: theo sức chứa.
@@ -315,13 +328,15 @@ def xep_chung_khoi(hs: pd.DataFrame, sbd_map: dict, ds_khoi: list[int], so_phong
     rong = max(2, len(str(int(so_dau) + sum(phong_k.values()))))
     for k in sorted(n_k):
         idx = sorted(hs.index[hs["Khối"] == k], key=lambda i: str(gan.get(i, "")))
+        if tron_lop:   # mỗi phòng nhiều lớp (trong phòng vẫn theo SBD)
+            idx = tron_lop_thu_tu(idx, lambda i: hs.at[i, COT_LOP])
         np_ = phong_k[k]
         co = [len(idx) // np_ + (1 if j < len(idx) % np_ else 0) for j in range(np_)]
         dau = 0
         for n in co:
             ten = f"{ten_phong} {str(so).zfill(rong)}"
             so += 1
-            phan = idx[dau:dau + n]
+            phan = sorted(idx[dau:dau + n], key=lambda i: str(gan.get(i, "")))
             dau += n
             dong_p.append({"Phòng": ten, "Khối": k, "Sĩ số": n, "SBD từ": gan.get(phan[0], "") if phan else "",
                            "SBD đến": gan.get(phan[-1], "") if phan else ""})
@@ -375,7 +390,7 @@ def chia_phong_theo_ti_le(n_k: dict, so_phong: int) -> dict:
 def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], suc_chua: int = 24,
                      ten_phong: str = "Phòng", phong_uu_tien: dict | None = None, khoi_chi: list | None = None,
                      phong_lop: dict | None = None, tn_map: dict | None = None, da_dung_ngoai: dict | None = None,
-                     ban_ngoai: list | None = None, gop_2_mon: bool = False) -> dict:
+                     ban_ngoai: list | None = None, gop_2_mon: bool = False, tron_lop: bool = False) -> dict:
     """Môn lựa chọn thi THEO TỪNG KHỐI theo lịch. hs_lc: (Họ và tên, Lớp, Môn thi 'Địa lí, Hóa học').
     ds_buoi: [{"mon", "ngay", "ca", "khoi": [10, 11, 12], "so_phong": N (0 = theo sức chứa)}].
     Mỗi buổi: học sinh từng khối thi môn đó -> phòng riêng của khối (số phòng lịch chia theo tỉ lệ HS của các khối
@@ -479,9 +494,12 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
         ten_ds = [_lay_phong(ds_uu if theo_lop else uu.get(k, []), b["ngay"], b["ca"], b.get("bd"), b.get("kt"))
                   for _ in range(np_)]
         co = [len(ds) // np_ + (1 if j < len(ds) % np_ else 0) for j in range(np_)]
+        if tron_lop and np_ > 1:   # mỗi phòng nhiều lớp (gộp 2 môn thì vẫn giữ từng môn liền nhau)
+            ds = [x for m_ in dict.fromkeys(m for _, m in ds)
+                  for x in tron_lop_thu_tu([y for y in ds if y[1] == m_], lambda y: hs.at[y[0], "Lớp"])]
         dau = 0
         for ten, n in zip(ten_ds, co):
-            phan = ds[dau:dau + n]
+            phan = sorted(ds[dau:dau + n], key=lambda y: (y[1], str(gan.get(y[0], ""))))
             dau += n
             mon_p = " + ".join(dict.fromkeys(m for _, m in phan))
             dong_p.append({"Khối": k, "Môn": mon_p, "Nhóm": g, "Ngày": b["ngay"], "Ca": b["ca"], "Phòng": ten,
@@ -646,3 +664,30 @@ def kiem_tra_trung_phong(ban: list[tuple]) -> pd.DataFrame:
                                  "Môn 1": f"{a_[4]} ({g(a_[1])}–{g(a_[2])}, {a_[5]})",
                                  "Môn 2": f"{b_[4]} ({g(b_[1])}–{g(b_[2])}, {b_[5]})"})
     return pd.DataFrame(dong, columns=["Ngày", "Phòng", "Môn 1", "Môn 2"]).drop_duplicates()
+
+
+def xao_tron_cho_ngoi(trang: list[dict], hat_giong: int = 1, so_cot: int = 4) -> list[dict]:
+    """Sơ đồ XÁO TRỘN: mỗi phòng xếp ngẫu nhiên (theo hạt giống — bấm xáo lại thì đổi) sao cho học sinh CÙNG LỚP
+    hạn chế ngồi cạnh nhau (trái / phải / trước / sau). Danh sách phòng vẫn theo SBD; chỉ đổi thứ tự trên sơ đồ."""
+    import random
+    so_cot = max(int(so_cot), 1)
+    ra = []
+    for i_p, t in enumerate(trang):
+        rng = random.Random(int(hat_giong) * 10007 + i_p)
+        theo: dict = {}
+        for h in t.get("hs", []):
+            theo.setdefault(str(h[2]), []).append(h)
+        for g in theo.values():
+            rng.shuffle(g)
+        cho = []
+        while any(theo.values()):
+            vi = len(cho)
+            trai = cho[vi - 1][2] if vi % so_cot and cho else None
+            truoc = cho[vi - so_cot][2] if vi >= so_cot else None
+            con = [l for l, g in theo.items() if g]
+            tot = [l for l in con if l != str(trai) and l != str(truoc)] or [l for l in con if l != str(trai)] or con
+            lon = max(len(theo[l]) for l in tot)
+            l_ = rng.choice([l for l in tot if len(theo[l]) >= lon - 1])
+            cho.append(theo[l_].pop())
+        ra.append({**t, "hs": cho, "xao_tron": True})
+    return ra

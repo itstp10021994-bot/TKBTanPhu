@@ -77,7 +77,8 @@ class _hoan:
         self.f, self.a, self.k = f, a, k
 
     def giai(self):
-        return self.f(*self.a, **self.k)
+        g = lambda x: x.giai() if isinstance(x, _hoan) else x   # noqa: E731 — giải lồng nhau
+        return self.f(*[g(x) for x in self.a], **{k: g(v) for k, v in self.k.items()})
 
 
 def _luoi(f, *a, **k):
@@ -87,6 +88,30 @@ def _luoi(f, *a, **k):
         k2 = {kk: (v.giai() if isinstance(v, _hoan) else v) for kk, v in k.items()}
         return f(*a2, **k2)
     return chay if _TAI_THEO_YEU_CAU else chay()
+
+
+def _so_do_xao(trang):
+    """Trang cho sơ đồ chỗ ngồi: bật 'Xáo trộn chỗ ngồi' thì xáo (học sinh cùng lớp không ngồi cạnh nhau)."""
+    ss = st.session_state
+    if not ss.get("exam_xao", True):
+        return trang
+    return _hoan(el.xao_tron_cho_ngoi, trang, int(ss.get("exam_hat", 1) or 1), int(ss.get("tn_so_cot", 4) or 4))
+
+
+def khung_xao_tron():
+    """Tuỳ chọn chung mọi tab thi: trộn lớp giữa các phòng + xáo trộn chỗ ngồi trên sơ đồ."""
+    ss = st.session_state
+    with st.container(border=True):
+        c1, c2, c3, c4 = st.columns([3, 3, 2, 2], vertical_alignment="center")
+        c1.toggle("🔀 Trộn lớp giữa các phòng", value=True, key="exam_tron_lop",
+                  help="Toán – Văn chung khối, môn lựa chọn: mỗi phòng có học sinh nhiều lớp (lấy xen kẽ từng lớp); "
+                       "trong phòng danh sách vẫn theo SBD. Áp dụng khi bấm Xếp.")
+        c2.toggle("🎲 Xáo trộn chỗ ngồi trên sơ đồ", value=True, key="exam_xao",
+                  help="Sơ đồ chỗ ngồi mọi tab: xếp ngẫu nhiên, học sinh cùng lớp không ngồi cạnh nhau (trái/phải/"
+                       "trước/sau). Danh sách phòng vẫn theo SBD.")
+        if c3.button("🎲 Xáo lại", width="stretch", key="exam_xao_lai", disabled=not ss.get("exam_xao", True)):
+            ss["exam_hat"] = int(ss.get("exam_hat", 1) or 1) + 1
+        c4.caption(f"Mã xáo: **{int(ss.get('exam_hat', 1) or 1)}**")
 
 
 def excel_nhieu_sheet(bang: dict) -> bytes:
@@ -3546,12 +3571,12 @@ def _buoc_xuat(kq_tc, kq_tv):
         with z1:
             ok = kq_tc is not None and not kq_tc["phong"].empty
             st.download_button("🪑 Sơ đồ — Môn tự chọn", width="stretch", disabled=not ok,
-                               data=_luoi(tn.xuat_so_do, _hoan(tn.trang_tu_chon, kq_tc), **_sd, **_td) if ok else b"",
+                               data=_luoi(tn.xuat_so_do, _so_do_xao(_hoan(tn.trang_tu_chon, kq_tc)), **_sd, **_td) if ok else b"",
                                file_name="so_do_cho_ngoi_mon_tu_chon.xlsx", key="dl_tn_sodo_tc", mime=xlsx, on_click="ignore")
         with z2:
             ok_tv = kq_tv is not None and not kq_tv["phong"].empty
             st.download_button("🪑 Sơ đồ — Toán – Ngữ văn", width="stretch", disabled=not ok_tv,
-                               data=_luoi(tn.xuat_so_do, _hoan(tn.trang_toan_van, kq_tv), **_sd, **_td) if ok_tv else b"",
+                               data=_luoi(tn.xuat_so_do, _so_do_xao(_hoan(tn.trang_toan_van, kq_tv)), **_sd, **_td) if ok_tv else b"",
                                file_name="so_do_cho_ngoi_toan_van.xlsx", key="dl_tn_sodo_tv", mime=xlsx, on_click="ignore")
     with the_khung():
         section_header("5b", "Bảng tổng hợp (Excel)", "Danh sách theo phòng, theo lớp, thống kê môn — để kiểm tra, "
@@ -4179,7 +4204,8 @@ def module_thi_chung_khoi():
             x1_, x2_ = st.columns([2, 1])
             if x1_.button(f"🔀 Xếp phòng Toán – Văn khối {khoa_g}", type="primary", width="stretch", key=f"tv_xep_{khoa_g}"):
                 ss.tv_kq[khoa_g] = {"kq": el.doi_ten_phong(
-                    el.xep_chung_khoi(hs, sbd, g["khoi"], int(so_phong), int(cap), ten_p, int(so_dau)), ten_list),
+                    el.xep_chung_khoi(hs, sbd, g["khoi"], int(so_phong), int(cap), ten_p, int(so_dau),
+                                      tron_lop=bool(ss.get("exam_tron_lop", True))), ten_list),
                     "mon": list(dict.fromkeys(g["mon"])), "khoi": g["khoi"]}
             if x2_.button("✏️ Áp dụng tên phòng", width="stretch", key=f"tv_ten_ap_{khoa_g}",
                           disabled=not ss.tv_kq.get(khoa_g),
@@ -4195,7 +4221,7 @@ def module_thi_chung_khoi():
             d1, d2, d3 = st.columns(3)
             d1.download_button("🧾 Danh sách phòng (mẫu in)", _luoi(tn.xuat_mau_phong, _hoan(el.trang_in_chung_khoi, kq_g["kq"], kq_g["mon"]), *_td), f"phong_thi_chung_khoi_{khoa_g}.xlsx", xlsx,
                 type="primary", width="stretch", key=f"tv_dl_mau_{khoa_g}", on_click="ignore")
-            d2.download_button("🪑 Sơ đồ chỗ ngồi", _luoi(tn.xuat_so_do, _hoan(el.trang_in_chung_khoi, kq_g["kq"], kq_g["mon"]), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), f"so_do_chung_khoi_{khoa_g}.xlsx", xlsx, width="stretch",
+            d2.download_button("🪑 Sơ đồ chỗ ngồi", _luoi(tn.xuat_so_do, _so_do_xao(_hoan(el.trang_in_chung_khoi, kq_g["kq"], kq_g["mon"])), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), f"so_do_chung_khoi_{khoa_g}.xlsx", xlsx, width="stretch",
                 key=f"tv_dl_sd_{khoa_g}", on_click="ignore")
             d3.download_button("📊 Excel phòng + học sinh",
                                _luoi(excel_nhieu_sheet, {"Phong": ph, "Hoc_sinh": kq_g["kq"]["hoc_sinh"]}), f"chung_khoi_{khoa_g}.xlsx", xlsx,
@@ -4471,7 +4497,8 @@ def module_lc_theo_lich():
                         phong_uu_tien={k: [x.strip() for x in re.split(r"[,;\n]", uu_txt) if x.strip()]},
                         khoi_chi=[k], phong_lop=phong_lop if theo_lop else None,
                         tn_map=tn_map if tach_tn else None, da_dung_ngoai=da_dung,
-                        ban_ngoai=[x[:4] for x in phong_ban_theo_gio(bo_lc_khoi=k)], gop_2_mon=gop2)
+                        ban_ngoai=[x[:4] for x in phong_ban_theo_gio(bo_lc_khoi=k)], gop_2_mon=gop2,
+                        tron_lop=bool(ss.get("exam_tron_lop", True)))
                     ds_kq = [v for v in ss.lcl_kq_khoi.values() if v is not None]
                     ss.lcl_kq = el.doi_ten_phong_lc({"phong": pd.concat([v["phong"] for v in ds_kq], ignore_index=True),
                                                      "hoc_sinh": pd.concat([v["hoc_sinh"] for v in ds_kq],
@@ -4491,7 +4518,7 @@ def module_lc_theo_lich():
                 d1.download_button(f"🧾 Mẫu in phòng thi khối {k}", _luoi(tn.xuat_mau_phong, _hoan(el.trang_in_lc, kq, k), *_td),
                                    f"mon_lua_chon_khoi_{k}_mau_in.xlsx", xlsx, type="primary", width="stretch",
                                    key=f"lcl_mau_{k}", on_click="ignore")
-                d2.download_button(f"🪑 Sơ đồ chỗ ngồi khối {k}", _luoi(tn.xuat_so_do, _hoan(el.trang_in_lc, kq, k), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), f"mon_lua_chon_khoi_{k}_so_do.xlsx", xlsx, width="stretch", key=f"lcl_sd_{k}", on_click="ignore")
+                d2.download_button(f"🪑 Sơ đồ chỗ ngồi khối {k}", _luoi(tn.xuat_so_do, _so_do_xao(_hoan(el.trang_in_lc, kq, k)), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), f"mon_lua_chon_khoi_{k}_so_do.xlsx", xlsx, width="stretch", key=f"lcl_sd_{k}", on_click="ignore")
                 d3.download_button(f"📊 Danh sách khối {k} (Excel)",
                                    _luoi(excel_nhieu_sheet, {"Phong": ph_k, "Hoc_sinh": hs_k.sort_values(
                                        ["Môn", "Phòng", "SBD"])}), f"mon_lua_chon_khoi_{k}.xlsx", xlsx,
@@ -4636,7 +4663,7 @@ def module_thi_tai_lop():
                            width="stretch", key="tl_dl_xls", on_click="ignore")
         d2.download_button("🧾 Danh sách phòng tại lớp", _luoi(tn.xuat_mau_phong, _hoan(el.trang_in, kq, mon_in), *_td, ngang=max([len(v) for v in mon_in.values()] + [0]) > 2),
                            "danh_sach_phong_thi_tai_lop.xlsx", xlsx, type="primary", width="stretch", key="tl_dl_mau", on_click="ignore")
-        d3.download_button("🪑 Sơ đồ chỗ ngồi", _luoi(tn.xuat_so_do, _hoan(el.trang_in, kq, mon_in), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]),
+        d3.download_button("🪑 Sơ đồ chỗ ngồi", _luoi(tn.xuat_so_do, _so_do_xao(_hoan(el.trang_in, kq, mon_in)), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]),
                            "so_do_thi_tai_lop.xlsx", xlsx, width="stretch", key="tl_dl_sd", on_click="ignore")
         if co_chung:
             st.info("🔀 Môn thi chung toàn khối (VD Toán, Ngữ văn khối 9, 12) xếp ở tab **🔀 Toán – Văn (thi chung khối)** "
@@ -4695,7 +4722,7 @@ def _the_lc_rieng(sbd_chung):
             x1.download_button("🧾 Danh sách phòng — môn lựa chọn thi riêng", _luoi(tn.xuat_mau_phong, _hoan(tn.trang_lc_rieng, kq), *_td),
                                "danh_sach_phong_mon_lua_chon_rieng.xlsx", xlsx, type="primary", width="stretch",
                                key="dl_tn_lc_mau", on_click="ignore")
-            x2.download_button("🪑 Sơ đồ chỗ ngồi — môn lựa chọn", _luoi(tn.xuat_so_do, _hoan(tn.trang_lc_rieng, kq), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), "so_do_mon_lua_chon_rieng.xlsx", xlsx, width="stretch", key="dl_tn_lc_sd", on_click="ignore")
+            x2.download_button("🪑 Sơ đồ chỗ ngồi — môn lựa chọn", _luoi(tn.xuat_so_do, _so_do_xao(_hoan(tn.trang_lc_rieng, kq)), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), "so_do_mon_lua_chon_rieng.xlsx", xlsx, width="stretch", key="dl_tn_lc_sd", on_click="ignore")
         with st.expander(f"Đối chiếu từng học sinh ({len(dc)})"):
             st.dataframe(dc, hide_index=True, width="stretch", height=360)
 
@@ -6035,6 +6062,7 @@ elif module == "🪑 Xếp Phòng Thi":
 
     if LA_ADMIN:
         khung_nhap_dshs_nhom_mon()
+        khung_xao_tron()
         _tab_lich, _tab_tai_lop, _tab_chung, _tab_thi_ky, _tab_th, _tab_tn = st.tabs([
             "📅 Lịch kiểm tra", "🏫 Thi tại lớp (theo khối)", "🔀 Toán – Văn (thi chung khối)",
             "📚 Môn lựa chọn (khối 10 · 11 · 12)", "📋 Tổng hợp SBD & phòng", "🎓 Thi thử tốt nghiệp (khối 12)"])

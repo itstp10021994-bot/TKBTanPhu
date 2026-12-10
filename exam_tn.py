@@ -1198,10 +1198,11 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
 # ---------------------------------------------------------------------
 # SƠ ĐỒ CHỖ NGỒI (thi tốt nghiệp): xếp theo SBD, trái → phải, hàng gần bảng trước
 # ---------------------------------------------------------------------
-def luoi_cho_ngoi(hs: list, so_cot: int) -> list[list]:
-    """hs: [(sbd, họ tên, lớp, {môn thi})] -> các hàng ghế (mỗi ô 1 học sinh hoặc None)."""
+def luoi_cho_ngoi(hs: list, so_cot: int, giu_thu_tu: bool = False) -> list[list]:
+    """hs: [(sbd, họ tên, lớp, {môn thi})] -> các hàng ghế (mỗi ô 1 học sinh hoặc None).
+    giu_thu_tu: giữ thứ tự đã xáo trộn (không sắp theo SBD)."""
     so_cot = max(int(so_cot), 1)
-    ds = sorted(hs, key=lambda h: str(h[0]))
+    ds = list(hs) if giu_thu_tu else sorted(hs, key=lambda h: str(h[0]))
     hang = [list(ds[i:i + so_cot]) for i in range(0, len(ds), so_cot)]
     if hang:
         hang[-1] += [None] * (so_cot - len(hang[-1]))
@@ -1261,7 +1262,7 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
         x.fill = PatternFill("solid", fgColor="FF22385E")
         ws.row_dimensions[rb].height = 22
         rr = rb + 2
-        for hang in luoi_cho_ngoi(t["hs"], so_cot):   # mỗi ô CHỈ ghi số báo danh
+        for hang in luoi_cho_ngoi(t["hs"], so_cot, giu_thu_tu=bool(t.get("xao_tron"))):   # mỗi ô CHỈ ghi SBD
             for k, o in enumerate(hang):
                 x = ws.cell(rr, 2 + 2 * k, str(o[0]) if o else None)
                 x.alignment, x.font = giua, tnr(16, True)
@@ -1271,8 +1272,9 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
             ws.row_dimensions[rr].height = 34
             ws.row_dimensions[rr + 1].height = 10   # lối đi giữa các hàng
             rr += 2
-        ws.cell(rr, 2, f"Tổng: {len(t['hs'])} thí sinh  ·  xếp theo số báo danh, từ trái sang phải, hàng gần bảng trước"
-                ).font = tnr(10, i=True)
+        ws.cell(rr, 2, f"Tổng: {len(t['hs'])} thí sinh  ·  " + (
+            "chỗ ngồi xáo trộn (học sinh cùng lớp không ngồi cạnh nhau), hàng gần bảng trước" if t.get("xao_tron")
+            else "xếp theo số báo danh, từ trái sang phải, hàng gần bảng trước")).font = tnr(10, i=True)
         ws.row_breaks.append(Break(id=rr + 1))
         khoi.append((r, rr + 1))
         r = rr + 2
