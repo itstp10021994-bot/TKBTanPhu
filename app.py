@@ -3715,7 +3715,7 @@ _THU_VN = ["THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "TH
 _THU_EN = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
 
 
-def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
+def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None) -> list[dict]:
     """Lịch kiểm tra gọn từng lớp: mỗi buổi thi của lớp = thứ + giờ làm bài + môn (môn lựa chọn chỉ khi lớp học môn
     đó; các môn thi cùng giờ gộp 1 thẻ); các môn kiểm tra tại lớp theo TKB ghi ở phần ghi chú."""
     import datetime as _dt
@@ -3746,9 +3746,11 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
         lc_khoi.setdefault(el.khoi_cua(l), set()).update(s_)
     # ghi chú: môn kiểm tra tại lớp theo TKB (như file lịch)
     ghi = []
+    kt_ngay = set()
     if isinstance(tl, pd.DataFrame) and not tl.empty:
         for _, r in tl.iterrows():
             ngay = lk.khoang_ngay(r.iloc[0])
+            kt_ngay |= set(ngay)
             tg = (f"từ ngày {ngay[0]:%d/%m} đến ngày {ngay[-1]:%d/%m/%Y}" if len(ngay) > 1
                   else f"ngày {ngay[0]:%d/%m/%Y}" if ngay else str(r.iloc[0]))
             ghi.append(f"Ghi chú: Môn {str(r.iloc[-1]).strip()}: kiểm tra tại lớp theo thời khoá biểu, {tg}.")
@@ -3758,7 +3760,11 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
         if d:
             buoi.append((d, r, lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace(
                 "THCS (6–9)", "THCS").replace("THPT (10–12)", "THPT")), hinh_thuc_buoi_thi(r)))
-    ngay_thi = sorted({d for d, *_ in buoi})   # các ngày thi của trường, liên tiếp, không chia tuần
+    # các tuần có ngày thi / ngày đặc biệt: mỗi tuần Thứ 2 → Thứ 6, các tuần xếp trên / dưới
+    import datetime as _dt
+    ndb = {d: v for d, v in (ngay_dac_biet or {}).items() if d}
+    moc = {d for d, *_ in buoi} | set(ndb)
+    tuan_ds = sorted({d - _dt.timedelta(days=d.weekday()) for d in moc})
     trang = []
     for lop in ds_lop:
         khoi = el.khoi_cua(lop)
@@ -3780,15 +3786,18 @@ def trang_lich_lop(ds_lop: list[str]) -> list[dict]:
             else:
                 gop[k_] = {"gio": f"{bd} – {kt}", "mon": mon, "co_mat": _chuoi_o(r["Có mặt"]), "_d": d,
                            "_bd": lk.phut(bd) or 0}
-        if not gop:
+        if not gop and not ndb:
             continue
-        cot = []
-        for d in ngay_thi:
-            the = [{k: v[k] for k in ("gio", "mon", "co_mat")}
-                   for v in sorted(gop.values(), key=lambda v: v["_bd"]) if v["_d"] == d]
-            cot.append({"thu": _THU_VN[d.weekday()], "thu_en": _THU_EN[d.weekday()], "ngay": f"{d:%d/%m}",
-                        "the": the})
-        dai = [cot[i:i + 5] for i in range(0, len(cot), 5)]
+        dai = []
+        for t2 in tuan_ds:
+            cot = []
+            for d in (t2 + _dt.timedelta(days=i) for i in range(5)):
+                the = [{k: v[k] for k in ("gio", "mon", "co_mat")}
+                       for v in sorted(gop.values(), key=lambda v: v["_bd"]) if v["_d"] == d]
+                cot.append({"thu": _THU_VN[d.weekday()], "thu_en": _THU_EN[d.weekday()], "ngay": f"{d:%d/%m}",
+                            "the": the, "nghi": ndb.get(d, ""),
+                            "trong": "KT tại lớp theo TKB" if d in kt_ngay else "Học theo TKB"})
+            dai.append(cot)
         trang.append({"lop": lop, "dai": dai, "ghi_chu": ghi})
     return trang
 
@@ -3956,9 +3965,24 @@ def module_lich_kiem_tra():
         tieu = i1.text_input("Tiêu đề", "LỊCH KIỂM TRA CUỐI HKI", key="lkl_tieu_de")
         nam = i2.text_input("Năm học", _nam, key="lkl_nam")
         chon = i3.multiselect("Lớp (để trống = tất cả)", ds_lop_all, key="lkl_lop")
+        _d_cuoi = max((lk.ngay_cua(v) for v in lich["Ngày"] if lk.ngay_cua(v)), default=None)
+        _mac_dinh = ""
+        if _d_cuoi:   # mặc định: thứ 6 tuần thi cuối = HS nghỉ, GV chấm bài (nếu sau ngày thi cuối)
+            import datetime as _dt
+            _t6 = _d_cuoi - _dt.timedelta(days=_d_cuoi.weekday()) + _dt.timedelta(days=4)
+            _mac_dinh = f"{_t6:%d/%m/%Y}: Học sinh nghỉ – Giáo viên chấm bài thi" if _t6 > _d_cuoi else ""
+        ndb_txt = st.text_area("Ngày đặc biệt (mỗi dòng 'ngày: nội dung') — ghi 1 thẻ thay cho cả ngày",
+                               _mac_dinh, key="lkl_ndb", height=68)
+        ndb = {}
+        for dong_ in (ndb_txt or "").splitlines():
+            if ":" in dong_:
+                ng_, nd_ = dong_.split(":", 1)
+                d_ = lk.ngay_cua(ng_.strip()) or (lk.ngay_cua(f"{ng_.strip()}/{_d_cuoi.year}") if _d_cuoi else None)
+                if d_ and nd_.strip():
+                    ndb[d_] = nd_.strip()
         if st.button("🖨️ Tạo lịch kiểm tra từng lớp", type="primary", width="stretch", key="lkl_tao"):
             with st.spinner("Đang vẽ lịch từng lớp..."):
-                tr_ = trang_lich_lop(chon or ds_lop_all)
+                tr_ = trang_lich_lop(chon or ds_lop_all, ndb)
                 goc = Path(__file__).parent / "assets"
                 ss["_lkl_pdf"] = lk.pdf_lich_lop(tr_, str(goc / "mau_lich_kiem_tra.pdf"), str(goc / "DejaVuSans.ttf"),
                                                  str(goc / "DejaVuSans-Bold.ttf"), tieu, nam,
@@ -4176,7 +4200,7 @@ def phong_ban_theo_gio(bo_lc_khoi: int | None = None, co_lc: bool = True) -> lis
         for _, p in lc["phong"].iterrows():
             if bo_lc_khoi is not None and int(p["Khối"]) == int(bo_lc_khoi):
                 continue
-            se = gio.get((str(p["Ngày"]), el._km(p["Môn"]), int(p["Khối"])))
+            se = gio.get((str(p["Ngày"]), el._km(str(p["Môn"]).split(" + ")[0]), int(p["Khối"])))
             if se:
                 ra.append((str(p["Ngày"]), se[0], se[1], str(p["Phòng"]), p["Môn"],
                            f"Môn lựa chọn K{p['Khối']}"))
@@ -4357,6 +4381,11 @@ def module_lc_theo_lich():
                                              "phòng riêng. Cần cột Môn thi TN trong DSHS nhóm môn.")
                     if not tn_map:
                         st.caption("⚠️ Chưa có môn thi TN của học sinh khối 12 (cột *Môn thi TN* trong DSHS nhóm môn).")
+                gop2 = st.toggle("🔗 Cho phép gộp 2 môn thi CÙNG GIỜ vào 1 phòng (khi bớt được phòng)", value=False,
+                                 key=f"lcl_gop_{k}",
+                                 help="VD Địa lí 30 em + Sinh học 9 em thi cùng giờ: thay vì 3 phòng, gộp thành phòng "
+                                      "'Địa lí + Sinh học'. Mỗi phòng tối đa 2 môn; chỉ gộp khi tiết kiệm được phòng. "
+                                      "Khối 12 có tách nhóm TN thì chỉ gộp các môn cùng nhóm.")
                 uu_txt = st.text_input("Phòng ưu tiên thêm của khối (dùng khi hết phòng lớp), cách nhau dấu phẩy",
                                        uu_dict.get(str(k), ""), key=f"lcl_uu_{k}", placeholder="VD: P.101, P.102")
                 if uu_txt != uu_dict.get(str(k), ""):
@@ -4373,7 +4402,7 @@ def module_lc_theo_lich():
                         phong_uu_tien={k: [x.strip() for x in re.split(r"[,;\n]", uu_txt) if x.strip()]},
                         khoi_chi=[k], phong_lop=phong_lop if theo_lop else None,
                         tn_map=tn_map if tach_tn else None, da_dung_ngoai=da_dung,
-                        ban_ngoai=[x[:4] for x in phong_ban_theo_gio(bo_lc_khoi=k)])
+                        ban_ngoai=[x[:4] for x in phong_ban_theo_gio(bo_lc_khoi=k)], gop_2_mon=gop2)
                     ds_kq = [v for v in ss.lcl_kq_khoi.values() if v is not None]
                     ss.lcl_kq = el.doi_ten_phong_lc({"phong": pd.concat([v["phong"] for v in ds_kq], ignore_index=True),
                                                      "hoc_sinh": pd.concat([v["hoc_sinh"] for v in ds_kq],
@@ -4401,8 +4430,8 @@ def module_lc_theo_lich():
                 lua = [f"{r['Môn']} · {r['Phòng']}" for _, r in ph_k.iterrows()]
                 chon = st.selectbox("Xem phòng", lua, key=f"lcl_xem_{k}")
                 mon_c, ph_c = chon.split(" · ", 1)
-                st.dataframe(hs_k[(hs_k["Môn"] == mon_c) & (hs_k["Phòng"] == ph_c)][
-                    [c for c in ["STT", "SBD", "Họ và tên", "Lớp", "Nhóm"] if c in hs_k.columns]],
+                st.dataframe(hs_k[(hs_k["Môn"].isin([x.strip() for x in mon_c.split(" + ")])) & (hs_k["Phòng"] == ph_c)][
+                    [c for c in ["STT", "SBD", "Họ và tên", "Lớp", "Môn", "Nhóm"] if c in hs_k.columns]],
                     hide_index=True, width="stretch", height=380)
         if st.button("✏️ Áp dụng tên phòng (đổi tên tạm ở trên)", key="lcl_ten_ap", disabled=not ss.get("lcl_kq")):
             ss.lcl_kq = el.doi_ten_phong_lc(ss.lcl_kq, ten_map)
