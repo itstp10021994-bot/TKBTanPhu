@@ -3736,6 +3736,8 @@ def khung_nhap_dshs_nhom_mon():
             st.success("✅ " + ss["_dshs_nm_gc"])
 
 
+_GIO_TIET_MAC_DINH = {1: "07:35–08:20", 2: "08:25–09:10", 3: "09:30–10:15", 4: "10:20–11:05", 5: "11:10–11:55",
+                      6: "13:25–14:10", 7: "14:10–14:55", 8: "15:15–16:00", 9: "16:05–16:50", 10: "16:55–17:40"}
 _THU_VN = ["THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY", "CHỦ NHẬT"]
 _THU_EN = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
 
@@ -3802,7 +3804,23 @@ def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None) -> list
             khois_ = lk.tach_khoi(_chuoi_o(r["Khối"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
                                   .replace("THPT (10–12)", "THPT")) if _chuoi_o(r["Khối"]) else []
             phu.append((d, lops_, khois_, _chuoi_o(r["Môn"]), lk.gio(r["Có mặt"]) if _chuoi_o(r["Có mặt"]) else "",
-                        lk.gio(r["Bắt đầu"]), lk.gio(r["Kết thúc"])))
+                        lk.gio(r["Bắt đầu"]) if _chuoi_o(r["Bắt đầu"]) else "",
+                        lk.gio(r["Kết thúc"]) if _chuoi_o(r["Kết thúc"]) else "",
+                        int(pd.to_numeric(r.get("Tiết", ""), errors="coerce")) if pd.notna(
+                            pd.to_numeric(r.get("Tiết", ""), errors="coerce")) else None))
+    # giờ từng tiết theo thời gian biểu của lớp (môn phụ ghi theo tiết)
+    lich_gio = {}
+    if phu and isinstance(ss.get("grade_times"), pd.DataFrame) and not ss.grade_times.empty:
+        lich_gio, _ = lich_hoc_theo_khoi_ngay(ss.grade_times, list(range(1, 8)))
+    ph_he = ({str(r["Tên lớp"]).strip(): _chuoi_o(r["Phân hệ"]) for _, r in ss.classes.iterrows()}
+             if isinstance(ss.get("classes"), pd.DataFrame) and "Phân hệ" in ss.classes.columns else {})
+
+    def gio_tiet(lop_, khoi_, d_, tiet_):
+        for k_ in (lop_, f"{khoi_} {ph_he.get(lop_, 'IEP')}", khoi_):
+            g_ = (lich_gio.get((k_, d_.isoweekday())) or {}).get(tiet_)
+            if g_:
+                return g_
+        return _GIO_TIET_MAC_DINH.get(tiet_, "")
     moc = {d for d, *_ in buoi} | set(ndb) | {p[0] for p in phu}
     tuan_ds = sorted({d - _dt.timedelta(days=d.weekday()) for d in moc})
     trang = []
@@ -3826,22 +3844,29 @@ def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None) -> list
             else:
                 gop[k_] = {"gio": f"{bd} – {kt}", "mon": mon, "co_mat": _chuoi_o(r["Có mặt"]), "_d": d,
                            "_bd": lk.phut(bd) or 0}
-        for d, lops_, khois_, mon, cm, bd, kt in phu:   # môn phụ của lớp / khối
+        for d, lops_, khois_, mon, cm, bd, kt, tiet in phu:   # môn phụ của lớp / khối
             if (lops_ and tn.khoa(lop) not in lops_) or (not lops_ and khois_ and khoi not in khois_):
                 continue
-            k_ = (d, bd, kt)
+            if tiet and not (bd and kt):   # ghi theo tiết -> giờ theo thời gian biểu của lớp ngày đó
+                g_ = gio_tiet(lop, khoi, d, tiet)
+                bd, _, kt = str(g_).replace(" ", "").partition("–")
+                if not kt:
+                    bd, _, kt = str(g_).replace(" ", "").partition("-")
+            k_ = (d, bd, kt, tiet)
             if k_ in gop:
                 gop[k_]["mon"] += f" / {mon}"
             else:
-                gop[k_] = {"gio": f"{bd} – {kt}".strip(" –"), "mon": mon, "co_mat": cm, "_d": d,
-                           "_bd": lk.phut(bd) or 0, "phu": True}
+                gop[k_] = {"gio": f"{bd} – {kt}".strip(" –") or f"Tiết {tiet}", "mon": mon, "co_mat": cm, "_d": d,
+                           "_bd": lk.phut(bd) or (tiet or 0) * 45 + 420, "phu": True,
+                           "ghi": f"Tiết {tiet}" if tiet else ""}
         if not gop and not ndb:
             continue
         dai = []
         for t2 in tuan_ds:
             cot = []
             for d in (t2 + _dt.timedelta(days=i) for i in range(5)):
-                the = [{"gio": v["gio"], "mon": v["mon"], "co_mat": v["co_mat"], "phu": v.get("phu", False)}
+                the = [{"gio": v["gio"], "mon": v["mon"], "co_mat": v["co_mat"], "phu": v.get("phu", False),
+                        "ghi": v.get("ghi", "")}
                        for v in sorted(gop.values(), key=lambda v: v["_bd"]) if v["_d"] == d]
                 cot.append({"thu": _THU_VN[d.weekday()], "thu_en": _THU_EN[d.weekday()], "ngay": f"{d:%d/%m}",
                             "the": the, "nghi": ndb.get(d, ""),
