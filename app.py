@@ -4127,6 +4127,89 @@ def module_thi_chung_khoi():
                 st.dataframe(hs_p, hide_index=True, width="stretch", height=min(35 * len(hs_p) + 40, 470))
 
 
+def module_tong_hop_thi():
+    """Bảng tổng quát sau khi xếp xong: mỗi học sinh — SBD, lớp và phòng thi của TỪNG môn (theo lịch), gom từ
+    🏫 Thi tại lớp, 🔀 Toán – Văn chung khối, 📚 Môn lựa chọn."""
+    ss = st.session_state
+    hs = ss.get("tl_hoc_sinh")
+    lich = ss.get("lich_kt")
+    with the_khung():
+        section_header("📋", "Bảng tổng hợp SBD & phòng thi của từng lớp",
+                       "<ul><li>Mỗi học sinh 1 dòng: <b>SBD · họ tên · lớp</b>, mỗi môn thi (theo lịch) 1 cột = "
+                       "<b>phòng thi</b>.</li><li><i>Ô trống: học sinh không thi môn đó (môn lựa chọn không học) hoặc "
+                       "môn chưa được xếp. Môn kiểm tra tại lớp theo TKB (Tin học, Công nghệ…) không có phòng riêng.</i>"
+                       "</li></ul>")
+        if not isinstance(hs, pd.DataFrame) or hs.empty or not isinstance(lich, pd.DataFrame) or lich.empty:
+            st.info("Cần danh sách học sinh (ô 📥) và lịch kiểm tra (tab 📅), rồi xếp phòng ở các tab.")
+            return
+        # môn từng khối theo thứ tự lịch
+        mon_theo_khoi: dict = {}
+        dong_l = []
+        for _, r in lich.iterrows():
+            d = lk.ngay_cua(r["Ngày"])
+            dong_l.append((d or pd.Timestamp.max.date(), lk.phut(_chuoi_o(r["Bắt đầu"]) or _chuoi_o(r["Có mặt"])) or 0, r))
+        for d, _, r in sorted(dong_l, key=lambda x: (x[0], x[1])):
+            ks = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
+                              .replace("THPT (10–12)", "THPT"))
+            mon = _chuoi_o(r["Môn"])
+            nhan = f"{mon} ({d:%d/%m})" if d and d != pd.Timestamp.max.date() else mon
+            for k in ks:
+                ds = mon_theo_khoi.setdefault(k, [])
+                if mon and all(el._km(m) != el._km(mon) for _, m in ds):
+                    ds.append((nhan, mon))
+        nguon, trang_thai = [], []
+        tl = ss.get("tl_kq")
+        if tl and isinstance(tl.get("hoc_sinh"), pd.DataFrame) and not tl["hoc_sinh"].empty:
+            h_ = tl["hoc_sinh"]
+            kh = ss.get("tl_ke_hoach")
+            chung = ({int(r["Khối"]): el.tach_ds_mon(r["Môn thi chung toàn khối"]) for _, r in kh.iterrows()
+                      if str(r["Khối"]).strip().isdigit()} if isinstance(kh, pd.DataFrame) else {})
+            for k, mons in (ss.get("tl_kq_mon") or {}).items():
+                nguon.append({"hoc_sinh": h_[h_["Khối"] == int(k)], "mon": mons})
+            if "Phòng chung" in h_.columns:
+                for k, mons in chung.items():
+                    nguon.append({"hoc_sinh": h_[h_["Khối"] == k], "mon": mons, "cot_phong": "Phòng chung"})
+            trang_thai.append(f"✅ Thi tại lớp ({len(tl['phong'])} phòng)")
+        else:
+            trang_thai.append("⬜ Thi tại lớp: chưa xếp")
+        tv = ss.get("tv_kq") or {}
+        for g in tv.values():
+            if g and isinstance(g.get("kq", {}).get("hoc_sinh"), pd.DataFrame):
+                nguon.append({"hoc_sinh": g["kq"]["hoc_sinh"], "mon": g["mon"]})
+        trang_thai.append(f"✅ Toán – Văn chung khối ({', '.join('khối ' + str(k) for k in tv)})" if tv
+                          else "⬜ Toán – Văn chung khối: chưa xếp")
+        lc = ss.get("lcl_kq")
+        if lc and not lc["hoc_sinh"].empty:
+            nguon.append({"hoc_sinh": lc["hoc_sinh"], "mon": None})
+            trang_thai.append(f"✅ Môn lựa chọn (khối {', '.join(map(str, sorted(lc['phong']['Khối'].unique())))})")
+        else:
+            trang_thai.append("⬜ Môn lựa chọn: chưa xếp")
+        st.markdown(" · ".join(trang_thai))
+        bang = el.tong_hop_phong_thi(hs, sbd_chung_ky_thi(), mon_theo_khoi, nguon)
+        if bang.empty:
+            st.info("Chưa có học sinh.")
+            return
+        ds_lop = pcg.thu_tu_lop(bang["Lớp"].astype(str).unique().tolist())
+        c1, c2 = st.columns([1, 2])
+        chon = c1.selectbox("Xem lớp", ["Tất cả"] + ds_lop, key="th_lop")
+        if chon == "Tất cả":
+            xem = bang
+        else:
+            k = el.khoi_cua(chon)
+            xem = bang[bang["Lớp"] == chon][["STT", "SBD", "Họ và tên", "Lớp"]
+                                             + [n for n, _ in mon_theo_khoi.get(k, []) if n in bang.columns]]
+        cot_mon = [c for c in xem.columns if c not in ("STT", "SBD", "Họ và tên", "Lớp", "Khối")]
+        o_co = int((xem[cot_mon] != "").sum().sum()) if cot_mon else 0
+        c2.caption(f"{len(xem)} học sinh · {len(cot_mon)} môn · {o_co} lượt thi đã có phòng")
+        st.dataframe(xem.fillna(""), hide_index=True, width="stretch", height=520)
+        _td = _tieu_de_mau()
+        st.download_button("📊 Tải Excel tổng hợp (toàn trường + mỗi lớp 1 sheet, in A4 ngang)",
+                           _luoi(el.xuat_tong_hop, bang.fillna(""), mon_theo_khoi, _td[0], _td[1]),
+                           "tong_hop_sbd_phong_thi.xlsx",
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary",
+                           width="stretch", key="th_xls", on_click="ignore")
+
+
 def module_lc_theo_lich():
     """Môn lựa chọn thi THEO TỪNG KHỐI theo lịch kiểm tra: số phòng lịch chia cho các khối theo số học sinh, các buổi
     cùng giờ không trùng phòng, SBD chung cả kỳ thi; mỗi khối danh sách / mẫu in / sơ đồ riêng."""
@@ -5786,9 +5869,9 @@ elif module == "🪑 Xếp Phòng Thi":
 
     if LA_ADMIN:
         khung_nhap_dshs_nhom_mon()
-        _tab_lich, _tab_tai_lop, _tab_chung, _tab_thi_ky, _tab_tn = st.tabs([
+        _tab_lich, _tab_tai_lop, _tab_chung, _tab_thi_ky, _tab_th, _tab_tn = st.tabs([
             "📅 Lịch kiểm tra", "🏫 Thi tại lớp (theo khối)", "🔀 Toán – Văn (thi chung khối)",
-            "📚 Môn lựa chọn (khối 10 · 11 · 12)", "🎓 Thi thử tốt nghiệp (khối 12)"])
+            "📚 Môn lựa chọn (khối 10 · 11 · 12)", "📋 Tổng hợp SBD & phòng", "🎓 Thi thử tốt nghiệp (khối 12)"])
         with _tab_chung:
             module_thi_chung_khoi()
         with _tab_lich:
@@ -5804,6 +5887,9 @@ elif module == "🪑 Xếp Phòng Thi":
             module_lc_theo_lich()
         else:
             st.info("Kết quả xếp phòng thi môn lựa chọn do quản trị viên công bố.")
+    if LA_ADMIN:   # vẽ SAU các tab xếp phòng để bảng tổng hợp có kết quả mới nhất
+        with _tab_th:
+            module_tong_hop_thi()
 
 
 # ---------------------------------------------------------------------

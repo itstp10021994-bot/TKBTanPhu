@@ -474,3 +474,97 @@ def doi_ten_phong_lc(kq: dict, ten_theo_so: dict) -> dict:
     ph["Phòng"] = ph["Phòng gốc"].map(lambda p: ten_theo_so.get(p) or p)
     hs["Phòng"] = hs["Phòng gốc"].map(lambda p: ten_theo_so.get(p) or p)
     return {**kq, "phong": ph, "hoc_sinh": hs}
+
+
+def _km(m) -> str:
+    return tn.khoa(tn.chuan_mon(m)).replace("_", "")
+
+
+def tong_hop_phong_thi(hs_all: pd.DataFrame, sbd_map: dict, mon_theo_khoi: dict, nguon: list[dict]) -> pd.DataFrame:
+    """Bảng tổng quát cả kỳ thi: mỗi học sinh 1 dòng (STT, SBD, Họ và tên, Lớp, Khối) + mỗi môn thi 1 cột = phòng thi.
+    mon_theo_khoi {khối: [(nhãn cột, môn)]} theo thứ tự lịch. nguon: [{"hoc_sinh": DataFrame(SBD, Lớp, Phòng[, Môn]),
+    "mon": [môn] (áp cho mọi dòng) hoặc None (lấy cột Môn), "cot_phong": "Phòng"}] — nguồn sau ghi đè nguồn trước.
+    Ô trống: học sinh không thi môn đó (VD môn lựa chọn không học) hoặc môn chưa xếp."""
+    hs = hs_all.reset_index(drop=True)
+    gan = gan_sbd_theo_thu_tu([(i, khoa_hs(hs.at[i, COT_TEN], hs.at[i, COT_LOP])) for i in hs.index], sbd_map or {})
+    phong: dict = {}   # (SBD, khoá môn) -> phòng
+    for ng in nguon:
+        d = ng.get("hoc_sinh")
+        if not isinstance(d, pd.DataFrame) or d.empty:
+            continue
+        cot = ng.get("cot_phong", "Phòng")
+        if cot not in d.columns:
+            continue
+        for _, r in d.iterrows():
+            p = str(r[cot] or "").strip()
+            if not p or p.lower() == "nan":
+                continue
+            ds_m = ng["mon"] if ng.get("mon") is not None else [r.get("Môn", "")]
+            for m in ds_m:
+                phong[(str(r["SBD"]), _km(m))] = p
+    dong = []
+    for i in hs.index:
+        lop, k = hs.at[i, COT_LOP], khoi_cua(hs.at[i, COT_LOP])
+        sbd = str(gan.get(i, ""))
+        rec = {"SBD": sbd, "Họ và tên": hs.at[i, COT_TEN], "Lớp": lop, "Khối": k}
+        for nhan, m in mon_theo_khoi.get(k, []):
+            rec[nhan] = phong.get((sbd, _km(m)), "")
+        dong.append(rec)
+    ra = pd.DataFrame(dong)
+    if ra.empty:
+        return ra
+    ra["_lop"] = ra["Lớp"].map(lambda l: (khoi_cua(l) or 0, str(l)))
+    ra = ra.sort_values(["_lop", "SBD"]).drop(columns="_lop").reset_index(drop=True)
+    ra.insert(0, "STT", ra.groupby("Lớp").cumcount() + 1)
+    return ra
+
+
+def xuat_tong_hop(bang: pd.DataFrame, mon_theo_khoi: dict, ten_truong: str = "", ky_thi: str = "") -> bytes:
+    """Excel in: sheet 'Toan_truong' + mỗi lớp 1 sheet (chỉ các cột môn của khối), khung kẻ, tiêu đề, ngang A4."""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    wb = Workbook()
+    mong = Side(style="thin", color="7F8FA6")
+    ke = Border(left=mong, right=mong, top=mong, bottom=mong)
+    nen_dau = PatternFill("solid", fgColor="DCEBFA")
+    giua = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+    def _sheet(ws, df, tieu):
+        n = len(df.columns)
+        ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=n)
+        ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=n)
+        ws.cell(1, 1, (ten_truong or "").upper()).font = Font(bold=True, size=11)
+        ws.cell(2, 1, tieu).font = Font(bold=True, size=14, color="1F3A8A")
+        ws.cell(2, 1).alignment = Alignment(horizontal="center")
+        for j, c in enumerate(df.columns, 1):
+            o = ws.cell(4, j, c)
+            o.font, o.fill, o.alignment, o.border = Font(bold=True), nen_dau, giua, ke
+        for i, r in enumerate(df.itertuples(index=False), 5):
+            for j, v in enumerate(r, 1):
+                o = ws.cell(i, j, "" if v is None or (isinstance(v, float) and pd.isna(v)) else v)
+                o.border = ke
+                o.alignment = Alignment(horizontal="left" if df.columns[j - 1] == "Họ và tên" else "center",
+                                        vertical="center")
+        for j, c in enumerate(df.columns, 1):
+            rong = {"STT": 5, "SBD": 9, "Họ và tên": 28, "Lớp": 8, "Khối": 6}.get(c, max(11, min(16, len(str(c)) + 2)))
+            ws.column_dimensions[get_column_letter(j)].width = rong
+        ws.row_dimensions[4].height = 34
+        ws.freeze_panes = "E5" if "Họ và tên" in df.columns else None
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.print_title_rows = "4:4"
+    ws = wb.active
+    ws.title = "Toan_truong"
+    _sheet(ws, bang, f"BẢNG TỔNG HỢP SBD & PHÒNG THI — {ky_thi}".strip(" —"))
+    for lop, d in bang.groupby("Lớp", sort=False):
+        k = khoi_cua(lop)
+        cot = ["STT", "SBD", "Họ và tên", "Lớp"] + [n for n, _ in mon_theo_khoi.get(k, []) if n in d.columns]
+        ten = re.sub(r"[\\/*?:\[\]]", "_", str(lop))[:31]
+        _sheet(wb.create_sheet(ten), d[cot], f"LỚP {lop} — SBD & PHÒNG THI {ky_thi}".strip(" —"))
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
