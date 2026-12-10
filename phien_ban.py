@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.32.0"
+PHIEN_BAN = "2.32.1"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.32.1", "10/12/2026", ["Tổng hợp SBD & phòng: môn lựa chọn học sinh không học (không thi) ghi '//////' (Excel: chữ xám, nền gạch chéo); ô trống chỉ còn nghĩa là môn chưa xếp phòng."]),
     ("2.32.0", "10/12/2026", ["Lịch kiểm tra từng lớp dạng 2 tuần trên / dưới (Thứ 2 → Thứ 6, VD 14–18/12 và 21–25/12), tiêu đề thứ song ngữ 1 lần, mỗi tuần chia Sáng / Chiều; ô 'Ngày đặc biệt' (mặc định Thứ 6 tuần cuối: Học sinh nghỉ – Giáo viên chấm bài thi) ghi 1 thẻ cho cả ngày; ngày kiểm tra theo TKB ghi 'KT tại lớp theo TKB'.",
                               "Môn lựa chọn: tick 🔗 cho phép gộp 2 môn thi cùng giờ vào 1 phòng (chỉ khi bớt được phòng; phòng ghi 'Địa lí + Sinh học', mỗi học sinh giữ môn của mình)."]),
     ("2.31.2", "10/12/2026", ["Tab 📋 Tổng hợp: mỗi cột môn ghi kèm ngày · giờ làm bài (VD Ngữ văn (21/12 · 07:30–09:00)); Excel in tiêu đề 3 dòng gọn: môn / ngày / giờ."]),
