@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.34.6"
+PHIEN_BAN = "2.35.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.35.0", "10/12/2026", ["Tab 📋 Tổng hợp: 📊 Báo cáo tổng quát (số HS / lớp / lượt thi theo khối, số HS thi theo từng môn, thi môn lựa chọn theo khối, khối 12 môn lựa chọn KHÔNG phải môn thi TN); 🗓️ Lịch thi chính — mỗi buổi: ngày, giờ có mặt, giờ làm bài, môn, khối, hình thức, nhóm, số phòng, số HS, danh sách phòng; 🏫 Bảng phòng thi bao quát (phòng × buổi, ô = môn · khối (sĩ số)); tải 1 file Excel báo cáo 4 sheet in A4 ngang."]),
     ("2.34.6", "10/12/2026", ["Lịch kiểm tra từng lớp: bỏ chữ TUẦN 1 / TUẦN 2 trên dải ngày."]),
     ("2.34.5", "10/12/2026", ["Lịch kiểm tra từng lớp: cỡ chữ tự giảm cho vừa thẻ (không lọt ra ngoài) — mọi ô trong 1 lớp cùng cỡ; môn phụ theo tiết xếp buổi Sáng / Chiều theo giờ của tiết trong thời gian biểu lớp."]),
     ("2.34.4", "10/12/2026", ["Lịch kiểm tra từng lớp: mọi thẻ dùng CÙNG kiểu và cỡ chữ (giờ / tiết, tên môn, dòng phụ, ô trống) trên cả file; tên môn dài tự xuống 2 dòng thay vì thu nhỏ riêng từng ô."]),
