@@ -3854,10 +3854,12 @@ def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None, mon_2_t
             if k_ in gop:
                 gop[k_]["mon"] += f" / {mon}"
             elif theo_tiet:
-                g_ = gio_tiet(lop, khoi, d, tiet)   # chỉ để xếp thứ tự trong ngày
+                g_ = gio_tiet(lop, khoi, d, tiet)   # để xếp thứ tự + biết buổi (không in giờ)
+                p_bd = lk.phut(str(g_)[:5])
                 hai = any(tn.khoa(x) and tn.khoa(x) in tn.khoa(mon) for x in (mon_2_tiet or []))
                 gop[k_] = {"gio": f"Tiết {tiet}, {tiet + 1}" if hai else f"Tiết {tiet}", "mon": mon, "co_mat": "", "_d": d, "phu": True, "ghi": "",
-                           "_bd": lk.phut(str(g_)[:5]) or tiet * 45 + 420, "sang": tiet <= so_tiet_sang}
+                           "_bd": p_bd or tiet * 45 + 420,
+                           "sang": (p_bd < 12 * 60) if p_bd is not None else tiet <= so_tiet_sang}
             else:
                 gop[k_] = {"gio": f"{bd} – {kt}".strip(" –"), "mon": mon, "co_mat": cm, "_d": d,
                            "_bd": lk.phut(bd) or 0, "phu": True, "ghi": ""}
