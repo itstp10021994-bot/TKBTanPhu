@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.33.2"
+PHIEN_BAN = "2.34.0"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.34.0", "10/12/2026", ["Xếp phòng thi: khung tuỳ chọn chung mọi tab — 🔀 Trộn lớp giữa các phòng (Toán – Văn chung khối, môn lựa chọn: mỗi phòng nhiều lớp, trong phòng vẫn theo SBD) và 🎲 Xáo trộn chỗ ngồi trên sơ đồ (mọi nút sơ đồ: thi tại lớp, Toán – Văn, môn lựa chọn, thi thử TN — học sinh cùng lớp không ngồi cạnh nhau; nút Xáo lại đổi phương án). Lưu cùng dữ liệu."]),
     ("2.33.2", "10/12/2026", ["Lịch kiểm tra từng lớp: đường nét đứt vàng phân cách tuần 1 và tuần 2."]),
     ("2.33.1", "10/12/2026", ["Lịch kiểm tra từng lớp: thẻ ngày đặc biệt (Học sinh nghỉ – Giáo viên chấm bài thi) đổi sang nền trắng, viền và chữ đỏ."]),
     ("2.33.0", "10/12/2026", ["Lịch kiểm tra từng lớp: ô 📥 Lịch thi môn phụ (Tin học, Công nghệ, GDTC…) — chỉ dùng để in lịch từng lớp, không xếp phòng; đọc được file cùng mẫu lịch chính hoặc bảng Ngày · Lớp / Khối · Môn · Giờ; thẻ môn phụ màu xanh nhạt; sửa được trực tiếp, lưu cùng dữ liệu. Bỏ phần ghi chú cuối trang."]),
