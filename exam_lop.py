@@ -555,7 +555,8 @@ def xuat_tong_hop(bang: pd.DataFrame, mon_theo_khoi: dict, ten_truong: str = "",
         ws.cell(2, 1, tieu).font = Font(bold=True, size=14, color="1F3A8A")
         ws.cell(2, 1).alignment = Alignment(horizontal="center")
         for j, c in enumerate(df.columns, 1):
-            o = ws.cell(4, j, c)
+            c_ = str(c)
+            o = ws.cell(4, j, c_[:-1].replace(" (", "\n", 1).replace(" · ", "\n") if c_.endswith(")") and " (" in c_ else c_)
             o.font, o.fill, o.alignment, o.border = Font(bold=True), nen_dau, giua, ke
         for i, r in enumerate(df.itertuples(index=False), 5):
             for j, v in enumerate(r, 1):
@@ -564,9 +565,9 @@ def xuat_tong_hop(bang: pd.DataFrame, mon_theo_khoi: dict, ten_truong: str = "",
                 o.alignment = Alignment(horizontal="left" if df.columns[j - 1] == "Họ và tên" else "center",
                                         vertical="center")
         for j, c in enumerate(df.columns, 1):
-            rong = {"STT": 5, "SBD": 9, "Họ và tên": 28, "Lớp": 8, "Khối": 6}.get(c, max(11, min(16, len(str(c)) + 2)))
+            rong = {"STT": 5, "SBD": 9, "Họ và tên": 28, "Lớp": 8, "Khối": 6}.get(c, 14)
             ws.column_dimensions[get_column_letter(j)].width = rong
-        ws.row_dimensions[4].height = 34
+        ws.row_dimensions[4].height = 50
         ws.freeze_panes = "E5" if "Họ và tên" in df.columns else None
         ws.page_setup.orientation = "landscape"
         ws.page_setup.paperSize = ws.PAPERSIZE_A4
