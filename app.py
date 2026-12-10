@@ -4268,9 +4268,10 @@ def module_thi_chung_khoi():
                 st.dataframe(hs_p, hide_index=True, width="stretch", height=min(35 * len(hs_p) + 40, 470))
 
 
-def phong_ban_theo_gio(bo_lc_khoi: int | None = None, co_lc: bool = True) -> list[tuple]:
-    """Mọi phòng đang dùng theo lịch: [(ngày dd/mm/yyyy, phút có mặt, phút kết thúc, phòng, môn, nguồn)] từ
-    🏫 Thi tại lớp, 🔀 Toán – Văn chung khối, 📚 Môn lựa chọn (bỏ khối bo_lc_khoi — khối đang xếp lại)."""
+def chi_tiet_phong_thi(bo_lc_khoi: int | None = None, co_lc: bool = True) -> list[dict]:
+    """Mọi lượt dùng phòng theo lịch (từ 🏫 Thi tại lớp, 🔀 Toán – Văn chung khối, 📚 Môn lựa chọn):
+    [{Ngày, _bd, _kt (phút có mặt / kết thúc), Có mặt, Giờ làm bài, Môn, Khối, Hình thức, Nhóm, Phòng, Sĩ số,
+    SBD từ, SBD đến}] — bỏ môn lựa chọn khối bo_lc_khoi (khối đang xếp lại)."""
     ss = st.session_state
     lich = ss.get("lich_kt")
     if not isinstance(lich, pd.DataFrame) or lich.empty:
@@ -4278,12 +4279,19 @@ def phong_ban_theo_gio(bo_lc_khoi: int | None = None, co_lc: bool = True) -> lis
     buoi = []
     for _, r in lich.iterrows():
         m = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
-        bd, kt = lk.phut(_chuoi_o(r["Có mặt"]) or _chuoi_o(r["Bắt đầu"])), lk.phut(_chuoi_o(r["Kết thúc"]))
+        cm, bdl, ktl = _chuoi_o(r["Có mặt"]), _chuoi_o(r["Bắt đầu"]), _chuoi_o(r["Kết thúc"])
+        bd, kt = lk.phut(cm or bdl), lk.phut(ktl)
         if not m or bd is None or kt is None:
             continue
         ks = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
                           .replace("THPT (10–12)", "THPT"))
-        buoi.append((m.group(0), bd, kt, _chuoi_o(r["Môn"]), ks))
+        buoi.append({"ngay": m.group(0), "bd": bd, "kt": kt, "mon": _chuoi_o(r["Môn"]), "ks": ks, "co_mat": cm,
+                     "gio": f"{bdl or cm}–{ktl}"})
+
+    def dong(b, mon, k, ht, phong, si_so="", tu="", den="", nhom=""):
+        return {"Ngày": b["ngay"], "_bd": b["bd"], "_kt": b["kt"], "Có mặt": b["co_mat"], "Giờ làm bài": b["gio"],
+                "Môn": mon, "Khối": k, "Hình thức": ht, "Nhóm": nhom, "Phòng": str(phong), "Sĩ số": si_so,
+                "SBD từ": tu, "SBD đến": den}
     ra = []
     tv = ss.get("tv_kq") or {}
     khoi_tv = {k for g in tv.values() if g for k in g.get("khoi", [])}
@@ -4294,34 +4302,124 @@ def phong_ban_theo_gio(bo_lc_khoi: int | None = None, co_lc: bool = True) -> lis
                   if str(r["Khối"]).strip().isdigit()} if isinstance(kh, pd.DataFrame) else {})
         mon_tl = {int(k): v for k, v in (ss.get("tl_kq_mon") or {}).items()}
         pc = tl.get("phong_chung")
-        for ngay, bd, kt, mon, ks in buoi:
-            for k in ks:
-                if any(el._km(x) == el._km(mon) for x in mon_tl.get(k, [])):
-                    for p in tl["phong"][tl["phong"]["Khối"] == k]["Phòng"]:
-                        ra.append((ngay, bd, kt, str(p), mon, f"Tại lớp K{k}"))
+        for b in buoi:
+            for k in b["ks"]:
+                if any(el._km(x) == el._km(b["mon"]) for x in mon_tl.get(k, [])):
+                    for _, p in tl["phong"][tl["phong"]["Khối"] == k].iterrows():
+                        ra.append(dong(b, b["mon"], k, "Tại lớp", p["Phòng"], p.get("Sĩ số", ""), p.get("SBD từ", ""),
+                                       p.get("SBD đến", "")))
                 elif (k not in khoi_tv and isinstance(pc, pd.DataFrame) and not pc.empty
-                      and any(el._km(x) == el._km(mon) for x in chung.get(k, []))):
-                    for p in pc[pc["Khối"] == k]["Phòng"].unique():
-                        ra.append((ngay, bd, kt, str(p), mon, f"Chung khối K{k}"))
+                      and any(el._km(x) == el._km(b["mon"]) for x in chung.get(k, []))):
+                    for _, p in pc[(pc["Khối"] == k) & (pc["Môn"].map(el._km) == el._km(b["mon"]))].iterrows() \
+                            if "Môn" in pc.columns else pc[pc["Khối"] == k].iterrows():
+                        ra.append(dong(b, b["mon"], k, "Chung khối", p["Phòng"], p.get("Sĩ số", ""),
+                                       p.get("SBD từ", ""), p.get("SBD đến", "")))
     for g in tv.values():
         if not g or not isinstance(g.get("kq", {}).get("phong"), pd.DataFrame):
             continue
         ph = g["kq"]["phong"]
-        for ngay, bd, kt, mon, ks in buoi:
-            if any(el._km(x) == el._km(mon) for x in g["mon"]):
-                for _, p in ph[ph["Khối"].isin(ks)].iterrows():
-                    ra.append((ngay, bd, kt, str(p["Phòng"]), mon, f"Toán–Văn K{p['Khối']}"))
+        for b in buoi:
+            if any(el._km(x) == el._km(b["mon"]) for x in g["mon"]):
+                for _, p in ph[ph["Khối"].isin(b["ks"])].iterrows():
+                    ra.append(dong(b, b["mon"], int(p["Khối"]), "Chung khối (Toán – Văn)", p["Phòng"], p.get("Sĩ số", ""),
+                                   p.get("SBD từ", ""), p.get("SBD đến", "")))
     lc = ss.get("lcl_kq")
     if co_lc and lc and not lc["phong"].empty:
-        gio = {(n, el._km(m), k): (s, e) for n, s, e, m, ks in buoi for k in ks}
+        gio = {(b["ngay"], el._km(b["mon"]), k): b for b in buoi for k in b["ks"]}
         for _, p in lc["phong"].iterrows():
             if bo_lc_khoi is not None and int(p["Khối"]) == int(bo_lc_khoi):
                 continue
-            se = gio.get((str(p["Ngày"]), el._km(str(p["Môn"]).split(" + ")[0]), int(p["Khối"])))
-            if se:
-                ra.append((str(p["Ngày"]), se[0], se[1], str(p["Phòng"]), p["Môn"],
-                           f"Môn lựa chọn K{p['Khối']}"))
+            b = gio.get((str(p["Ngày"]), el._km(str(p["Môn"]).split(" + ")[0]), int(p["Khối"])))
+            if b:
+                ra.append(dong(b, p["Môn"], int(p["Khối"]), "Môn lựa chọn", p["Phòng"], p.get("Sĩ số", ""),
+                               p.get("SBD từ", ""), p.get("SBD đến", ""), str(p.get("Nhóm", "") or "")))
     return ra
+
+
+def phong_ban_theo_gio(bo_lc_khoi: int | None = None, co_lc: bool = True) -> list[tuple]:
+    """[(ngày dd/mm/yyyy, phút có mặt, phút kết thúc, phòng, môn, nguồn)] — dùng tránh / kiểm tra trùng phòng."""
+    return [(r["Ngày"], r["_bd"], r["_kt"], r["Phòng"], r["Môn"], f"{r['Hình thức']} K{r['Khối']}")
+            for r in chi_tiet_phong_thi(bo_lc_khoi, co_lc)]
+
+
+def bao_cao_ky_thi(bang_hs: pd.DataFrame, mon_theo_khoi: dict) -> dict:
+    """Báo cáo tổng quát: số HS, lượt thi theo môn, thi lựa chọn, lựa chọn không phải môn TN, lịch thi chính
+    (giờ, phòng, sĩ số), bảng phòng × buổi. -> {"tong": DataFrame, "mon": …, "lc": …, "lc_khong_tn": …,
+    "lich": …, "phong": …, "chi_tiet": …}."""
+    ss = st.session_state
+    hs = ss.get("tl_hoc_sinh")
+    ct = pd.DataFrame(chi_tiet_phong_thi())
+    # 1. số học sinh / lượt thi theo khối
+    tong = []
+    if isinstance(hs, pd.DataFrame) and not hs.empty:
+        k_ = hs["Lớp"].map(el.khoi_cua)
+        for k in sorted(k_.dropna().unique()):
+            d_ = bang_hs[bang_hs["Khối"] == k] if "Khối" in bang_hs.columns else pd.DataFrame()
+            cot = [n for n, _ in mon_theo_khoi.get(k, []) if n in d_.columns]
+            luot = int(((d_[cot] != "") & (d_[cot] != el.KHONG_THI)).sum().sum()) if cot else 0
+            tong.append({"Khối": int(k), "Số lớp": int(hs[k_ == k]["Lớp"].nunique()), "Số học sinh": int((k_ == k).sum()),
+                         "Số môn thi": len(cot), "Lượt thi đã có phòng": luot})
+    tong = pd.DataFrame(tong)
+    if not tong.empty:
+        tong = pd.concat([tong.astype(object), pd.DataFrame([{
+            "Khối": "Tổng", "Số lớp": int(tong["Số lớp"].sum()), "Số học sinh": int(tong["Số học sinh"].sum()),
+            "Số môn thi": "", "Lượt thi đã có phòng": int(tong["Lượt thi đã có phòng"].sum())}])], ignore_index=True)
+    # 2. môn thi theo khối: số HS thi
+    mon = []
+    for k, ds in sorted(mon_theo_khoi.items()):
+        d_ = bang_hs[bang_hs["Khối"] == k] if "Khối" in bang_hs.columns else pd.DataFrame()
+        for nhan, m in ds:
+            if nhan in d_.columns:
+                mon.append({"Khối": k, "Môn": m, "Ngày · giờ": nhan[len(m):].strip(" ()"),
+                            "Số HS thi": int(((d_[nhan] != "") & (d_[nhan] != el.KHONG_THI)).sum()),
+                            "Không thi (môn lựa chọn)": int((d_[nhan] == el.KHONG_THI).sum()),
+                            "Chưa xếp phòng": int((d_[nhan] == "").sum())})
+    mon = pd.DataFrame(mon)
+    # 3. thi lựa chọn (theo DSHS nhóm môn) & lựa chọn không phải môn thi TN (khối 12)
+    hs_lc, hs_tn = ss.get("exam_students"), ss.get("tn_hoc_sinh")
+    lc, lc_ktn = [], []
+    if isinstance(hs_lc, pd.DataFrame) and not hs_lc.empty:
+        dem = Counter()
+        for _, h in hs_lc.iterrows():
+            for m in tn.tach_mon(h["Môn thi"]):
+                dem[(el.khoi_cua(h["Lớp"]), m)] += 1
+        lc = [{"Khối": k, "Môn lựa chọn": m, "Số HS": n} for (k, m), n in sorted(dem.items(), key=lambda x: (x[0][0] or 0, x[0][1]))]
+    if isinstance(hs_tn, pd.DataFrame) and not hs_tn.empty and tn.COT_LC in hs_tn.columns:
+        dem, so_em = Counter(), 0
+        for _, h in hs_tn.iterrows():
+            tn_ = {el._km(m) for m in tn.tach_mon(h[tn.COT_MON])}
+            khac = [m for m in tn.tach_mon(h[tn.COT_LC]) if el._km(m) not in tn_]
+            so_em += bool(khac)
+            for m in khac:
+                dem[m] += 1
+        lc_ktn = [{"Môn lựa chọn (không phải môn thi TN)": m, "Số HS khối 12": n} for m, n in dem.most_common()]
+        if lc_ktn:
+            lc_ktn.append({"Môn lựa chọn (không phải môn thi TN)": f"Tổng số em có ít nhất 1 môn", "Số HS khối 12": so_em})
+    # 4. lịch thi chính: mỗi buổi — giờ, môn, khối, hình thức, phòng, sĩ số
+    lich = pd.DataFrame()
+    phong = pd.DataFrame()
+    if not ct.empty:
+        ct["Sĩ số"] = pd.to_numeric(ct["Sĩ số"], errors="coerce").fillna(0).astype(int)
+        ct["_ngay"] = pd.to_datetime(ct["Ngày"], format="%d/%m/%Y", errors="coerce")
+        ct = ct.sort_values(["_ngay", "_bd", "Khối", "Môn", "Phòng"], key=lambda s: s.map(
+            lambda v: (0, v) if not isinstance(v, str) else (1, v))).reset_index(drop=True)
+        lich = ct.groupby(["Ngày", "Có mặt", "Giờ làm bài", "Môn", "Khối", "Hình thức", "Nhóm"], sort=False).agg(
+            **{"Số phòng": ("Phòng", "size"), "Số HS": ("Sĩ số", "sum"),
+               "Phòng": ("Phòng", lambda s: ", ".join(map(str, s)))}).reset_index()
+        # bảng phòng × buổi thi
+        ct["Buổi"] = ct["Ngày"].str[:5] + " · " + ct["Giờ làm bài"]
+        ct["Ô"] = ct.apply(lambda r: f"{r['Môn']} · K{r['Khối']} ({r['Sĩ số']})", axis=1)
+        thu_tu_buoi = list(dict.fromkeys(ct["Buổi"]))
+        phong = ct.pivot_table(index="Phòng", columns="Buổi", values="Ô", aggfunc=lambda s: " | ".join(s)).reindex(
+            columns=thu_tu_buoi).fillna("")
+        phong.insert(0, "Số buổi dùng", (phong != "").sum(axis=1))
+        phong = phong.reset_index()
+        import re as _re
+        phong["_k"] = phong["Phòng"].map(lambda p: [int(x) if x.isdigit() else x for x in _re.split(r"(\d+)", str(p))])
+        phong = phong.sort_values("_k").drop(columns="_k").reset_index(drop=True)
+    chi = ct.drop(columns=[c for c in ("_bd", "_kt", "_ngay", "Buổi", "Ô") if c in ct.columns]) if not ct.empty else ct
+    return {"tong": tong, "mon": mon, "lc": pd.DataFrame(lc), "lc_khong_tn": pd.DataFrame(lc_ktn), "lich": lich,
+            "phong": phong, "chi_tiet": chi}
 
 
 def module_tong_hop_thi():
@@ -4424,6 +4522,66 @@ def module_tong_hop_thi():
                            "tong_hop_sbd_phong_thi.xlsx",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary",
                            width="stretch", key="th_xls", on_click="ignore")
+    # ---------------- báo cáo tổng quát + lịch thi chính + bảng phòng bao quát ----------------
+    bc = bao_cao_ky_thi(bang.fillna(""), mon_theo_khoi)
+    xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    with the_khung():
+        section_header("📊", "Báo cáo tổng quát kỳ thi",
+                       "<ul><li>Số học sinh, lượt thi theo khối và theo môn; thi môn lựa chọn; môn lựa chọn "
+                       "<b>không phải môn thi tốt nghiệp</b> (khối 12).</li></ul>")
+        tg = bc["tong"]
+        if not tg.empty:
+            dong_t = tg[tg["Khối"] == "Tổng"]
+            n_lc = int(bc["lc"]["Số HS"].sum()) if not bc["lc"].empty else 0
+            n_ktn = (int(bc["lc_khong_tn"].iloc[-1]["Số HS khối 12"]) if not bc["lc_khong_tn"].empty else 0)
+            hien_o_so_lieu([
+                ("sky", "🧑‍🎓", int(dong_t["Số học sinh"].iloc[0]) if not dong_t.empty else 0, "Học sinh dự thi",
+                 f"{int(dong_t['Số lớp'].iloc[0]) if not dong_t.empty else 0} lớp"),
+                ("mint", "📝", int(dong_t["Lượt thi đã có phòng"].iloc[0]) if not dong_t.empty else 0,
+                 "Lượt thi đã có phòng", ""),
+                ("coral", "📚", n_lc, "Lượt thi môn lựa chọn", "theo DSHS nhóm môn"),
+                ("yellow", "🎓", n_ktn, "HS 12 có môn LC không thi TN", ""),
+            ])
+        b1, b2 = st.columns([2, 3])
+        with b1:
+            st.markdown("**Theo khối**")
+            st.dataframe(tg, hide_index=True, width="stretch")
+            if not bc["lc_khong_tn"].empty:
+                st.markdown("**Khối 12 — môn lựa chọn KHÔNG phải môn thi TN**")
+                st.dataframe(bc["lc_khong_tn"], hide_index=True, width="stretch")
+        with b2:
+            st.markdown("**Theo môn (số học sinh thi)**")
+            st.dataframe(bc["mon"], hide_index=True, width="stretch", height=300)
+            if not bc["lc"].empty:
+                st.markdown("**Thi môn lựa chọn**")
+                st.dataframe(bc["lc"].pivot_table(index="Môn lựa chọn", columns="Khối", values="Số HS",
+                                                  aggfunc="sum", fill_value=0).reset_index(),
+                             hide_index=True, width="stretch")
+    with the_khung():
+        section_header("🗓️", "Lịch thi chính — giờ nào, phòng nào",
+                       "<ul><li>Mỗi buổi thi: ngày · giờ có mặt · giờ làm bài · môn · khối · hình thức · số phòng · "
+                       "số học sinh · danh sách phòng.</li></ul>")
+        if bc["lich"].empty:
+            st.info("Chưa có phòng nào được xếp.")
+        else:
+            st.dataframe(bc["lich"], hide_index=True, width="stretch", height=420)
+    with the_khung():
+        section_header("🏫", "Bảng phòng thi bao quát (phòng × buổi thi)",
+                       "<ul><li>Mỗi dòng 1 phòng, mỗi cột 1 buổi thi; ô ghi <b>môn · khối (sĩ số)</b>. Ô trống: phòng "
+                       "trống buổi đó.</li></ul>")
+        if not bc["phong"].empty:
+            st.dataframe(bc["phong"], hide_index=True, width="stretch", height=460)
+        st.download_button(
+            "📑 Tải báo cáo tổng hợp kỳ thi (Excel: tổng quát · lịch thi chính · phòng × buổi · chi tiết phòng)",
+            _luoi(el.xuat_bao_cao, [
+                ("Bao_cao_tong_quat", "BÁO CÁO TỔNG QUÁT KỲ THI",
+                 [("1. Theo khối", bc["tong"]), ("2. Theo môn", bc["mon"]), ("3. Thi môn lựa chọn", bc["lc"]),
+                  ("4. Khối 12 — môn lựa chọn không phải môn thi tốt nghiệp", bc["lc_khong_tn"])]),
+                ("Lich_thi_chinh", "LỊCH THI CHÍNH — GIỜ & PHÒNG THI", bc["lich"]),
+                ("Phong_x_buoi", "BẢNG PHÒNG THI BAO QUÁT (PHÒNG × BUỔI)", bc["phong"]),
+                ("Chi_tiet_phong", "CHI TIẾT TỪNG PHÒNG THI", bc["chi_tiet"])], _td[0], _td[1]),
+            "bao_cao_tong_hop_ky_thi.xlsx", xlsx, type="primary", width="stretch", key="th_bc_xls",
+            on_click="ignore")
 
 
 def module_lc_theo_lich():

@@ -691,3 +691,58 @@ def xao_tron_cho_ngoi(trang: list[dict], hat_giong: int = 1, so_cot: int = 4) ->
             cho.append(theo[l_].pop())
         ra.append({**t, "hs": cho, "xao_tron": True})
     return ra
+
+
+def xuat_bao_cao(cac_bang: list[tuple], ten_truong: str = "", ky_thi: str = "") -> bytes:
+    """cac_bang: [(tên sheet, tiêu đề, DataFrame | [(tiêu đề mục, DataFrame)])] -> Excel in A4 ngang, kẻ khung,
+    tiêu đề đậm; 1 sheet có thể gồm nhiều bảng nhỏ xếp dọc."""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    wb = Workbook()
+    wb.remove(wb.active)
+    mong = Side(style="thin", color="7F8FA6")
+    ke = Border(left=mong, right=mong, top=mong, bottom=mong)
+    nen_dau = PatternFill("solid", fgColor="DCEBFA")
+    for ten_s, tieu, bang in cac_bang:
+        ws = wb.create_sheet(re.sub(r"[\\/*?:\[\]]", "_", ten_s)[:31])
+        muc = bang if isinstance(bang, list) else [("", bang)]
+        rong_max = max([len(d.columns) for _, d in muc if isinstance(d, pd.DataFrame)] + [1])
+        ws.cell(1, 1, (ten_truong or "").upper()).font = Font(bold=True, size=11)
+        ws.cell(2, 1, f"{tieu} — {ky_thi}".strip(" —")).font = Font(bold=True, size=14, color="1F3A8A")
+        r = 4
+        rong_cot: dict = {}
+        for tieu_muc, df in muc:
+            if not isinstance(df, pd.DataFrame) or df.empty:
+                continue
+            if tieu_muc:
+                ws.cell(r, 1, tieu_muc).font = Font(bold=True, size=12, color="0B5394")
+                r += 1
+            for j, c in enumerate(df.columns, 1):
+                o = ws.cell(r, j, str(c))
+                o.font, o.fill, o.border = Font(bold=True), nen_dau, ke
+                o.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                rong_cot[j] = max(rong_cot.get(j, 6), min(len(str(c)) + 2, 18))
+            ws.row_dimensions[r].height = 32
+            trai = {j for j, c in enumerate(df.columns, 1)   # cột chữ dài -> canh trái cả cột
+                    if df[c].astype(str).str.len().max() > 14}
+            for i, row in enumerate(df.itertuples(index=False), r + 1):
+                for j, v in enumerate(row, 1):
+                    v = "" if v is None or (isinstance(v, float) and pd.isna(v)) else v
+                    o = ws.cell(i, j, v)
+                    o.border = ke
+                    o.alignment = Alignment(horizontal="left" if j in trai else "center", vertical="center",
+                                            wrap_text=True)
+                    rong_cot[j] = max(rong_cot.get(j, 6), min(len(str(v)) + 2, 48))
+            r += len(df) + 3
+        for j, w in rong_cot.items():
+            ws.column_dimensions[get_column_letter(j)].width = w
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        _ = rong_max
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
