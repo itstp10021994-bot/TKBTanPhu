@@ -3742,7 +3742,7 @@ _THU_VN = ["THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "TH
 _THU_EN = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
 
 
-def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None) -> list[dict]:
+def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None, mon_2_tiet: list | None = None) -> list[dict]:
     """Lịch kiểm tra gọn từng lớp: mỗi buổi thi của lớp = thứ + giờ làm bài + môn (môn lựa chọn chỉ khi lớp học môn
     đó; các môn thi cùng giờ gộp 1 thẻ); môn phụ lấy từ lịch thi môn phụ (nếu có); không ghi chú cuối trang."""
     import datetime as _dt
@@ -3855,7 +3855,8 @@ def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None) -> list
                 gop[k_]["mon"] += f" / {mon}"
             elif theo_tiet:
                 g_ = gio_tiet(lop, khoi, d, tiet)   # chỉ để xếp thứ tự trong ngày
-                gop[k_] = {"gio": f"Tiết {tiet}", "mon": mon, "co_mat": "", "_d": d, "phu": True, "ghi": "",
+                hai = any(tn.khoa(x) and tn.khoa(x) in tn.khoa(mon) for x in (mon_2_tiet or []))
+                gop[k_] = {"gio": f"Tiết {tiet}, {tiet + 1}" if hai else f"Tiết {tiet}", "mon": mon, "co_mat": "", "_d": d, "phu": True, "ghi": "",
                            "_bd": lk.phut(str(g_)[:5]) or tiet * 45 + 420, "sang": tiet <= so_tiet_sang}
             else:
                 gop[k_] = {"gio": f"{bd} – {kt}".strip(" –"), "mon": mon, "co_mat": cm, "_d": d,
@@ -4071,6 +4072,8 @@ def module_lich_kiem_tra():
                     st.rerun()
                 ss.lich_mon_phu = bang_nhap(lmp_.fillna("").astype(str), num_rows="dynamic", width="stretch",
                                             key="editor_lich_mon_phu")
+            st.text_input("Môn thi 2 tiết liền (ghi 'Tiết 4' sẽ in 'Tiết 4, 5') — cách nhau dấu phẩy",
+                          "Trải nghiệm hướng nghiệp", key="lkl_mon_2_tiet")
         i1, i2, i3 = st.columns([2, 1, 3])
         tieu = i1.text_input("Tiêu đề", "LỊCH KIỂM TRA CUỐI HKI", key="lkl_tieu_de")
         nam = i2.text_input("Năm học", _nam, key="lkl_nam")
@@ -4092,7 +4095,8 @@ def module_lich_kiem_tra():
                     ndb[d_] = nd_.strip()
         if st.button("🖨️ Tạo lịch kiểm tra từng lớp", type="primary", width="stretch", key="lkl_tao"):
             with st.spinner("Đang vẽ lịch từng lớp..."):
-                tr_ = trang_lich_lop(chon or ds_lop_all, ndb)
+                tr_ = trang_lich_lop(chon or ds_lop_all, ndb, [x.strip() for x in str(
+                    ss.get("lkl_mon_2_tiet", "Trải nghiệm hướng nghiệp")).split(",") if x.strip()])
                 goc = Path(__file__).parent / "assets"
                 ss["_lkl_pdf"] = lk.pdf_lich_lop(tr_, str(goc / "mau_lich_kiem_tra.pdf"), str(goc / "DejaVuSans.ttf"),
                                                  str(goc / "DejaVuSans-Bold.ttf"), tieu, nam,
