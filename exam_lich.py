@@ -405,7 +405,10 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                         continue
                     for kk, b in enumerate(ds):
                         r = pymupdf.Rect(cx0, hy0 + kk * (cao + 8), cx1, hy0 + kk * (cao + 8) + cao)
-                        hop3d(pg, r, (1.0, 0.95, 0.70), (0.85, 0.55, 0.0), bo=0.16)
+                        if b.get("phu"):   # môn phụ: thẻ xanh nhạt
+                            hop3d(pg, r, (0.82, 0.93, 1.0), (0.25, 0.50, 0.85), bo=0.16)
+                        else:
+                            hop3d(pg, r, (1.0, 0.95, 0.70), (0.85, 0.55, 0.0), bo=0.16)
                         to = 1.0 if cao <= 56 else 1.2
                         dong = [(b["gio"], "vnb", f_d, _vua(b["gio"], f_d, 11 * to, r.width - 12), (0.70, 0.25, 0.0)),
                                 (b["mon"], "vnb", f_d, _vua(b["mon"], f_d, 13.5 * to, r.width - 12))]
@@ -515,3 +518,76 @@ def anh_tu_pdf(pdf: bytes, ten_lop: list[str], dinh_dang: str = "PNG", dpi: int 
         for ten, b in anh:
             z.writestr(ten, b)
     return buf.getvalue(), f"lich_kiem_tra_tung_lop_{duoi}.zip", "application/zip"
+
+
+COT_MON_PHU = ["Ngày", "Lớp", "Khối", "Môn", "Có mặt", "Bắt đầu", "Kết thúc"]
+
+
+def doc_lich_mon_phu(raw: pd.DataFrame) -> pd.DataFrame:
+    """Lịch thi MÔN PHỤ (Tin học, Công nghệ…) — chỉ dùng in lịch kiểm tra từng lớp.
+    Đọc được: (1) cùng mẫu file lịch chính (theo khối); (2) bảng có tiêu đề: Ngày · Lớp hoặc Khối · Môn ·
+    Giờ ('07:30-08:15') hoặc Bắt đầu / Kết thúc (· Có mặt). -> DataFrame(COT_MON_PHU), Lớp/Khối ghi danh sách."""
+    def _du_gio(df):
+        return isinstance(df, pd.DataFrame) and not df.empty and (
+            (df["Bắt đầu"].astype(str).str.len() > 0) & (df["Kết thúc"].astype(str).str.len() > 0)).mean() >= 0.5
+    try:
+        bang = _doc_bang_mon_phu(raw)
+    except ValueError:
+        bang = pd.DataFrame(columns=COT_MON_PHU)
+    if _du_gio(bang):
+        return bang
+    try:
+        lich, _, _ = doc_lich(raw)
+    except Exception:  # noqa: BLE001
+        lich = pd.DataFrame()
+    if isinstance(lich, pd.DataFrame) and not lich.empty:
+        ra = pd.DataFrame([{"Ngày": r["Ngày"], "Lớp": "", "Khối": str(r["Khối thi"]), "Môn": r["Môn"],
+                            "Có mặt": r["Có mặt"], "Bắt đầu": r["Bắt đầu"], "Kết thúc": r["Kết thúc"]}
+                           for _, r in lich.iterrows()], columns=COT_MON_PHU)
+        if _du_gio(ra):
+            return ra
+    if not bang.empty:
+        return bang
+    raise ValueError("Không đọc được giờ thi — cần cột Giờ (VD 07:30 - 08:15) hoặc Bắt đầu / Kết thúc.")
+
+
+def _doc_bang_mon_phu(raw: pd.DataFrame) -> pd.DataFrame:
+    """Dạng bảng: Ngày · Lớp / Khối · Môn · Giờ hoặc Bắt đầu / Kết thúc (· Có mặt)."""
+    raw = raw.dropna(how="all").dropna(axis=1, how="all").reset_index(drop=True)
+    raw.columns = range(raw.shape[1])
+    dau = None
+    for i in range(min(len(raw), 25)):
+        h = [tn.khoa(x) for x in raw.iloc[i].tolist()]
+        if any(x.startswith("ngay") for x in h) and any(x.startswith("mon") for x in h):
+            dau = i
+            break
+    if dau is None:
+        raise ValueError("Không thấy dòng tiêu đề có 'Ngày' và 'Môn'.")
+    h = [tn.khoa(x) for x in raw.iloc[dau].tolist()]
+
+    def cot(*ten):
+        return next((j for j, x in enumerate(h) if any(x.startswith(t) for t in ten)), None)
+    c_ngay, c_mon, c_lop, c_khoi = cot("ngay"), cot("mon"), cot("lop"), cot("khoi")
+    c_bd, c_kt, c_cm, c_gio = cot("batdau", "giobatdau", "tinhgio"), cot("ketthuc", "gioketthuc"), cot("comat", "giocomat"), \
+        cot("gio", "thoigian", "khunggio")
+    ra, ngay_cu = [], ""
+    for i in range(dau + 1, len(raw)):
+        r = raw.iloc[i]
+        mon = _o(r[c_mon]) if c_mon is not None else ""
+        if not mon:
+            continue
+        ngay = _o(r[c_ngay]) if c_ngay is not None else ""
+        if hasattr(r[c_ngay], "strftime"):
+            ngay = r[c_ngay].strftime("%d/%m/%Y")
+        ngay = ngay or ngay_cu
+        ngay_cu = ngay
+        bd = gio(r[c_bd]) if c_bd is not None else ""
+        kt = gio(r[c_kt]) if c_kt is not None else ""
+        if (not bd or not kt) and c_gio is not None:
+            g = re.findall(r"\d{1,2}\s*[gh:]\s*\d{0,2}", _o(r[c_gio]).lower())
+            if len(g) >= 2:
+                bd, kt = gio(g[0]), gio(g[1])
+        ra.append({"Ngày": ngay, "Lớp": _o(r[c_lop]) if c_lop is not None else "",
+                   "Khối": _o(r[c_khoi]) if c_khoi is not None else "", "Môn": mon,
+                   "Có mặt": gio(r[c_cm]) if c_cm is not None else "", "Bắt đầu": bd, "Kết thúc": kt})
+    return pd.DataFrame(ra, columns=COT_MON_PHU)
