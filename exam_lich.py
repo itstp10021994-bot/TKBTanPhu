@@ -334,6 +334,8 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
         x_cot = [x_trai + j * (rong + gap) for j in range(5)]
 
         def _sang(b):
+            if "sang" in b:   # thẻ thi theo tiết: buổi theo số tiết
+                return bool(b["sang"])
             return (phut(str(b["gio"]).split("–")[0]) or 0) < 12 * 60
         # tiêu đề thứ (1 lần, song ngữ) — các tuần xếp trên / dưới, cột thẳng hàng Thứ 2 → Thứ 6
         thu_vn = ["THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU"]
