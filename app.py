@@ -4217,8 +4217,8 @@ def module_tong_hop_thi():
         section_header("📋", "Bảng tổng hợp SBD & phòng thi của từng lớp",
                        "<ul><li>Mỗi học sinh 1 dòng: <b>SBD · họ tên · lớp</b>, mỗi môn thi (theo lịch) 1 cột = "
                        "<b>phòng thi</b>; tiêu đề cột ghi <b>ngày · giờ làm bài</b> (VD Ngữ văn (21/12 · 07:30–09:00))."
-                       "</li><li><i>Ô trống: học sinh không thi môn đó (môn lựa chọn không học) hoặc "
-                       "môn chưa được xếp. Môn kiểm tra tại lớp theo TKB (Tin học, Công nghệ…) không có phòng riêng.</i>"
+                       "</li><li><i>Ô <b>//////</b>: môn lựa chọn học sinh không học (không thi). Ô trống: môn chưa "
+                       "được xếp. Môn kiểm tra tại lớp theo TKB (Tin học, Công nghệ…) không có phòng riêng.</i>"
                        "</li></ul>")
         if not isinstance(hs, pd.DataFrame) or hs.empty or not isinstance(lich, pd.DataFrame) or lich.empty:
             st.info("Cần danh sách học sinh (ô 📥) và lịch kiểm tra (tab 📅), rồi xếp phòng ở các tab.")
@@ -4274,7 +4274,17 @@ def module_tong_hop_thi():
             st.error(f"⛔ {len(trung)} trường hợp 1 phòng có 2 môn thi TRÙNG GIỜ — đổi tên phòng / xếp lại ở tab tương "
                      "ứng (môn lựa chọn xếp lại sẽ tự tránh các phòng đang bận):")
             st.dataframe(trung, hide_index=True, width="stretch")
-        bang = el.tong_hop_phong_thi(hs, sbd_chung_ky_thi(), mon_theo_khoi, nguon)
+        # môn lựa chọn: HS không học môn đó -> ô '//////'
+        lc_hs, lc_khoi = {}, {}
+        hs_lc = ss.get("exam_students")
+        if isinstance(hs_lc, pd.DataFrame) and not hs_lc.empty:
+            c_ten = "Họ và tên (không bắt buộc)" if "Họ và tên (không bắt buộc)" in hs_lc.columns else el.COT_TEN
+            for _, h in hs_lc.iterrows():
+                mons = {el._km(m) for m in tn.tach_mon(h["Môn thi"])}
+                k_ = el.khoa_hs(h[c_ten], h["Lớp"])
+                lc_hs[k_] = lc_hs.get(k_, set()) | mons
+                lc_khoi.setdefault(el.khoi_cua(h["Lớp"]), set()).update(mons)
+        bang = el.tong_hop_phong_thi(hs, sbd_chung_ky_thi(), mon_theo_khoi, nguon, lc_hs, lc_khoi)
         if bang.empty:
             st.info("Chưa có học sinh.")
             return
@@ -4288,7 +4298,7 @@ def module_tong_hop_thi():
             xem = bang[bang["Lớp"] == chon][["STT", "SBD", "Họ và tên", "Lớp"]
                                              + [n for n, _ in mon_theo_khoi.get(k, []) if n in bang.columns]]
         cot_mon = [c for c in xem.columns if c not in ("STT", "SBD", "Họ và tên", "Lớp", "Khối")]
-        o_co = int((xem[cot_mon] != "").sum().sum()) if cot_mon else 0
+        o_co = int(((xem[cot_mon] != "") & (xem[cot_mon] != el.KHONG_THI)).sum().sum()) if cot_mon else 0
         c2.caption(f"{len(xem)} học sinh · {len(cot_mon)} môn · {o_co} lượt thi đã có phòng")
         st.dataframe(xem.fillna(""), hide_index=True, width="stretch", height=520)
         _td = _tieu_de_mau()

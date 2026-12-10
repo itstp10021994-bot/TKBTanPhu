@@ -525,11 +525,16 @@ def _km(m) -> str:
     return tn.khoa(tn.chuan_mon(m)).replace("_", "")
 
 
-def tong_hop_phong_thi(hs_all: pd.DataFrame, sbd_map: dict, mon_theo_khoi: dict, nguon: list[dict]) -> pd.DataFrame:
+KHONG_THI = "//////"
+
+
+def tong_hop_phong_thi(hs_all: pd.DataFrame, sbd_map: dict, mon_theo_khoi: dict, nguon: list[dict],
+                       lc_hs: dict | None = None, lc_khoi: dict | None = None) -> pd.DataFrame:
     """Bảng tổng quát cả kỳ thi: mỗi học sinh 1 dòng (STT, SBD, Họ và tên, Lớp, Khối) + mỗi môn thi 1 cột = phòng thi.
     mon_theo_khoi {khối: [(nhãn cột, môn)]} theo thứ tự lịch. nguon: [{"hoc_sinh": DataFrame(SBD, Lớp, Phòng[, Môn]),
     "mon": [môn] (áp cho mọi dòng) hoặc None (lấy cột Môn), "cot_phong": "Phòng"}] — nguồn sau ghi đè nguồn trước.
-    Ô trống: học sinh không thi môn đó (VD môn lựa chọn không học) hoặc môn chưa xếp."""
+    lc_hs {khoa_hs: {môn LC (khoá)}}, lc_khoi {khối: {môn LC (khoá)}}: môn lựa chọn của khối mà học sinh KHÔNG
+    học -> ô ghi '//////' (không thi). Ô trống: môn chưa xếp phòng."""
     hs = hs_all.reset_index(drop=True)
     gan = gan_sbd_theo_thu_tu([(i, khoa_hs(hs.at[i, COT_TEN], hs.at[i, COT_LOP])) for i in hs.index], sbd_map or {})
     phong: dict = {}   # (SBD, khoá môn) -> phòng
@@ -552,8 +557,11 @@ def tong_hop_phong_thi(hs_all: pd.DataFrame, sbd_map: dict, mon_theo_khoi: dict,
         lop, k = hs.at[i, COT_LOP], khoi_cua(hs.at[i, COT_LOP])
         sbd = str(gan.get(i, ""))
         rec = {"SBD": sbd, "Họ và tên": hs.at[i, COT_TEN], "Lớp": lop, "Khối": k}
+        lc_k = (lc_khoi or {}).get(k, set())
+        cua_em = (lc_hs or {}).get(khoa_hs(hs.at[i, COT_TEN], lop), set())
         for nhan, m in mon_theo_khoi.get(k, []):
-            rec[nhan] = phong.get((sbd, _km(m)), "")
+            km = _km(m)
+            rec[nhan] = KHONG_THI if (km in lc_k and km not in cua_em) else phong.get((sbd, km), "")
         dong.append(rec)
     ra = pd.DataFrame(dong)
     if ra.empty:
@@ -593,6 +601,9 @@ def xuat_tong_hop(bang: pd.DataFrame, mon_theo_khoi: dict, ten_truong: str = "",
                 o.border = ke
                 o.alignment = Alignment(horizontal="left" if df.columns[j - 1] == "Họ và tên" else "center",
                                         vertical="center")
+                if v == KHONG_THI:
+                    o.font = Font(color="9AA5B1")
+                    o.fill = PatternFill("lightUp", fgColor="D5DBE3", bgColor="FFFFFF")
         for j, c in enumerate(df.columns, 1):
             rong = {"STT": 5, "SBD": 9, "Họ và tên": 28, "Lớp": 8, "Khối": 6}.get(c, 14)
             ws.column_dimensions[get_column_letter(j)].width = rong
