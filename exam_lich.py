@@ -388,9 +388,9 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                 cx0, cx1 = x_cot[j], x_cot[j] + rong
                 if c.get("nghi"):   # ngày đặc biệt (VD HS nghỉ, GV chấm bài): 1 thẻ cao cả sáng + chiều
                     r = pymupdf.Rect(cx0, vung_hang[0][0], cx1, vung_hang[-1][1])
-                    hop3d(pg, r, (0.90, 0.86, 1.0), (0.45, 0.35, 0.80), bo=0.12)
+                    hop3d(pg, r, (1.0, 1.0, 1.0), (0.85, 0.12, 0.12), bo=0.12)   # thẻ trắng, viền + chữ đỏ
                     phan = [x.strip() for x in re.split(r"[–\-|;\n]", str(c["nghi"]), maxsplit=1) if x.strip()]
-                    dong = [(phan[0].upper(), "vnb", f_d, _vua(phan[0].upper(), f_d, 15, rong - 12), (0.35, 0.20, 0.65))]
+                    dong = [(phan[0].upper(), "vnb", f_d, _vua(phan[0].upper(), f_d, 15, rong - 12), (0.82, 0.08, 0.08))]
                     for p_ in phan[1:]:
                         dong.append((p_, "vnb", f_d, _vua(p_, f_d, 11, rong - 12), navy))
                     _giua(pg, r, dong, navy)
