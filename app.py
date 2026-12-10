@@ -3717,7 +3717,7 @@ _THU_EN = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "
 
 def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None) -> list[dict]:
     """Lịch kiểm tra gọn từng lớp: mỗi buổi thi của lớp = thứ + giờ làm bài + môn (môn lựa chọn chỉ khi lớp học môn
-    đó; các môn thi cùng giờ gộp 1 thẻ); các môn kiểm tra tại lớp theo TKB ghi ở phần ghi chú."""
+    đó; các môn thi cùng giờ gộp 1 thẻ); môn phụ lấy từ lịch thi môn phụ (nếu có); không ghi chú cuối trang."""
     import datetime as _dt
     ss = st.session_state
     lich = ss.get("lich_kt")
@@ -3753,7 +3753,7 @@ def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None) -> list
             kt_ngay |= set(ngay)
             tg = (f"từ ngày {ngay[0]:%d/%m} đến ngày {ngay[-1]:%d/%m/%Y}" if len(ngay) > 1
                   else f"ngày {ngay[0]:%d/%m/%Y}" if ngay else str(r.iloc[0]))
-            ghi.append(f"Ghi chú: Môn {str(r.iloc[-1]).strip()}: kiểm tra tại lớp theo thời khoá biểu, {tg}.")
+            pass   # bỏ ghi chú cuối trang (môn phụ có lịch riêng)
     buoi = []
     for _, r in lich.iterrows():
         d = lk.ngay_cua(r["Ngày"])
@@ -3763,7 +3763,22 @@ def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None) -> list
     # các tuần có ngày thi / ngày đặc biệt: mỗi tuần Thứ 2 → Thứ 6, các tuần xếp trên / dưới
     import datetime as _dt
     ndb = {d: v for d, v in (ngay_dac_biet or {}).items() if d}
-    moc = {d for d, *_ in buoi} | set(ndb)
+    # lịch thi MÔN PHỤ (chỉ dùng cho lịch từng lớp): [(ngày, [lớp khoá], [khối], môn, có mặt, bắt đầu, kết thúc)]
+    nam_ = next((d.year for d, *_ in buoi), _dt.date.today().year)
+    phu = []
+    lmp = ss.get("lich_mon_phu")
+    if isinstance(lmp, pd.DataFrame) and not lmp.empty:
+        for _, r in lmp.iterrows():
+            s_ = _chuoi_o(r["Ngày"])
+            d = lk.ngay_cua(s_) or lk.ngay_cua(re.sub(r"(\d{1,2}/\d{1,2})(?!/)", rf"\1/{nam_}", s_))
+            if not d:
+                continue
+            lops_ = [tn.khoa(x) for x in re.split(r"[,;\n]", _chuoi_o(r["Lớp"])) if x.strip()]
+            khois_ = lk.tach_khoi(_chuoi_o(r["Khối"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
+                                  .replace("THPT (10–12)", "THPT")) if _chuoi_o(r["Khối"]) else []
+            phu.append((d, lops_, khois_, _chuoi_o(r["Môn"]), lk.gio(r["Có mặt"]) if _chuoi_o(r["Có mặt"]) else "",
+                        lk.gio(r["Bắt đầu"]), lk.gio(r["Kết thúc"])))
+    moc = {d for d, *_ in buoi} | set(ndb) | {p[0] for p in phu}
     tuan_ds = sorted({d - _dt.timedelta(days=d.weekday()) for d in moc})
     trang = []
     for lop in ds_lop:
@@ -3786,19 +3801,28 @@ def trang_lich_lop(ds_lop: list[str], ngay_dac_biet: dict | None = None) -> list
             else:
                 gop[k_] = {"gio": f"{bd} – {kt}", "mon": mon, "co_mat": _chuoi_o(r["Có mặt"]), "_d": d,
                            "_bd": lk.phut(bd) or 0}
+        for d, lops_, khois_, mon, cm, bd, kt in phu:   # môn phụ của lớp / khối
+            if (lops_ and tn.khoa(lop) not in lops_) or (not lops_ and khois_ and khoi not in khois_):
+                continue
+            k_ = (d, bd, kt)
+            if k_ in gop:
+                gop[k_]["mon"] += f" / {mon}"
+            else:
+                gop[k_] = {"gio": f"{bd} – {kt}".strip(" –"), "mon": mon, "co_mat": cm, "_d": d,
+                           "_bd": lk.phut(bd) or 0, "phu": True}
         if not gop and not ndb:
             continue
         dai = []
         for t2 in tuan_ds:
             cot = []
             for d in (t2 + _dt.timedelta(days=i) for i in range(5)):
-                the = [{k: v[k] for k in ("gio", "mon", "co_mat")}
+                the = [{"gio": v["gio"], "mon": v["mon"], "co_mat": v["co_mat"], "phu": v.get("phu", False)}
                        for v in sorted(gop.values(), key=lambda v: v["_bd"]) if v["_d"] == d]
                 cot.append({"thu": _THU_VN[d.weekday()], "thu_en": _THU_EN[d.weekday()], "ngay": f"{d:%d/%m}",
                             "the": the, "nghi": ndb.get(d, ""),
-                            "trong": "KT tại lớp theo TKB" if d in kt_ngay else "Học theo TKB"})
+                            "trong": "KT tại lớp theo TKB" if (d in kt_ngay and not phu) else "Học theo TKB"})
             dai.append(cot)
-        trang.append({"lop": lop, "dai": dai, "ghi_chu": ghi})
+        trang.append({"lop": lop, "dai": dai, "ghi_chu": []})
     return trang
 
 
@@ -3952,7 +3976,7 @@ def module_lich_kiem_tra():
                                key="dl_lk_ct", on_click="ignore")
     with the_khung():
         section_header("5", "In lịch kiểm tra từng lớp (mẫu bảng đen của trường)",
-                       "<ul><li>Mỗi lớp 1 trang, các ngày thi liên tiếp (VD Thứ 5 → Thứ 4 tuần sau, không chia tuần): mỗi ngày ghi <b>giờ làm bài + môn</b> lớp đó kiểm tra. Môn lựa "
+                       "<ul><li>Mỗi lớp 1 trang, 2 tuần trên / dưới (VD Thứ 5 → Thứ 4 tuần sau, không chia tuần): mỗi ngày ghi <b>giờ làm bài + môn</b> lớp đó kiểm tra. Môn lựa "
                        "chọn chỉ hiện ở lớp học môn đó (theo <b>Môn cụ thể</b> trong phân công, chưa có thì theo danh sách "
                        "học sinh nhóm môn); các môn thi cùng giờ gộp 1 thẻ.</li><li><i>Các môn kiểm tra tại lớp theo TKB "
                        "(Tin học, Công nghệ…) ghi ở phần ghi chú cuối trang.</i></li></ul>")
@@ -3961,6 +3985,41 @@ def module_lich_kiem_tra():
                                     and not hs_.empty else ss.classes["Tên lớp"].astype(str).tolist())
         _d0 = next((lk.ngay_cua(v) for v in lich["Ngày"] if lk.ngay_cua(v)), None)
         _nam = (f"{_d0.year} - {_d0.year + 1}" if _d0 and _d0.month >= 8 else f"{_d0.year - 1} - {_d0.year}") if _d0 else ""
+        with st.container(border=True):
+            st.markdown("**📥 Lịch thi môn phụ** (Tin học, Công nghệ… — *chỉ dùng cho lịch kiểm tra từng lớp, không "
+                        "xếp phòng*). File cùng mẫu lịch chính, hoặc bảng: Ngày · Lớp hoặc Khối · Môn · Giờ (07:30-08:15) "
+                        "/ Bắt đầu · Kết thúc.")
+            up_p = st.file_uploader("Upload lịch thi môn phụ", type=["xls", "xlsx"], key="lkl_up_phu",
+                                    label_visibility="collapsed")
+            if up_p is not None and ss.get("_lkl_phu_da") != f"{up_p.name}:{up_p.size}":
+                try:
+                    bang_p = pd.read_excel(up_p, sheet_name=None, header=None, dtype=object)
+                    kq_p, loi_p = None, ""
+                    for raw_p in bang_p.values():
+                        try:
+                            kq_p = lk.doc_lich_mon_phu(raw_p)
+                            if not kq_p.empty:
+                                break
+                        except ValueError as e_:
+                            loi_p = str(e_)
+                    if kq_p is None or kq_p.empty:
+                        st.error("Không đọc được lịch môn phụ. " + loi_p)
+                    else:
+                        ss.lich_mon_phu = kq_p
+                        ss["_lkl_phu_da"] = f"{up_p.name}:{up_p.size}"
+                        st.rerun()
+                except ImportError:
+                    st.error("Máy chủ chưa đọc được file .xls — mở bằng Excel, lưu thành .xlsx rồi upload lại.")
+            lmp_ = ss.get("lich_mon_phu")
+            if isinstance(lmp_, pd.DataFrame) and not lmp_.empty:
+                p1, p2 = st.columns([4, 1])
+                p1.caption(f"Đã có {len(lmp_)} buổi thi môn phụ: " + ", ".join(dict.fromkeys(lmp_["Môn"].astype(str))))
+                if p2.button("🗑️ Bỏ lịch môn phụ", key="lkl_bo_phu", width="stretch"):
+                    ss.lich_mon_phu = pd.DataFrame(columns=lk.COT_MON_PHU)
+                    ss.pop("_lkl_phu_da", None)
+                    st.rerun()
+                ss.lich_mon_phu = bang_nhap(lmp_.fillna("").astype(str), num_rows="dynamic", width="stretch",
+                                            key="editor_lich_mon_phu")
         i1, i2, i3 = st.columns([2, 1, 3])
         tieu = i1.text_input("Tiêu đề", "LỊCH KIỂM TRA CUỐI HKI", key="lkl_tieu_de")
         nam = i2.text_input("Năm học", _nam, key="lkl_nam")
