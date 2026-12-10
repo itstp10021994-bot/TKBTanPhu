@@ -415,7 +415,9 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                         to = 1.0 if cao <= 56 else 1.2
                         dong = [(b["gio"], "vnb", f_d, _vua(b["gio"], f_d, 11 * to, r.width - 12), (0.70, 0.25, 0.0)),
                                 (b["mon"], "vnb", f_d, _vua(b["mon"], f_d, 13.5 * to, r.width - 12))]
-                        if b.get("co_mat") and cao > 46:
+                        if b.get("ghi") and cao > 46:   # môn phụ theo tiết: ghi "Tiết 7"
+                            dong.append((b["ghi"], "vn", f_t, 8.5 * to, (0.20, 0.35, 0.60)))
+                        elif b.get("co_mat") and cao > 46:
                             dong.append((f"có mặt {b['co_mat']}", "vn", f_t, 8 * to, (0.30, 0.36, 0.45)))
                         _giua(pg, r, dong, navy)
         if dong_ghi:   # ghi chú canh giữa bảng, có vạch ngăn phía trên
@@ -523,13 +525,42 @@ def anh_tu_pdf(pdf: bytes, ten_lop: list[str], dinh_dang: str = "PNG", dpi: int 
     return buf.getvalue(), f"lich_kiem_tra_tung_lop_{duoi}.zip", "application/zip"
 
 
-COT_MON_PHU = ["Ngày", "Lớp", "Khối", "Môn", "Có mặt", "Bắt đầu", "Kết thúc"]
+COT_MON_PHU = ["Ngày", "Lớp", "Khối", "Môn", "Tiết", "Có mặt", "Bắt đầu", "Kết thúc"]
+
+
+def _doc_ma_tran_tiet(raw: pd.DataFrame) -> pd.DataFrame:
+    """Dạng ma trận (VD Thoi_gian_cac_mon_hoc_kiem_tra_tai_lop.xlsx): cột đầu 'Lớp', mỗi cột sau 1 môn, ô ghi
+    'Tiết 7 (18/12)' -> mỗi ô 1 buổi (giờ tính sau theo thời gian biểu của lớp)."""
+    raw = raw.dropna(how="all").dropna(axis=1, how="all").reset_index(drop=True)
+    raw.columns = range(raw.shape[1])
+    dau = None
+    for i in range(min(len(raw), 15)):
+        if tn.khoa(raw.iat[i, 0]).startswith("lop"):
+            dau = i
+            break
+    if dau is None:
+        return pd.DataFrame(columns=COT_MON_PHU)
+    mon = {j: _o(raw.iat[dau, j]) for j in range(1, raw.shape[1]) if _o(raw.iat[dau, j])}
+    ra = []
+    for i in range(dau + 1, len(raw)):
+        lop = _o(raw.iat[i, 0])
+        if not lop:
+            continue
+        for j, m in mon.items():
+            for t_, d_ in re.findall(r"[Tt]i[ếe]t\s*(\d{1,2})\s*\(?\s*(\d{1,2}/\d{1,2}(?:/\d{4})?)", _o(raw.iat[i, j])):
+                ra.append({"Ngày": d_, "Lớp": lop, "Khối": "", "Môn": m, "Tiết": str(int(t_)), "Có mặt": "",
+                           "Bắt đầu": "", "Kết thúc": ""})
+    return pd.DataFrame(ra, columns=COT_MON_PHU)
 
 
 def doc_lich_mon_phu(raw: pd.DataFrame) -> pd.DataFrame:
     """Lịch thi MÔN PHỤ (Tin học, Công nghệ…) — chỉ dùng in lịch kiểm tra từng lớp.
     Đọc được: (1) cùng mẫu file lịch chính (theo khối); (2) bảng có tiêu đề: Ngày · Lớp hoặc Khối · Môn ·
     Giờ ('07:30-08:15') hoặc Bắt đầu / Kết thúc (· Có mặt). -> DataFrame(COT_MON_PHU), Lớp/Khối ghi danh sách."""
+    ma_tran = _doc_ma_tran_tiet(raw)   # dạng Lớp × Môn, ô 'Tiết 7 (18/12)'
+    if len(ma_tran) >= 3:
+        return ma_tran
+
     def _du_gio(df):
         return isinstance(df, pd.DataFrame) and not df.empty and (
             (df["Bắt đầu"].astype(str).str.len() > 0) & (df["Kết thúc"].astype(str).str.len() > 0)).mean() >= 0.5
