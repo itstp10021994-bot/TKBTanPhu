@@ -374,7 +374,8 @@ def chia_phong_theo_ti_le(n_k: dict, so_phong: int) -> dict:
 
 def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], suc_chua: int = 24,
                      ten_phong: str = "Phòng", phong_uu_tien: dict | None = None, khoi_chi: list | None = None,
-                     phong_lop: dict | None = None, tn_map: dict | None = None, da_dung_ngoai: dict | None = None) -> dict:
+                     phong_lop: dict | None = None, tn_map: dict | None = None, da_dung_ngoai: dict | None = None,
+                     ban_ngoai: list | None = None) -> dict:
     """Môn lựa chọn thi THEO TỪNG KHỐI theo lịch. hs_lc: (Họ và tên, Lớp, Môn thi 'Địa lí, Hóa học').
     ds_buoi: [{"mon", "ngay", "ca", "khoi": [10, 11, 12], "so_phong": N (0 = theo sức chứa)}].
     Mỗi buổi: học sinh từng khối thi môn đó -> phòng riêng của khối (số phòng lịch chia theo tỉ lệ HS của các khối
@@ -383,6 +384,8 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
       đã dùng cùng giờ -> bỏ qua.
     - phong_lop {lớp: tên phòng}: ƯU TIÊN phòng của các lớp HỌC môn đó (lớp có nhiều HS thi môn đó trước),
       rồi tới phong_uu_tien {khối: [tên phòng]}, hết thì tên tạm 'Phòng 01…'.
+    - ban_ngoai [(ngày, phút bắt đầu, phút kết thúc, phòng)]: phòng đang bận (nguồn khác) — buổi có "bd", "kt"
+      (phút) thì phòng bận TRÙNG GIỜ bị bỏ qua: 1 phòng trong cùng khung giờ chỉ 1 môn.
     - tn_map {khoa_hs: {môn TN (khoá)}}: (khối 12) HS thi TN đúng môn này và HS không thi TN môn này -> phòng riêng.
     -> {"phong": (Khối, Môn, Nhóm, Ngày, Ca, Phòng, Sĩ số, SBD từ, SBD đến), "hoc_sinh": (SBD, Họ và tên, Lớp,
         Khối, Môn, Nhóm, Ngày, Ca, Phòng, STT)}."""
@@ -396,17 +399,29 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
     theo_lop = phong_lop is not None   # bật ưu tiên phòng của lớp học môn đó
     phong_lop = {str(k).strip(): str(v).strip() for k, v in (phong_lop or {}).items() if str(v).strip()}
 
-    def _lay_phong(ds_uu, ngay, ca):
+    ban = [tuple(x) for x in (ban_ngoai or [])]
+
+    def _lay_phong(ds_uu, ngay, ca, bd=None, kt=None):
         dung = da_dung.setdefault((ngay, ca), set())
-        for t in ds_uu:
-            if t not in dung:
+        if bd is not None and kt is not None:   # phòng bận trùng giờ (mọi nguồn, mọi khối)
+            dung = dung | {p for n_, s_, e_, p in ban if n_ == ngay and s_ < kt and bd < e_}
+            goc = da_dung[(ngay, ca)]
+
+            def _chon(t):
+                goc.add(t)
+                ban.append((ngay, bd, kt, t))
+                return t
+        else:
+            def _chon(t):
                 dung.add(t)
                 return t
+        for t in ds_uu:
+            if t not in dung:
+                return _chon(t)
         n = 1
         while f"{ten_phong} {n:02d}" in dung:
             n += 1
-        dung.add(f"{ten_phong} {n:02d}")
-        return f"{ten_phong} {n:02d}"
+        return _chon(f"{ten_phong} {n:02d}")
     dong_p, dong_h = [], []
     for b in ds_buoi:
         mk = tn.khoa(tn.chuan_mon(b["mon"])).replace("_", "")
@@ -434,7 +449,8 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
                 dem = Counter(str(hs.at[i, "Lớp"]) for i in ds)
                 ds_uu = [phong_lop.get(l) or f"Lớp {l}" for l, _ in sorted(dem.items(), key=lambda x: (-x[1], x[0]))]
                 ds_uu = list(dict.fromkeys(ds_uu + uu.get(k, [])))
-                ten_ds = [_lay_phong(ds_uu if theo_lop else uu.get(k, []), b["ngay"], b["ca"]) for _ in range(np_)]
+                ten_ds = [_lay_phong(ds_uu if theo_lop else uu.get(k, []), b["ngay"], b["ca"], b.get("bd"), b.get("kt"))
+                          for _ in range(np_)]
                 co = [len(ds) // np_ + (1 if j < len(ds) % np_ else 0) for j in range(np_)]
                 dau = 0
                 for ten, n in zip(ten_ds, co):
@@ -568,3 +584,25 @@ def xuat_tong_hop(bang: pd.DataFrame, mon_theo_khoi: dict, ten_truong: str = "",
     b = io.BytesIO()
     wb.save(b)
     return b.getvalue()
+
+
+def kiem_tra_trung_phong(ban: list[tuple]) -> pd.DataFrame:
+    """ban: [(ngày, phút bắt đầu, phút kết thúc, phòng, môn, nguồn)] -> các cặp TRÙNG GIỜ cùng phòng nhưng KHÁC môn
+    (1 phòng trong cùng khung giờ chỉ được 1 môn thi)."""
+    dong = []
+    theo: dict = {}
+    for x in ban:
+        theo.setdefault((x[0], str(x[3]).strip()), []).append(x)
+    for (ngay, phong), ds in theo.items():
+        ds = sorted(ds, key=lambda x: x[1])
+        for i in range(len(ds)):
+            for j in range(i + 1, len(ds)):
+                a_, b_ = ds[i], ds[j]
+                if b_[1] >= a_[2]:
+                    break
+                if _km(a_[4]) != _km(b_[4]):
+                    g = lambda m: f"{m // 60:02d}:{m % 60:02d}"
+                    dong.append({"Ngày": ngay, "Phòng": phong,
+                                 "Môn 1": f"{a_[4]} ({g(a_[1])}–{g(a_[2])}, {a_[5]})",
+                                 "Môn 2": f"{b_[4]} ({g(b_[1])}–{g(b_[2])}, {b_[5]})"})
+    return pd.DataFrame(dong, columns=["Ngày", "Phòng", "Môn 1", "Môn 2"]).drop_duplicates()
