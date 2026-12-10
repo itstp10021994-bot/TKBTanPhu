@@ -597,13 +597,12 @@ def xuat_tong_hop(bang: pd.DataFrame, mon_theo_khoi: dict, ten_truong: str = "",
             o.font, o.fill, o.alignment, o.border = Font(bold=True), nen_dau, giua, ke
         for i, r in enumerate(df.itertuples(index=False), 5):
             for j, v in enumerate(r, 1):
-                o = ws.cell(i, j, "" if v is None or (isinstance(v, float) and pd.isna(v)) else v)
+                o = ws.cell(i, j, "" if v is None or v == KHONG_THI or (isinstance(v, float) and pd.isna(v)) else v)
                 o.border = ke
                 o.alignment = Alignment(horizontal="left" if df.columns[j - 1] == "Họ và tên" else "center",
                                         vertical="center")
-                if v == KHONG_THI:
-                    o.font = Font(color="9AA5B1")
-                    o.fill = PatternFill("lightUp", fgColor="D5DBE3", bgColor="FFFFFF")
+                if v == KHONG_THI:   # không thi: ô trống gạch chéo (như mẫu in phòng thi)
+                    o.fill = PatternFill(fill_type="lightUp", fgColor="FF808080", bgColor="FFFFFFFF")
         for j, c in enumerate(df.columns, 1):
             rong = {"STT": 5, "SBD": 9, "Họ và tên": 28, "Lớp": 8, "Khối": 6}.get(c, 14)
             ws.column_dimensions[get_column_letter(j)].width = rong
