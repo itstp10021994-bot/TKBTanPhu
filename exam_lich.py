@@ -413,8 +413,6 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
             sh.draw_rect(r, radius=0.5)
             sh.finish(fill=(1, 1, 1), color=None, fill_opacity=0.10)
             sh.commit()
-            nhan_t = f"TUẦN {i + 1}"
-            pg.insert_text((_VUNG[0] + 8, by0 + 16.5), nhan_t, fontname="vnb", fontsize=11, color=(1, 0.82, 0.30))
             for j, c in enumerate(da[:5]):
                 cx = x_cot[j] + rong / 2
                 w = f_d.text_length(c["ngay"], fontsize=13)
