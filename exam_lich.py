@@ -295,22 +295,43 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
             return None
         return dong
 
-    # CỠ CHỮ CHUNG cho mọi thẻ của cả file (tên môn dài thì xuống 2 dòng, không thu nhỏ riêng từng ô)
+    # CỠ CHỮ: mọi ô trong 1 trang (1 lớp) cùng cỡ; vừa bề ngang (tên dài xuống 2 dòng) và vừa thẻ thấp nhất trang
     _rong_the = (_VUNG[1] - (_VUNG[0] + 74) - 14 * 4) / 5 - 12
-    _the_all = [b for t in trang for da in t.get("dai", []) for c in da for b in c.get("the", [])]
-    CO_GIO, CO_MON, CO_PHU, CO_TRONG = 11.5, 13.0, 8.5, 9.5
-    for b in _the_all:
-        while CO_GIO > 7 and f_d.text_length(str(b["gio"]), fontsize=CO_GIO) > _rong_the:
-            CO_GIO -= 0.5
-        while CO_MON > 7 and _xuong_dong(b["mon"], f_d, CO_MON, _rong_the) is None:
-            CO_MON -= 0.5
-    for t in trang:
+
+    def _la_sang(b):
+        if "sang" in b:
+            return bool(b["sang"])
+        return (phut(str(b["gio"]).split("–")[0]) or 0) < 12 * 60
+
+    def _co_trang(t):
+        the_ = [b for da in t.get("dai", []) for c in da for b in c.get("the", [])]
+        dai_ = t.get("dai", [])[:3]
+        cao_min = 78.0
+        for da in dai_:
+            tong = sum(max([sum(1 for b in c["the"] if _la_sang(b) == s_) for c in da if not c.get("nghi")] + [1])
+                       for s_ in (True, False))
+            cao_min = min(cao_min, ((732 - 242) / len(dai_) - 8 - 30 - 16 - 8 * (tong - 2)) / tong)
+        co_gio, co_mon = 11.0, 12.5
+        for b in the_:
+            while co_gio > 7 and f_d.text_length(str(b["gio"]), fontsize=co_gio) > _rong_the:
+                co_gio -= 0.5
+            while co_mon > 7 and _xuong_dong(b["mon"], f_d, co_mon, _rong_the) is None:
+                co_mon -= 0.5
+        while co_mon > 7:
+            so_dong = max([len(_xuong_dong(b["mon"], f_d, co_mon, _rong_the) or [1]) for b in the_] + [1])
+            if (co_gio + so_dong * co_mon) * 1.22 + 6 <= cao_min:
+                break
+            co_mon -= 0.5
+            co_gio = max(7.0, min(co_gio, co_mon - 1))
+        co_trong = 9.5
         for da in t.get("dai", []):
             for c in da:
                 txt = c.get("trong") or "Học theo TKB"
-                while CO_TRONG > 7 and f_t.text_length(txt, fontsize=CO_TRONG) > _rong_the + 2:
-                    CO_TRONG -= 0.5
+                while co_trong > 7 and f_t.text_length(txt, fontsize=co_trong) > _rong_the + 2:
+                    co_trong -= 0.5
+        return co_gio, co_mon, min(8.5, co_gio - 2), co_trong
     for t in trang:
+        CO_GIO, CO_MON, CO_PHU, CO_TRONG = _co_trang(t)
         pg = ra.new_page(width=nen_doc[0].rect.width, height=nen_doc[0].rect.height)
         pg.show_pdf_page(pg.rect, nen_doc, 0)
         pg.insert_font(fontname="vn", fontfile=font)
