@@ -327,72 +327,91 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                 dong_ghi.append((cur, dam))
         dong_ghi = dong_ghi[:5]
         y_het = 732 - (_CO_GHI + 6) * len(dong_ghi)   # đáy vùng thẻ
-        y_dau = 196
-        cao_dai = (y_het - y_dau) / max(1, len(dai))
         mau_thu = [(0.96, 0.75, 0.28), (0.65, 1.0, 0.76), (1.0, 0.45, 0.45), (1.0, 0.97, 0.48), (1.0, 0.67, 0.49)]
-        for i, da in enumerate(dai):
-            by0, by1 = y_dau + i * cao_dai, y_dau + (i + 1) * cao_dai - 12
-            n = max(1, len(da))
-            gap = 16
-            x_trai = _VUNG[0] + 74   # chừa cột nhãn SÁNG / CHIỀU
-            rong = (_VUNG[1] - x_trai - gap * (n - 1)) / n if n > 1 else 260
-            x_dau = x_trai if n > 1 else (x_trai + _VUNG[1]) / 2 - rong / 2
+        gap = 14
+        x_trai = _VUNG[0] + 74   # chừa cột nhãn SÁNG / CHIỀU
+        rong = (_VUNG[1] - x_trai - gap * 4) / 5
+        x_cot = [x_trai + j * (rong + gap) for j in range(5)]
 
-            def _sang(b):
-                return (phut(str(b["gio"]).split("–")[0]) or 0) < 12 * 60
-            # 2 hàng: SÁNG / CHIỀU, mỗi hàng cao theo số thẻ nhiều nhất
+        def _sang(b):
+            return (phut(str(b["gio"]).split("–")[0]) or 0) < 12 * 60
+        # tiêu đề thứ (1 lần, song ngữ) — các tuần xếp trên / dưới, cột thẳng hàng Thứ 2 → Thứ 6
+        thu_vn = ["THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU"]
+        thu_en = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
+        for j in range(5):
+            cx = x_cot[j] + rong / 2
+            co = _vua(thu_vn[j], f_d, 21, rong)
+            w = f_d.text_length(thu_vn[j], fontsize=co)
+            pg.insert_text((cx - w / 2 + 1.5, 218 + 2), thu_vn[j], fontname="vnb", fontsize=co, color=(0, 0, 0))
+            pg.insert_text((cx - w / 2, 218), thu_vn[j], fontname="vnb", fontsize=co, color=mau_thu[j])
+            w = f_d.text_length(thu_en[j], fontsize=10.5)
+            pg.insert_text((cx - w / 2, 233), thu_en[j], fontname="vnb", fontsize=10.5, color=mau_thu[j],
+                           fill_opacity=0.85)
+        y_dau = 242
+        cao_dai = (y_het - y_dau) / max(1, len(dai))
+        for i, da in enumerate(dai):
+            by0, by1 = y_dau + i * cao_dai, y_dau + (i + 1) * cao_dai - 8
+            # dải tuần: nhãn tuần + ngày từng cột
+            r = pymupdf.Rect(_VUNG[0], by0 + 2, _VUNG[1], by0 + 22)
+            sh = pg.new_shape()
+            sh.draw_rect(r, radius=0.5)
+            sh.finish(fill=(1, 1, 1), color=None, fill_opacity=0.10)
+            sh.commit()
+            nhan_t = f"TUẦN {i + 1}"
+            pg.insert_text((_VUNG[0] + 8, by0 + 16.5), nhan_t, fontname="vnb", fontsize=11, color=(1, 0.82, 0.30))
+            for j, c in enumerate(da[:5]):
+                cx = x_cot[j] + rong / 2
+                w = f_d.text_length(c["ngay"], fontsize=13)
+                pg.insert_text((cx - w / 2, by0 + 17), c["ngay"], fontname="vnb", fontsize=13, color=(1, 1, 1))
             hang = []
             for nhan, la_sang in (("SÁNG", True), ("CHIỀU", False)):
-                k = max([sum(1 for b in c["the"] if _sang(b) == la_sang) for c in da] + [1])
+                k = max([sum(1 for b in c["the"] if _sang(b) == la_sang) for c in da if not c.get("nghi")] + [1])
                 hang.append((nhan, la_sang, k))
-            the_y0 = by0 + 76
+            the_y0 = by0 + 30
             tong_k = sum(k for *_, k in hang)
-            cao = min(92.0, (by1 - the_y0 - 26 - 10 * (tong_k - 2)) / tong_k)
-            for j, c in enumerate(da):
-                cx0 = x_dau + j * (rong + gap)
-                cx1 = cx0 + rong
-                cx = (cx0 + cx1) / 2
-                m = mau_thu[j % 5]
-                co = _vua(c["thu"], f_d, 22, rong)
-                w = f_d.text_length(c["thu"], fontsize=co)
-                pg.insert_text((cx - w / 2 + 1.5, by0 + 24 + 2), c["thu"], fontname="vnb", fontsize=co, color=(0, 0, 0))
-                pg.insert_text((cx - w / 2, by0 + 24), c["thu"], fontname="vnb", fontsize=co, color=m)
-                en = c.get("thu_en", "")
-                if en:
-                    w = f_d.text_length(en, fontsize=12)
-                    pg.insert_text((cx - w / 2, by0 + 42), en, fontname="vnb", fontsize=12, color=m, fill_opacity=0.85)
-                w = f_d.text_length(c["ngay"], fontsize=15)
-                pg.insert_text((cx - w / 2, by0 + 63), c["ngay"], fontname="vnb", fontsize=15, color=(1, 1, 1))
+            cao = min(78.0, (by1 - the_y0 - 16 - 8 * (tong_k - 2)) / tong_k)
             y = the_y0
+            vung_hang = []
             for h_i, (nhan, la_sang, k) in enumerate(hang):
-                hy0, hy1 = y, y + k * cao + (k - 1) * 10
+                hy0, hy1 = y, y + k * cao + (k - 1) * 8
+                vung_hang.append((hy0, hy1))
                 if h_i:   # vạch ngăn sáng / chiều
-                    pg.draw_line((_VUNG[0], hy0 - 13), (_VUNG[1], hy0 - 13), color=(1, 1, 1), width=0.8,
-                                 stroke_opacity=0.35, dashes="[5 4] 0")
+                    pg.draw_line((_VUNG[0], hy0 - 8), (_VUNG[1], hy0 - 8), color=(1, 1, 1), width=0.7,
+                                 stroke_opacity=0.3, dashes="[5 4] 0")
                 r = pymupdf.Rect(_VUNG[0], hy0, _VUNG[0] + 60, hy1)
                 hop3d(pg, r, (1.0, 0.82, 0.30), (0.80, 0.55, 0.05), bo=0.25, noi=2.5)
-                _giua(pg, r, [(nhan, "vnb", f_d, _vua(nhan, f_d, 13, 54)),
-                              ("MORNING" if la_sang else "AFTERNOON", "vnb", f_d, _vua("AFTERNOON", f_d, 7.5, 54),
+                _giua(pg, r, [(nhan, "vnb", f_d, _vua(nhan, f_d, 12, 54)),
+                              ("MORNING" if la_sang else "AFTERNOON", "vnb", f_d, _vua("AFTERNOON", f_d, 7, 54),
                                (0.45, 0.30, 0.05))], navy)
-                for j, c in enumerate(da):
-                    cx0 = x_dau + j * (rong + gap)
-                    cx1 = cx0 + rong
+                y = hy1 + 16
+            for j, c in enumerate(da[:5]):
+                cx0, cx1 = x_cot[j], x_cot[j] + rong
+                if c.get("nghi"):   # ngày đặc biệt (VD HS nghỉ, GV chấm bài): 1 thẻ cao cả sáng + chiều
+                    r = pymupdf.Rect(cx0, vung_hang[0][0], cx1, vung_hang[-1][1])
+                    hop3d(pg, r, (0.90, 0.86, 1.0), (0.45, 0.35, 0.80), bo=0.12)
+                    phan = [x.strip() for x in re.split(r"[–\-|;\n]", str(c["nghi"]), maxsplit=1) if x.strip()]
+                    dong = [(phan[0].upper(), "vnb", f_d, _vua(phan[0].upper(), f_d, 15, rong - 12), (0.35, 0.20, 0.65))]
+                    for p_ in phan[1:]:
+                        dong.append((p_, "vnb", f_d, _vua(p_, f_d, 11, rong - 12), navy))
+                    _giua(pg, r, dong, navy)
+                    continue
+                for (hy0, hy1), (nhan, la_sang, k) in zip(vung_hang, hang):
                     ds = [b for b in c["the"] if _sang(b) == la_sang]
                     if not ds:
-                        r = pymupdf.Rect(cx0, hy0, cx1, hy0 + min(cao, 44))
+                        r = pymupdf.Rect(cx0, hy0, cx1, hy0 + min(cao, 40))
                         o_trong(pg, r)
-                        _giua(pg, r, [("Học theo TKB", "vn", f_t, 10)], (0.85, 0.92, 0.95))
+                        txt = c.get("trong") or "Học theo TKB"
+                        _giua(pg, r, [(txt, "vn", f_t, _vua(txt, f_t, 9.5, rong - 10))], (0.85, 0.92, 0.95))
                         continue
                     for kk, b in enumerate(ds):
-                        r = pymupdf.Rect(cx0, hy0 + kk * (cao + 10), cx1, hy0 + kk * (cao + 10) + cao)
+                        r = pymupdf.Rect(cx0, hy0 + kk * (cao + 8), cx1, hy0 + kk * (cao + 8) + cao)
                         hop3d(pg, r, (1.0, 0.95, 0.70), (0.85, 0.55, 0.0), bo=0.16)
-                        to = 1.0 if cao <= 56 else 1.25 if cao <= 80 else 1.45
+                        to = 1.0 if cao <= 56 else 1.2
                         dong = [(b["gio"], "vnb", f_d, _vua(b["gio"], f_d, 11 * to, r.width - 12), (0.70, 0.25, 0.0)),
                                 (b["mon"], "vnb", f_d, _vua(b["mon"], f_d, 13.5 * to, r.width - 12))]
-                        if b.get("co_mat") and cao > 50:
+                        if b.get("co_mat") and cao > 46:
                             dong.append((f"có mặt {b['co_mat']}", "vn", f_t, 8 * to, (0.30, 0.36, 0.45)))
                         _giua(pg, r, dong, navy)
-                y = hy1 + 26
         if dong_ghi:   # ghi chú canh giữa bảng, có vạch ngăn phía trên
             cx_g = (_VUNG[0] + _VUNG[1]) / 2
             pg.draw_line((cx_g - 300, y_het - 2), (cx_g + 300, y_het - 2), color=(1, 0.88, 0.45), width=0.8,
