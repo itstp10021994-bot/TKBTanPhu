@@ -350,7 +350,10 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
         y_dau = 242
         cao_dai = (y_het - y_dau) / max(1, len(dai))
         for i, da in enumerate(dai):
-            by0, by1 = y_dau + i * cao_dai, y_dau + (i + 1) * cao_dai - 8
+            by0, by1 = y_dau + i * cao_dai + (4 if i else 0), y_dau + (i + 1) * cao_dai - 8
+            if i:   # đường nét đứt phân cách 2 tuần (đậm hơn vạch sáng / chiều)
+                pg.draw_line((_VUNG[0] - 6, by0 - 3), (_VUNG[1] + 6, by0 - 3), color=(1, 0.82, 0.30), width=1.6,
+                             stroke_opacity=0.9, dashes="[9 5] 0")
             # dải tuần: nhãn tuần + ngày từng cột
             r = pymupdf.Rect(_VUNG[0], by0 + 2, _VUNG[1], by0 + 22)
             sh = pg.new_shape()
