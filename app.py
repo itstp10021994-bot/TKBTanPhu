@@ -4192,7 +4192,8 @@ def module_tong_hop_thi():
     with the_khung():
         section_header("📋", "Bảng tổng hợp SBD & phòng thi của từng lớp",
                        "<ul><li>Mỗi học sinh 1 dòng: <b>SBD · họ tên · lớp</b>, mỗi môn thi (theo lịch) 1 cột = "
-                       "<b>phòng thi</b>.</li><li><i>Ô trống: học sinh không thi môn đó (môn lựa chọn không học) hoặc "
+                       "<b>phòng thi</b>; tiêu đề cột ghi <b>ngày · giờ làm bài</b> (VD Ngữ văn (21/12 · 07:30–09:00))."
+                       "</li><li><i>Ô trống: học sinh không thi môn đó (môn lựa chọn không học) hoặc "
                        "môn chưa được xếp. Môn kiểm tra tại lớp theo TKB (Tin học, Công nghệ…) không có phòng riêng.</i>"
                        "</li></ul>")
         if not isinstance(hs, pd.DataFrame) or hs.empty or not isinstance(lich, pd.DataFrame) or lich.empty:
@@ -4208,7 +4209,8 @@ def module_tong_hop_thi():
             ks = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
                               .replace("THPT (10–12)", "THPT"))
             mon = _chuoi_o(r["Môn"])
-            nhan = f"{mon} ({d:%d/%m})" if d and d != pd.Timestamp.max.date() else mon
+            gio_ = f"{_chuoi_o(r['Bắt đầu']) or _chuoi_o(r['Có mặt'])}–{_chuoi_o(r['Kết thúc'])}".strip("–")
+            nhan = (f"{mon} ({d:%d/%m} · {gio_})" if d and d != pd.Timestamp.max.date() else f"{mon} ({gio_})")
             for k in ks:
                 ds = mon_theo_khoi.setdefault(k, [])
                 if mon and all(el._km(m) != el._km(mon) for _, m in ds):
