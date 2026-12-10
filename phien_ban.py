@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.34.3"
+PHIEN_BAN = "2.34.4"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.34.4", "10/12/2026", ["Lịch kiểm tra từng lớp: mọi thẻ dùng CÙNG kiểu và cỡ chữ (giờ / tiết, tên môn, dòng phụ, ô trống) trên cả file; tên môn dài tự xuống 2 dòng thay vì thu nhỏ riêng từng ô."]),
     ("2.34.3", "10/12/2026", ["Lịch thi môn phụ: ô 'Môn thi 2 tiết liền' (mặc định Trải nghiệm hướng nghiệp) — ghi 'Tiết 4' sẽ in 'Tiết 4, 5'."]),
     ("2.34.2", "10/12/2026", ["Lịch thi môn phụ theo tiết: thẻ chỉ ghi 'Tiết N' + môn (không ghi giờ); buổi Sáng / Chiều theo số tiết buổi sáng của trường."]),
     ("2.34.1", "10/12/2026", ["Lịch thi môn phụ: đọc file dạng Lớp × Môn với ô 'Tiết 7 (18/12)' — tiết đổi ra giờ theo thời gian biểu của từng lớp đúng ngày đó (thẻ ghi giờ + môn + 'Tiết 7'); chưa có thời gian biểu thì dùng giờ tiết mặc định."]),

@@ -280,6 +280,36 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
         sh.draw_rect(r, radius=0.2)
         sh.finish(fill=(1, 1, 1), color=(1, 1, 1), width=0.6, fill_opacity=0.06, stroke_opacity=0.3, dashes="[3 3] 0")
         sh.commit()
+    def _xuong_dong(txt, f, co, rong_, toi_da=2):
+        """Chia chữ thành ≤ toi_da dòng vừa bề rộng ở cỡ co; không vừa -> None."""
+        tu, dong, cur = str(txt).split(), [], ""
+        for w_ in tu:
+            thu_ = f"{cur} {w_}".strip()
+            if f.text_length(thu_, fontsize=co) <= rong_ or not cur:
+                cur = thu_
+            else:
+                dong.append(cur)
+                cur = w_
+        dong.append(cur)
+        if len(dong) > toi_da or any(f.text_length(d_, fontsize=co) > rong_ for d_ in dong):
+            return None
+        return dong
+
+    # CỠ CHỮ CHUNG cho mọi thẻ của cả file (tên môn dài thì xuống 2 dòng, không thu nhỏ riêng từng ô)
+    _rong_the = (_VUNG[1] - (_VUNG[0] + 74) - 14 * 4) / 5 - 12
+    _the_all = [b for t in trang for da in t.get("dai", []) for c in da for b in c.get("the", [])]
+    CO_GIO, CO_MON, CO_PHU, CO_TRONG = 11.5, 13.0, 8.5, 9.5
+    for b in _the_all:
+        while CO_GIO > 7 and f_d.text_length(str(b["gio"]), fontsize=CO_GIO) > _rong_the:
+            CO_GIO -= 0.5
+        while CO_MON > 7 and _xuong_dong(b["mon"], f_d, CO_MON, _rong_the) is None:
+            CO_MON -= 0.5
+    for t in trang:
+        for da in t.get("dai", []):
+            for c in da:
+                txt = c.get("trong") or "Học theo TKB"
+                while CO_TRONG > 7 and f_t.text_length(txt, fontsize=CO_TRONG) > _rong_the + 2:
+                    CO_TRONG -= 0.5
     for t in trang:
         pg = ra.new_page(width=nen_doc[0].rect.width, height=nen_doc[0].rect.height)
         pg.show_pdf_page(pg.rect, nen_doc, 0)
@@ -406,7 +436,7 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                         r = pymupdf.Rect(cx0, hy0, cx1, hy0 + min(cao, 40))
                         o_trong(pg, r)
                         txt = c.get("trong") or "Học theo TKB"
-                        _giua(pg, r, [(txt, "vn", f_t, _vua(txt, f_t, 9.5, rong - 10))], (0.85, 0.92, 0.95))
+                        _giua(pg, r, [(txt, "vn", f_t, CO_TRONG)], (0.85, 0.92, 0.95))
                         continue
                     for kk, b in enumerate(ds):
                         r = pymupdf.Rect(cx0, hy0 + kk * (cao + 8), cx1, hy0 + kk * (cao + 8) + cao)
@@ -414,13 +444,14 @@ def pdf_lich_lop(trang: list[dict], nen: str, font: str, font_dam: str, tieu_de:
                             hop3d(pg, r, (0.82, 0.93, 1.0), (0.25, 0.50, 0.85), bo=0.16)
                         else:
                             hop3d(pg, r, (1.0, 0.95, 0.70), (0.85, 0.55, 0.0), bo=0.16)
-                        to = 1.0 if cao <= 56 else 1.2
-                        dong = [(b["gio"], "vnb", f_d, _vua(b["gio"], f_d, 11 * to, r.width - 12), (0.70, 0.25, 0.0)),
-                                (b["mon"], "vnb", f_d, _vua(b["mon"], f_d, 13.5 * to, r.width - 12))]
-                        if b.get("ghi") and cao > 46:   # môn phụ theo tiết: ghi "Tiết 7"
-                            dong.append((b["ghi"], "vn", f_t, 8.5 * to, (0.20, 0.35, 0.60)))
-                        elif b.get("co_mat") and cao > 46:
-                            dong.append((f"có mặt {b['co_mat']}", "vn", f_t, 8 * to, (0.30, 0.36, 0.45)))
+                        dong = [(b["gio"], "vnb", f_d, CO_GIO, (0.70, 0.25, 0.0))]
+                        dong += [(d_, "vnb", f_d, CO_MON) for d_ in (_xuong_dong(b["mon"], f_d, CO_MON, _rong_the)
+                                                                      or [b["mon"]])]
+                        con_cho = cao - sum(x[3] * 1.22 for x in dong) - 6
+                        if b.get("ghi") and con_cho >= CO_PHU * 1.22:   # môn phụ theo tiết: ghi "Tiết 7"
+                            dong.append((b["ghi"], "vn", f_t, CO_PHU, (0.20, 0.35, 0.60)))
+                        elif b.get("co_mat") and con_cho >= CO_PHU * 1.22:
+                            dong.append((f"có mặt {b['co_mat']}", "vn", f_t, CO_PHU, (0.30, 0.36, 0.45)))
                         _giua(pg, r, dong, navy)
         if dong_ghi:   # ghi chú canh giữa bảng, có vạch ngăn phía trên
             cx_g = (_VUNG[0] + _VUNG[1]) / 2
