@@ -1008,14 +1008,67 @@ def _ti_le_in(ws, so_cot: int, khoi: list[tuple[int, int]], ngang: bool, le: tup
     return max(10, min(100, int(min(trang_w / rong, trang_h / cao) * 100 * 0.95)))
 
 
-def _ve_duong_ke(du_lieu: bytes, dong_dau: list[int], lech_phai: int = 0) -> bytes:
-    """Chèn các đường kẻ (connector) của mẫu vào đầu mỗi trang (openpyxl không tự vẽ được hình)."""
+def _rong_cot(ws, j: int) -> float:
+    from openpyxl.utils import get_column_letter as cot
+    k = cot(j)
+    return ws.column_dimensions[k].width if k in ws.column_dimensions and ws.column_dimensions[k].width else 8.43
+
+
+def _ke_duoi_khoi(ws, c1: int, c2: int, dai: int = 1900000) -> tuple:
+    """Đường kẻ ngắn dưới "Độc lập - Tự do - Hạnh phúc" CANH GIỮA khối cột c1..c2 (1-based), dài như mẫu.
+    Trả về (cột 0-based, lệch EMU, cột 0-based, lệch EMU)."""
+    emu = lambda w: int(w * 8 + 5) * 9525          # noqa: E731  — độ rộng cột (ký tự, TNR 12) -> EMU
+    rong = [emu(_rong_cot(ws, j)) for j in range(c1, c2 + 1)]
+    giua = sum(rong) / 2
+
+    def vi_tri(x):
+        for i, w in enumerate(rong):
+            if x <= w or i == len(rong) - 1:
+                return c1 - 1 + i, int(max(0, min(x, w)))
+            x -= w
+    a, b = vi_tri(giua - dai / 2), vi_tri(giua + dai / 2)
+    return a[0], a[1], b[0], b[1]
+
+
+def _vua_trang_a3(ws, so_cot: int, khoi: list[tuple[int, int]], ngang: bool, le: tuple, b0: int) -> int:
+    """Khổ A3: chọn tỉ lệ để khối dòng cao nhất (1 phòng) vừa chiều DỌC, rồi giãn cột (Họ tên, Ký tên) cho
+    bảng phủ kín chiều NGANG ở cùng tỉ lệ -> mỗi phòng vừa khít 1 trang cả 2 chiều."""
+    from openpyxl.utils import get_column_letter as cot
+    pt = lambda w: (w * 8 + 5) * 0.75              # noqa: E731  — TNR 12: ~8 px/ký tự (ước lượng an toàn)
+    mac_dinh = ws.sheet_format.defaultRowHeight or 15
+    cao = max([sum((ws.row_dimensions[x].height if x in ws.row_dimensions and ws.row_dimensions[x].height
+                    else mac_dinh) for x in range(a, b + 1)) for a, b in khoi] or [1])
+    trang_w, trang_h = (1191, 842) if ngang else (842, 1191)   # A3, điểm
+    trang_w -= (le[0] + le[1]) * 72 + 6
+    trang_h -= (le[2] + le[3]) * 72 + 6
+    rong = sum(pt(_rong_cot(ws, j)) for j in range(1, so_cot + 1))
+    s = min(trang_h / cao, 1.6)                    # không phóng quá 160 %
+    if rong * s > trang_w:
+        s = trang_w / rong
+    else:                                          # còn dư ngang -> giãn cột Họ tên + các cột Ký tên
+        gian = [3] + [j for j in range(b0 + 1, so_cot + 1, 2)]
+        du = trang_w / s - rong
+        tong = sum(_rong_cot(ws, j) for j in gian)
+        for j in gian:
+            w = _rong_cot(ws, j)
+            ws.column_dimensions[cot(j)].width = round(w + du * w / tong / 0.75 / 8, 2)
+    return max(10, min(400, int(s * 100 * 0.98)))
+
+
+def _ve_duong_ke(du_lieu: bytes, dong_dau: list[int], lech_phai: int = 0, ke_phai: list | None = None,
+                 ke_trai: tuple | None = None) -> bytes:
+    """Chèn các đường kẻ (connector) của mẫu vào đầu mỗi trang (openpyxl không tự vẽ được hình).
+    ke_phai: (nếu có) vị trí (cột, lệch, cột, lệch) của đường kẻ dưới tiêu ngữ bên phải cho TỪNG trang."""
     import zipfile
 
     neo, so = [], 2
-    for r0 in dong_dau:
+    for i, r0 in enumerate(dong_dau):
         for j, (c1, o1, c2, o2, dy) in enumerate(_DUONG_KE_MAU):
-            if j == 1:   # đường kẻ dưới tiêu ngữ bên phải dời theo khối bên phải
+            if j == 0 and ke_trai:
+                c1, o1, c2, o2 = ke_trai
+            elif j == 1 and ke_phai:
+                c1, o1, c2, o2 = ke_phai[i]
+            elif j == 1:   # đường kẻ dưới tiêu ngữ bên phải dời theo khối bên phải
                 c1, c2 = c1 + lech_phai, c2 + lech_phai
             neo.append(
                 f'<xdr:twoCellAnchor><xdr:from><xdr:col>{c1}</xdr:col><xdr:colOff>{o1}</xdr:colOff>'
@@ -1060,11 +1113,12 @@ def _ve_duong_ke(du_lieu: bytes, dong_dau: list[int], lech_phai: int = 0) -> byt
 
 
 def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = "", don_vi: str = "",
-                   ghi_mon_tieu_de: bool = False, ngang: bool = False) -> bytes:
+                   ghi_mon_tieu_de: bool = False, ngang: bool = False, a3: bool = False) -> bytes:
     """Mẫu in danh sách phòng thi GIỐNG mẫu của trường: mỗi phòng 1 trang — tiêu ngữ (trái: đơn vị chủ quản +
     tên trường, phải: Quốc hiệu + "Độc lập - Tự do - Hạnh phúc", có đường kẻ ngắn bên dưới), tên kỳ thi
     (+ môn nếu ghi_mon_tieu_de), PHÒNG …; bảng STT | SBD | Họ và tên | tên | Lớp | mỗi môn 2 cột (M.đề, Ký tên),
-    em không thi môn nào thì ô môn đó gạch chéo; cuối trang: số học sinh, dòng vắng, tổng bài/tờ, chữ ký giám thị."""
+    em không thi môn nào thì ô môn đó gạch chéo; cuối trang: số học sinh, dòng vắng, tổng bài/tờ, chữ ký giám thị.
+    a3=True: khổ A3, Quốc hiệu sát lề phải, dòng cao hơn, cột giãn để mỗi phòng vừa khít 1 trang cả ngang lẫn dọc."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter as cot
@@ -1076,7 +1130,7 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
     ws = wb.active
     ws.title = "Danh_sach_phong"
     # khổ ngang: dòng thấp hơn để mỗi phòng vẫn vừa 1 trang A4 ngang
-    cao_dong = 15.5 if ngang else 20.1
+    cao_dong = 24.0 if a3 else (15.5 if ngang else 20.1)
     ws.sheet_format.defaultRowHeight, ws.sheet_format.customHeight = cao_dong, True
     mong, manh = Side(style="thin"), Side(style="hair")
     vien = Border(left=mong, right=mong, top=mong, bottom=mong)
@@ -1106,7 +1160,7 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
             x.border = bien
         return x
 
-    r, dong_dau, khoi, so_cot_max = 1, [], [], 9
+    r, dong_dau, khoi, so_cot_max, khoi_qh = 1, [], [], 9, []
     for t in trang:
         so_mon = max(len(t["mon"]), 1)
         cuoi = b0 - 1 + 2 * so_mon       # cột cuối của bảng
@@ -1116,8 +1170,10 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
         ws.row_dimensions[r].height = 51
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
         _o(r, 1, f"{don_vi}\n{ten_truong}", tnr(12, True), giua)
-        ws.merge_cells(start_row=r, start_column=b0, end_row=r, end_column=b0 + 3)
-        _o(r, b0, f"{QUOC_HIEU}\n{TIEU_NGU}", tnr(12, True), giua)
+        qh = rong - 3 if a3 else b0      # A3: khối Quốc hiệu sát lề phải của trang
+        ws.merge_cells(start_row=r, start_column=qh, end_row=r, end_column=qh + 3)
+        _o(r, qh, f"{QUOC_HIEU}\n{TIEU_NGU}", tnr(12, True), giua)
+        khoi_qh.append((qh, qh + 3))
         tieu_de = ten_ky_thi + (" - MÔN " + " - ".join(_TEN_NGAN.get(m, m.upper()) for m in t["mon"])
                                 if ghi_mon_tieu_de else "")
         phong_ten = str(t["phong"]).upper()
@@ -1178,21 +1234,27 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
         _o(f0 + 4, gt2, "GIÁM THỊ 2", tnr(12, True), giua_1_dong)
         _o(f0 + 5, gt2, "( Ký và ghi rõ họ tên )", tnr(12), giua_1_dong)
         # mỗi phòng 1 trang (khổ dọc: 39 dòng như mẫu; khổ ngang: vừa đủ nội dung)
-        het = f0 + 6 if ngang else max(r + _DONG_MOI_TRANG - 1, f0 + 8)
+        het = f0 + 6 if (ngang or a3) else max(r + _DONG_MOI_TRANG - 1, f0 + 8)
         ws.row_breaks.append(Break(id=het))
         khoi.append((r, f0 + 6))
         so_cot_max = max(so_cot_max, rong)
         r = het + 1
     ws.page_setup.orientation = "landscape" if ngang else "portrait"
-    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.paperSize = ws.PAPERSIZE_A3 if a3 else ws.PAPERSIZE_A4
     le = (0.2362204724409449, 0.17) + ((0.35, 0.25) if ngang else (0.5118110236220472, 0.2362204724409449))
     ws.page_margins.left, ws.page_margins.right, ws.page_margins.top, ws.page_margins.bottom = le
-    ti_le = _ti_le_in(ws, so_cot_max, khoi, ngang, le)
-    ws.page_setup.scale = ti_le if (ngang or so_mon_max > 2) else min(90, ti_le)   # mẫu dọc: 90 %
+    ke_phai = ke_trai = None
+    if a3:
+        ws.page_setup.scale = _vua_trang_a3(ws, so_cot_max, khoi, ngang, le, b0)
+        ke_phai = [_ke_duoi_khoi(ws, c1, c2) for c1, c2 in khoi_qh]
+        ke_trai = _ke_duoi_khoi(ws, 1, 5, 1028700)
+    else:
+        ti_le = _ti_le_in(ws, so_cot_max, khoi, ngang, le)
+        ws.page_setup.scale = ti_le if (ngang or so_mon_max > 2) else min(90, ti_le)   # mẫu dọc: 90 %
     ws.print_options.horizontalCentered = True
     buf = io.BytesIO()
     wb.save(buf)
-    return _ve_duong_ke(buf.getvalue(), dong_dau, b0 - 6)
+    return _ve_duong_ke(buf.getvalue(), dong_dau, b0 - 6, ke_phai, ke_trai)
 
 
 # ---------------------------------------------------------------------

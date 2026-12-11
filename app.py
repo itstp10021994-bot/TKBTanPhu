@@ -5047,7 +5047,7 @@ def module_thi_tai_lop():
         xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         d1.download_button("📊 Excel tổng hợp", _luoi(el.xuat_excel, kq), "thi_tai_lop_tong_hop.xlsx", xlsx,
                            width="stretch", key="tl_dl_xls", on_click="ignore")
-        d2.download_button("🧾 Danh sách phòng tại lớp", _luoi(tn.xuat_mau_phong, _hoan(el.trang_in, kq, mon_in), *_td, ngang=max([len(v) for v in mon_in.values()] + [0]) > 2),
+        d2.download_button("🧾 Danh sách phòng tại lớp", _luoi(tn.xuat_mau_phong, _hoan(el.trang_in, kq, mon_in), *_td, ngang=max([len(v) for v in mon_in.values()] + [0]) > 2, a3=True),
                            "danh_sach_phong_thi_tai_lop.xlsx", xlsx, type="primary", width="stretch", key="tl_dl_mau", on_click="ignore")
         d3.download_button("🪑 Sơ đồ chỗ ngồi", _luoi(tn.xuat_so_do, _so_do_xao(_hoan(el.trang_in, kq, mon_in)), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]),
                            "so_do_thi_tai_lop.xlsx", xlsx, width="stretch", key="tl_dl_sd", on_click="ignore")

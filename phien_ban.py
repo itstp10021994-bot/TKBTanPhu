@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.37.0"
-NGAY_PHAT_HANH = "09/12/2026"
+PHIEN_BAN = "2.37.1"
+NGAY_PHAT_HANH = "11/12/2026"
 
 LICH_SU = [
+    ("2.37.1", "11/12/2026", ["Thi tại lớp — 🧾 Danh sách phòng tại lớp in khổ A3: Quốc hiệu – Tiêu ngữ sát lề phải trang, dòng cao hơn, cột Họ tên / Ký tên tự giãn để mỗi phòng vừa khít 1 trang cả chiều ngang lẫn chiều dọc."]),
     ("2.37.0", "11/12/2026", ["Môn lựa chọn — thẻ 🎓 Khối 12: ô 📌 Môn thi TOÀN KHỐI 12 (mặc định các môn trong lịch có trong môn thi TN, VD Tiếng Anh, Vật lí, Lịch sử): cả khối 12 cùng thi, xếp phòng chia 2 nhóm — em thi TN môn đó ngồi chung, em không thi TN môn đó ngồi phòng khác; các môn này không còn tính thi tại lớp. Bảng tổng hợp / báo cáo lấy đúng phòng mới."]),
     ("2.36.3", "11/12/2026", ["Xếp phòng thi: ô 🖨️ Tiêu đề in trên file (Tên kỳ thi · Tên trường · Đơn vị chủ quản) ở đầu trang — áp cho mọi file xuất của kỳ kiểm tra (danh sách phòng, sơ đồ, tổng hợp, báo cáo); mặc định 'KIỂM TRA CUỐI HỌC KÌ I - NĂM HỌC …' theo lịch. Tab thi thử TN giữ tên kỳ thi riêng."]),
     ("2.36.2", "11/12/2026", ["Môn lựa chọn: công tắc 🧲 Gom ít phòng nhất (bật sẵn) — số phòng = số HS ÷ sức chứa làm tròn lên (VD sức chứa 40, 37 em → 1 phòng thay vì 18 + 19 theo số phòng của lịch); tắt để chia theo số phòng ghi trong lịch."]),
