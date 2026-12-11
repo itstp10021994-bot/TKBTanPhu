@@ -1030,37 +1030,94 @@ def _ke_duoi_khoi(ws, c1: int, c2: int, dai: int = 1900000) -> tuple:
     return a[0], a[1], b[0], b[1]
 
 
-def _vua_trang_a3(ws, so_cot: int, khoi: list[tuple[int, int]], ngang: bool, le: tuple, b0: int,
-                  dong_hs: list[tuple[int, int]]) -> int:
-    """Khổ A3 — MỖI phòng phủ kín 1 trang: tỉ lệ in theo chiều ngang (≤ 100 %, nhỏ hơn nếu phòng quá đông),
-    giãn cột Họ tên + Ký tên cho bảng rộng đúng khổ giấy, rồi chỉnh chiều cao dòng học sinh của TỪNG phòng
-    để khối dòng của phòng đó cao đúng 1 trang (phòng ít học sinh -> dòng cao hơn)."""
+def _in_a3(ws, so_cot: int, khoi: tuple[int, int], dong_hs: tuple[int, int], ngang: bool, le: tuple, b0: int):
+    """Sheet 1 phòng, khổ A3, PHỦ KÍN trang: dựng bảng đúng tỉ lệ trang giấy (giãn cột Họ tên + Ký tên cho đủ
+    rộng, chỉnh chiều cao dòng học sinh cho đủ cao) rồi bật Fit to 1×1 trang — Excel / LibreOffice tự co vừa khít
+    (phòng quá đông thì co nhỏ lại, vẫn đúng 1 trang)."""
     from openpyxl.utils import get_column_letter as cot
-    pt = lambda w: (w * 8 + 5) * 0.75              # noqa: E731  — TNR 12: ~8 px/ký tự (ước lượng an toàn)
+    from openpyxl.worksheet.properties import PageSetupProperties
+    pt = lambda w: (w * 8 + 5) * 0.75              # noqa: E731  — TNR 12: ~8 px/ký tự
     mac_dinh = ws.sheet_format.defaultRowHeight or 15
     cao_o = lambda x: (ws.row_dimensions[x].height if x in ws.row_dimensions and ws.row_dimensions[x].height  # noqa: E731
                        else mac_dinh)
     trang_w, trang_h = (1191, 842) if ngang else (842, 1191)   # A3, điểm
-    trang_w -= (le[0] + le[1]) * 72 + 8
-    trang_h -= (le[2] + le[3]) * 72 + 14
-    co_dinh = [sum(cao_o(x) for x in range(a, b + 1) if not (h1 <= x <= h2)) for (a, b), (h1, h2) in zip(khoi, dong_hs)]
-    so_dong = [h2 - h1 + 1 for h1, h2 in dong_hs]
+    trang_w -= (le[0] + le[1]) * 72 + 6
+    trang_h -= (le[2] + le[3]) * 72 + 10
+    h1, h2 = dong_hs
+    n = max(h2 - h1 + 1, 1)
+    co_dinh = sum(cao_o(x) for x in range(khoi[0], khoi[1] + 1) if not (h1 <= x <= h2))
     rong = sum(pt(_rong_cot(ws, j)) for j in range(1, so_cot + 1))
-    s = min([1.0, trang_w / rong] + [trang_h / (c + 18 * n) for c, n in zip(co_dinh, so_dong)])
-    ti_le = max(10, int(s * 100))
-    s = ti_le / 100
-    du = trang_w / s - rong                        # còn dư ngang -> giãn cột Họ tên + các cột Ký tên
-    if du > 0:
+    k = max(1.0, rong / trang_w, (co_dinh + 16 * n) / trang_h)   # kích thước dựng = trang × k (k > 1: co lại khi in)
+    du = trang_w * 0.98 * k - rong
+    if du > 0:                                     # giãn cột Họ tên + các cột Ký tên cho bảng rộng đúng trang
         gian = [3] + [j for j in range(b0 + 1, so_cot + 1, 2)]
         tong = sum(_rong_cot(ws, j) for j in gian)
         for j in gian:
             w = _rong_cot(ws, j)
             ws.column_dimensions[cot(j)].width = round(w + du * w / tong / 0.75 / 8, 2)
-    for c, n, (h1, h2) in zip(co_dinh, so_dong, dong_hs):
-        h = max(14.0, min(60.0, (trang_h / s - c) / max(n, 1)))
-        for x in range(h1, h2 + 1):
-            ws.row_dimensions[x].height = round(h - 0.05, 1)
-    return ti_le
+    h = max(16.0, min(80.0, (trang_h * k - co_dinh) / n))
+    for x in range(h1, h2 + 1):
+        ws.row_dimensions[x].height = round(h - 0.05, 1)
+    ws.page_setup.orientation = "landscape" if ngang else "portrait"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A3
+    ws.page_margins.left, ws.page_margins.right, ws.page_margins.top, ws.page_margins.bottom = le
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    ws.page_setup.fitToWidth = ws.page_setup.fitToHeight = 1
+    ws.page_setup.scale = max(10, min(100, int(100 / k)))
+    ws.print_options.horizontalCentered = True
+    ws.print_area = f"A{khoi[0]}:{cot(so_cot)}{khoi[1]}"
+
+
+def _ve_duong_ke_nhieu(du_lieu: bytes, ve: dict) -> bytes:
+    """Như _ve_duong_ke nhưng cho NHIỀU sheet: ve = {số thứ tự sheet: [(dòng đầu, kẻ trái, kẻ phải)]}."""
+    import zipfile
+    dau = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.'
+           'org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">')
+    ve_xml = {}
+    for so_sheet, ds in ve.items():
+        neo, so = [], 2
+        for r0, ke_trai, ke_phai in ds:
+            for (c1, o1, c2, o2), (_, _, _, _, dy) in zip((ke_trai, ke_phai), _DUONG_KE_MAU):
+                neo.append(
+                    f'<xdr:twoCellAnchor><xdr:from><xdr:col>{c1}</xdr:col><xdr:colOff>{o1}</xdr:colOff>'
+                    f'<xdr:row>{r0 - 1}</xdr:row><xdr:rowOff>{dy}</xdr:rowOff></xdr:from><xdr:to><xdr:col>{c2}</xdr:col>'
+                    f'<xdr:colOff>{o2}</xdr:colOff><xdr:row>{r0 - 1}</xdr:row><xdr:rowOff>{dy}</xdr:rowOff></xdr:to>'
+                    f'<xdr:cxnSp macro=""><xdr:nvCxnSpPr><xdr:cNvPr id="{so}" name="Straight Connector {so - 1}"/>'
+                    '<xdr:cNvCxnSpPr/></xdr:nvCxnSpPr><xdr:spPr><a:prstGeom prst="line"><a:avLst/></a:prstGeom>'
+                    '<a:ln w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></xdr:spPr>'
+                    '</xdr:cxnSp><xdr:clientData/></xdr:twoCellAnchor>')
+                so += 1
+        ve_xml[so_sheet] = dau + "".join(neo) + "</xdr:wsDr>"
+    quan_he = ('<Relationship Id="rIdKe1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+               'drawing" Target="../drawings/drawing{}.xml"/>')
+    vao, ra = zipfile.ZipFile(io.BytesIO(du_lieu)), io.BytesIO()
+    with zipfile.ZipFile(ra, "w", zipfile.ZIP_DEFLATED) as z:
+        ten = vao.namelist()
+        for nm in ten:
+            d = vao.read(nm)
+            m = re.fullmatch(r"xl/worksheets/sheet(\d+)\.xml", nm)
+            m2 = re.fullmatch(r"xl/worksheets/_rels/sheet(\d+)\.xml\.rels", nm)
+            if nm == "[Content_Types].xml":
+                d = d.decode().replace("</Types>", "".join(
+                    f'<Override PartName="/xl/drawings/drawing{i}.xml" ContentType="application/vnd.openxmlformats-'
+                    'officedocument.drawing+xml"/>' for i in ve_xml) + "</Types>").encode()
+            elif m and int(m.group(1)) in ve_xml:
+                x = d.decode()
+                vt = min([x.find(t) for t in ("<legacyDrawing", "<tableParts", "<extLst") if x.find(t) >= 0]
+                         or [x.rfind("</worksheet>")])
+                d = (x[:vt] + '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+                     'r:id="rIdKe1"/>' + x[vt:]).encode()
+            elif m2 and int(m2.group(1)) in ve_xml:
+                d = d.decode().replace("</Relationships>", quan_he.format(m2.group(1)) + "</Relationships>").encode()
+            z.writestr(nm, d)
+        for i, x in ve_xml.items():
+            if f"xl/worksheets/_rels/sheet{i}.xml.rels" not in ten:
+                z.writestr(f"xl/worksheets/_rels/sheet{i}.xml.rels",
+                           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://'
+                           'schemas.openxmlformats.org/package/2006/relationships">' + quan_he.format(i)
+                           + "</Relationships>")
+            z.writestr(f"xl/drawings/drawing{i}.xml", x)
+    return ra.getvalue()
 
 
 def _ve_duong_ke(du_lieu: bytes, dong_dau: list[int], lech_phai: int = 0, ke_phai: list | None = None,
@@ -1150,13 +1207,18 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
     # môn tự chọn: thêm 2 cột "Môn 1 (ca 1)", "Môn 2 (ca 2)" sau cột Lớp -> cột môn bắt đầu từ cột H
     co_ca = any(len(h) > 4 for t in trang for h in t["hs"])
     b0 = 8 if co_ca else 6
-    for j, w in enumerate(_RONG_COT_MAU, start=1):
-        ws.column_dimensions[cot(j)].width = w
-    if co_ca:
-        ws.column_dimensions["F"].width = ws.column_dimensions["G"].width = 11.5
-    for k in range(max(so_mon_max, 2)):
-        w1, w2 = _RONG_MON_MAU[min(k, 1)]
-        ws.column_dimensions[cot(b0 + 2 * k)].width, ws.column_dimensions[cot(b0 + 1 + 2 * k)].width = w1, w2
+
+    def _dat_cot(ws):
+        for j, w in enumerate(_RONG_COT_MAU, start=1):
+            ws.column_dimensions[cot(j)].width = w
+        if co_ca:
+            ws.column_dimensions["F"].width = ws.column_dimensions["G"].width = 11.5
+        for k in range(max(so_mon_max, 2)):
+            w1, w2 = _RONG_MON_MAU[min(k, 1)]
+            ws.column_dimensions[cot(b0 + 2 * k)].width, ws.column_dimensions[cot(b0 + 1 + 2 * k)].width = w1, w2
+    _dat_cot(ws)
+    le = (0.2362204724409449, 0.17) + ((0.35, 0.25) if ngang else (0.5118110236220472, 0.2362204724409449))
+    ve_a3, ten_sheet = {}, set()
 
     def _o(rr, c, v=None, font=None, can=None, bien=None):
         x = ws.cell(rr, c) if v is None else ws.cell(rr, c, v)
@@ -1168,8 +1230,19 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
             x.border = bien
         return x
 
-    r, dong_dau, khoi, so_cot_max, khoi_qh, dong_hs = 1, [], [], 9, [], []
-    for t in trang:
+    r, dong_dau, khoi, so_cot_max, khoi_qh = 1, [], [], 9, []
+    for i_t, t in enumerate(trang):
+        if a3:   # A3: MỖI phòng 1 sheet riêng -> "vừa 1 trang" (Fit to page) áp riêng cho từng phòng
+            if i_t:
+                ws = wb.create_sheet()
+                ws.sheet_format.defaultRowHeight, ws.sheet_format.customHeight = cao_dong, True
+                _dat_cot(ws)
+            ten = re.sub(r"[\\/*?:\[\]]", "-", str(t["phong"]))[:28] or "Phong"
+            while ten in ten_sheet:
+                ten += "_"
+            ten_sheet.add(ten)
+            ws.title = ten
+            r, khoi_qh[:] = 1, []
         so_mon = max(len(t["mon"]), 1)
         cuoi = b0 - 1 + 2 * so_mon       # cột cuối của bảng
         rong = max(cuoi, b0 + 3)         # tiêu đề trải tối thiểu tới hết khối tiêu ngữ bên phải
@@ -1247,27 +1320,27 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
             het = f0 + 9
             for x in range(f0 + 6, het + 1):
                 ws.row_dimensions[x].height = 22
+        if a3:
+            _in_a3(ws, rong, (r, het), (h2 + 1, rr), ngang, le, b0)
+            ve_a3[i_t + 1] = [(1, _ke_duoi_khoi(ws, 1, 5, 1028700), _ke_duoi_khoi(ws, *khoi_qh[0]))]
+            continue
         ws.row_breaks.append(Break(id=het))
-        khoi.append((r, het if a3 else f0 + 6))
-        dong_hs.append((h2 + 1, rr))
+        khoi.append((r, f0 + 6))
         so_cot_max = max(so_cot_max, rong)
         r = het + 1
-    ws.page_setup.orientation = "landscape" if ngang else "portrait"
-    ws.page_setup.paperSize = ws.PAPERSIZE_A3 if a3 else ws.PAPERSIZE_A4
-    le = (0.2362204724409449, 0.17) + ((0.35, 0.25) if ngang else (0.5118110236220472, 0.2362204724409449))
-    ws.page_margins.left, ws.page_margins.right, ws.page_margins.top, ws.page_margins.bottom = le
-    ke_phai = ke_trai = None
     if a3:
-        ws.page_setup.scale = _vua_trang_a3(ws, so_cot_max, khoi, ngang, le, b0, dong_hs)
-        ke_phai = [_ke_duoi_khoi(ws, c1, c2) for c1, c2 in khoi_qh]
-        ke_trai = _ke_duoi_khoi(ws, 1, 5, 1028700)
-    else:
-        ti_le = _ti_le_in(ws, so_cot_max, khoi, ngang, le)
-        ws.page_setup.scale = ti_le if (ngang or so_mon_max > 2) else min(90, ti_le)   # mẫu dọc: 90 %
+        buf = io.BytesIO()
+        wb.save(buf)
+        return _ve_duong_ke_nhieu(buf.getvalue(), ve_a3)
+    ws.page_setup.orientation = "landscape" if ngang else "portrait"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_margins.left, ws.page_margins.right, ws.page_margins.top, ws.page_margins.bottom = le
+    ti_le = _ti_le_in(ws, so_cot_max, khoi, ngang, le)
+    ws.page_setup.scale = ti_le if (ngang or so_mon_max > 2) else min(90, ti_le)   # mẫu dọc: 90 %
     ws.print_options.horizontalCentered = True
     buf = io.BytesIO()
     wb.save(buf)
-    return _ve_duong_ke(buf.getvalue(), dong_dau, b0 - 6, ke_phai, ke_trai)
+    return _ve_duong_ke(buf.getvalue(), dong_dau, b0 - 6)
 
 
 # ---------------------------------------------------------------------
