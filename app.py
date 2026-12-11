@@ -4398,6 +4398,8 @@ def chi_tiet_phong_thi(bo_lc_khoi: int | None = None, co_lc: bool = True) -> lis
             if b["lc"]:   # buổi môn lựa chọn do tab 📚 xếp — không tính phòng lớp là đang thi tại lớp
                 continue
             for k in b["ks"]:
+                if k == 12 and el._km(b["mon"]) in {el._km(m) for m in (ss.get("lcl_toan_khoi_12") or [])}:
+                    continue   # môn thi toàn khối 12 đã xếp phòng ở tab 📚 (chia nhóm thi TN)
                 if any(el._km(x) == el._km(b["mon"]) for x in mon_tl.get(k, [])):
                     for _, p in tl["phong"][tl["phong"]["Khối"] == k].iterrows():
                         ra.append(dong(b, b["mon"], k, "Tại lớp", p["Phòng"], p.get("Sĩ số", ""), p.get("SBD từ", ""),
@@ -4698,6 +4700,27 @@ def module_lc_theo_lich():
                          "so_phong": int(so) if pd.notna(so) else 0,
                          "bd": lk.phut(_chuoi_o(r["Có mặt"]) or _chuoi_o(r["Bắt đầu"])),
                          "kt": lk.phut(_chuoi_o(r["Kết thúc"]))})
+    # khối 12: môn thi TOÀN KHỐI (VD Tiếng Anh, Vật lí, Lịch sử) xếp phòng chia theo nhóm thi TN
+    buoi_12 = []
+    if isinstance(lich, pd.DataFrame) and not lich.empty:
+        kh_ = ss.get("tl_ke_hoach")
+        chung_12 = set()
+        if isinstance(kh_, pd.DataFrame) and "Môn thi chung toàn khối" in kh_.columns:
+            for _, r in kh_.iterrows():
+                if str(r["Khối"]).strip() == "12":
+                    chung_12 = {el._km(m) for m in el.tach_ds_mon(r["Môn thi chung toàn khối"])}
+        chung_12 = chung_12 or {el._km("Toán"), el._km("Ngữ văn")}
+        for _, r in lich.iterrows():
+            ks_ = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
+                               .replace("THPT (10–12)", "THPT"))
+            if 12 not in ks_ or hinh_thuc_buoi_thi(r) == "Môn lựa chọn" or el._km(r["Môn"]) in chung_12:
+                continue
+            m = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
+            buoi_12.append({"mon": str(r["Môn"]).strip(), "ngay": m.group(0) if m else str(r["Ngày"]),
+                            "ca": f"{r['Buổi']} {r['Có mặt']}".strip(), "gio": f"{r['Có mặt']}–{r['Kết thúc']}",
+                            "khoi": [12], "so_phong": 0,
+                            "bd": lk.phut(_chuoi_o(r["Có mặt"]) or _chuoi_o(r["Bắt đầu"])),
+                            "kt": lk.phut(_chuoi_o(r["Kết thúc"]))})
     with the_khung():
         section_header("📅", "Xếp môn lựa chọn theo lịch — 3 module riêng khối 10 · 11 · 12",
                        "<ul><li>Mỗi khối 1 thẻ riêng: xếp, xem, in riêng; phòng khối khác đã dùng cùng giờ được bỏ qua."
@@ -4763,6 +4786,16 @@ def module_lc_theo_lich():
                                              "phòng riêng. Cần cột Môn thi TN trong DSHS nhóm môn.")
                     if not tn_map:
                         st.caption("⚠️ Chưa có môn thi TN của học sinh khối 12 (cột *Môn thi TN* trong DSHS nhóm môn).")
+                    mon_12 = list(dict.fromkeys(b["mon"] for b in buoi_12))
+                    if mon_12:
+                        tn_tat_ca = {m for s_ in tn_map.values() for m in s_}
+                        if "lcl_toan_khoi_12" not in ss:
+                            ss["lcl_toan_khoi_12"] = [m for m in mon_12 if el._km(m) in tn_tat_ca]
+                        st.multiselect("📌 Môn thi TOÀN KHỐI 12 xếp phòng chia theo nhóm thi TN (cả khối cùng thi; "
+                                       "em thi TN môn đó ngồi chung, em không thi TN môn đó ngồi phòng khác)",
+                                       mon_12, key="lcl_toan_khoi_12",
+                                       help="Mặc định: các môn trong lịch của khối 12 có trong môn thi TN (VD Tiếng "
+                                            "Anh, Vật lí, Lịch sử). Các môn này không còn tính thi tại lớp.")
                 gom = st.toggle("🧲 Gom ít phòng nhất (đủ sức chứa thì gom 1 phòng)", value=True, key=f"lcl_gom_{k}",
                                 help="VD sức chứa 40, nhóm 37 em → 1 phòng (không chia 18 + 19 theo số phòng ghi "
                                      "trong lịch). Tắt: chia theo số phòng của lịch.")
@@ -4786,8 +4819,31 @@ def module_lc_theo_lich():
                         if kk != k and kq_ is not None:
                             for _, p in kq_["phong"].iterrows():
                                 da_dung.setdefault((p["Ngày"], p["Ca"]), set()).add(p.get("Phòng gốc", p["Phòng"]))
+                    hs_x, buoi_x = hs_lc, buoi
+                    mon_tk = [m for m in (ss.get("lcl_toan_khoi_12") or []) if k == 12]
+                    hs_all_ = ss.get("tl_hoc_sinh")
+                    if mon_tk and isinstance(hs_all_, pd.DataFrame) and not hs_all_.empty:
+                        buoi_x = buoi + [b for b in buoi_12 if b["mon"] in mon_tk]
+                        c_ten_ = "Họ và tên (không bắt buộc)" if "Họ và tên (không bắt buộc)" in hs_lc.columns \
+                            else el.COT_TEN
+                        co_ = {}   # khoá HS -> các dòng (2 em trùng họ tên cùng lớp: ghép theo thứ tự)
+                        for i, r in hs_lc.iterrows():
+                            co_.setdefault(el.khoa_hs(r[c_ten_], r["Lớp"]), []).append(i)
+                        hs_x = hs_lc.copy()
+                        moi_ = []
+                        for _, r in hs_all_[hs_all_[el.COT_LOP].map(el.khoi_cua) == 12].iterrows():
+                            kk_ = el.khoa_hs(r[el.COT_TEN], r[el.COT_LOP])
+                            if co_.get(kk_):
+                                i_ = co_[kk_].pop(0)
+                                hs_x.at[i_, "Môn thi"] = ", ".join(dict.fromkeys(
+                                    tn.tach_mon(hs_x.at[i_, "Môn thi"]) + mon_tk))
+                            else:
+                                moi_.append({"SBD": r.get(el.COT_MA, ""), c_ten_: r[el.COT_TEN],
+                                             "Lớp": r[el.COT_LOP], "Môn thi": ", ".join(mon_tk)})
+                        if moi_:
+                            hs_x = pd.concat([hs_x, pd.DataFrame(moi_)], ignore_index=True)
                     ss.lcl_kq_khoi[k] = el.xep_lc_theo_lich(
-                        hs_lc, sbd_chung_ky_thi(), buoi, int(cap),
+                        hs_x, sbd_chung_ky_thi(), buoi_x, int(cap),
                         phong_uu_tien={k: list(dict.fromkeys(   # phòng đã chọn trước, hết thì phòng trống của trường
                             [x.strip() for x in re.split(r"[,;\n]", uu_txt) if x.strip()] + ds_phong_truong()))},
                         khoi_chi=[k], phong_lop=phong_lop if theo_lop else None,
