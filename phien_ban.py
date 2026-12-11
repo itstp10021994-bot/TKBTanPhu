@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.38.0"
+PHIEN_BAN = "2.38.1"
 NGAY_PHAT_HANH = "11/12/2026"
 
 LICH_SU = [
+    ("2.38.1", "11/12/2026", ["Danh sách phòng tại lớp (A3): MỖI phòng phủ kín cả trang — bảng rộng đúng khổ giấy, chiều cao dòng tự chỉnh theo sĩ số từng phòng (phòng ít học sinh dòng cao hơn), chừa chỗ ký tên giám thị; không còn trang chỉ in nửa trang."]),
     ("2.38.0", "11/12/2026", ["Xếp phòng thi: tự lưu cả KẾT QUẢ đã xếp (thi tại lớp, Toán – Văn chung khối, môn lựa chọn 3 khối) và các tuỳ chọn của từng tab (sức chứa, gom phòng, gộp 2 môn, phòng ưu tiên, môn thi toàn khối 12, tiền tố SBD, lịch từng lớp…) — tải lại trang (F5) hay mở lại app không phải xếp lại từ đầu; tab 📋 Tổng hợp hiện ngay."]),
     ("2.37.1", "11/12/2026", ["Thi tại lớp — 🧾 Danh sách phòng tại lớp in khổ A3: Quốc hiệu – Tiêu ngữ sát lề phải trang, dòng cao hơn, cột Họ tên / Ký tên tự giãn để mỗi phòng vừa khít 1 trang cả chiều ngang lẫn chiều dọc."]),
     ("2.37.0", "11/12/2026", ["Môn lựa chọn — thẻ 🎓 Khối 12: ô 📌 Môn thi TOÀN KHỐI 12 (mặc định các môn trong lịch có trong môn thi TN, VD Tiếng Anh, Vật lí, Lịch sử): cả khối 12 cùng thi, xếp phòng chia 2 nhóm — em thi TN môn đó ngồi chung, em không thi TN môn đó ngồi phòng khác; các môn này không còn tính thi tại lớp. Bảng tổng hợp / báo cáo lấy đúng phòng mới."]),
