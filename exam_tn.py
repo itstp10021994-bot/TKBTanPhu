@@ -1030,29 +1030,37 @@ def _ke_duoi_khoi(ws, c1: int, c2: int, dai: int = 1900000) -> tuple:
     return a[0], a[1], b[0], b[1]
 
 
-def _vua_trang_a3(ws, so_cot: int, khoi: list[tuple[int, int]], ngang: bool, le: tuple, b0: int) -> int:
-    """Khổ A3: chọn tỉ lệ để khối dòng cao nhất (1 phòng) vừa chiều DỌC, rồi giãn cột (Họ tên, Ký tên) cho
-    bảng phủ kín chiều NGANG ở cùng tỉ lệ -> mỗi phòng vừa khít 1 trang cả 2 chiều."""
+def _vua_trang_a3(ws, so_cot: int, khoi: list[tuple[int, int]], ngang: bool, le: tuple, b0: int,
+                  dong_hs: list[tuple[int, int]]) -> int:
+    """Khổ A3 — MỖI phòng phủ kín 1 trang: tỉ lệ in theo chiều ngang (≤ 100 %, nhỏ hơn nếu phòng quá đông),
+    giãn cột Họ tên + Ký tên cho bảng rộng đúng khổ giấy, rồi chỉnh chiều cao dòng học sinh của TỪNG phòng
+    để khối dòng của phòng đó cao đúng 1 trang (phòng ít học sinh -> dòng cao hơn)."""
     from openpyxl.utils import get_column_letter as cot
     pt = lambda w: (w * 8 + 5) * 0.75              # noqa: E731  — TNR 12: ~8 px/ký tự (ước lượng an toàn)
     mac_dinh = ws.sheet_format.defaultRowHeight or 15
-    cao = max([sum((ws.row_dimensions[x].height if x in ws.row_dimensions and ws.row_dimensions[x].height
-                    else mac_dinh) for x in range(a, b + 1)) for a, b in khoi] or [1])
+    cao_o = lambda x: (ws.row_dimensions[x].height if x in ws.row_dimensions and ws.row_dimensions[x].height  # noqa: E731
+                       else mac_dinh)
     trang_w, trang_h = (1191, 842) if ngang else (842, 1191)   # A3, điểm
-    trang_w -= (le[0] + le[1]) * 72 + 6
-    trang_h -= (le[2] + le[3]) * 72 + 6
+    trang_w -= (le[0] + le[1]) * 72 + 8
+    trang_h -= (le[2] + le[3]) * 72 + 14
+    co_dinh = [sum(cao_o(x) for x in range(a, b + 1) if not (h1 <= x <= h2)) for (a, b), (h1, h2) in zip(khoi, dong_hs)]
+    so_dong = [h2 - h1 + 1 for h1, h2 in dong_hs]
     rong = sum(pt(_rong_cot(ws, j)) for j in range(1, so_cot + 1))
-    s = min(trang_h / cao, 1.6)                    # không phóng quá 160 %
-    if rong * s > trang_w:
-        s = trang_w / rong
-    else:                                          # còn dư ngang -> giãn cột Họ tên + các cột Ký tên
+    s = min([1.0, trang_w / rong] + [trang_h / (c + 18 * n) for c, n in zip(co_dinh, so_dong)])
+    ti_le = max(10, int(s * 100))
+    s = ti_le / 100
+    du = trang_w / s - rong                        # còn dư ngang -> giãn cột Họ tên + các cột Ký tên
+    if du > 0:
         gian = [3] + [j for j in range(b0 + 1, so_cot + 1, 2)]
-        du = trang_w / s - rong
         tong = sum(_rong_cot(ws, j) for j in gian)
         for j in gian:
             w = _rong_cot(ws, j)
             ws.column_dimensions[cot(j)].width = round(w + du * w / tong / 0.75 / 8, 2)
-    return max(10, min(400, int(s * 100 * 0.98)))
+    for c, n, (h1, h2) in zip(co_dinh, so_dong, dong_hs):
+        h = max(14.0, min(60.0, (trang_h / s - c) / max(n, 1)))
+        for x in range(h1, h2 + 1):
+            ws.row_dimensions[x].height = round(h - 0.05, 1)
+    return ti_le
 
 
 def _ve_duong_ke(du_lieu: bytes, dong_dau: list[int], lech_phai: int = 0, ke_phai: list | None = None,
@@ -1160,7 +1168,7 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
             x.border = bien
         return x
 
-    r, dong_dau, khoi, so_cot_max, khoi_qh = 1, [], [], 9, []
+    r, dong_dau, khoi, so_cot_max, khoi_qh, dong_hs = 1, [], [], 9, [], []
     for t in trang:
         so_mon = max(len(t["mon"]), 1)
         cuoi = b0 - 1 + 2 * so_mon       # cột cuối của bảng
@@ -1234,9 +1242,14 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
         _o(f0 + 4, gt2, "GIÁM THỊ 2", tnr(12, True), giua_1_dong)
         _o(f0 + 5, gt2, "( Ký và ghi rõ họ tên )", tnr(12), giua_1_dong)
         # mỗi phòng 1 trang (khổ dọc: 39 dòng như mẫu; khổ ngang: vừa đủ nội dung)
-        het = f0 + 6 if (ngang or a3) else max(r + _DONG_MOI_TRANG - 1, f0 + 8)
+        het = f0 + 6 if ngang else max(r + _DONG_MOI_TRANG - 1, f0 + 8)
+        if a3:                            # chừa 3 dòng chỗ ký tên giám thị
+            het = f0 + 9
+            for x in range(f0 + 6, het + 1):
+                ws.row_dimensions[x].height = 22
         ws.row_breaks.append(Break(id=het))
-        khoi.append((r, f0 + 6))
+        khoi.append((r, het if a3 else f0 + 6))
+        dong_hs.append((h2 + 1, rr))
         so_cot_max = max(so_cot_max, rong)
         r = het + 1
     ws.page_setup.orientation = "landscape" if ngang else "portrait"
@@ -1245,7 +1258,7 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
     ws.page_margins.left, ws.page_margins.right, ws.page_margins.top, ws.page_margins.bottom = le
     ke_phai = ke_trai = None
     if a3:
-        ws.page_setup.scale = _vua_trang_a3(ws, so_cot_max, khoi, ngang, le, b0)
+        ws.page_setup.scale = _vua_trang_a3(ws, so_cot_max, khoi, ngang, le, b0, dong_hs)
         ke_phai = [_ke_duoi_khoi(ws, c1, c2) for c1, c2 in khoi_qh]
         ke_trai = _ke_duoi_khoi(ws, 1, 5, 1028700)
     else:
