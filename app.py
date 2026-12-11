@@ -4737,6 +4737,9 @@ def module_lc_theo_lich():
                                              "phòng riêng. Cần cột Môn thi TN trong DSHS nhóm môn.")
                     if not tn_map:
                         st.caption("⚠️ Chưa có môn thi TN của học sinh khối 12 (cột *Môn thi TN* trong DSHS nhóm môn).")
+                gom = st.toggle("🧲 Gom ít phòng nhất (đủ sức chứa thì gom 1 phòng)", value=True, key=f"lcl_gom_{k}",
+                                help="VD sức chứa 40, nhóm 37 em → 1 phòng (không chia 18 + 19 theo số phòng ghi "
+                                     "trong lịch). Tắt: chia theo số phòng của lịch.")
                 gop2 = st.toggle("🔗 Cho phép gộp 2 môn thi CÙNG GIỜ vào 1 phòng (khi bớt được phòng)", value=False,
                                  key=f"lcl_gop_{k}",
                                  help="VD Địa lí 30 em + Sinh học 9 em thi cùng giờ: thay vì 3 phòng, gộp thành phòng "
@@ -4764,7 +4767,7 @@ def module_lc_theo_lich():
                         khoi_chi=[k], phong_lop=phong_lop if theo_lop else None,
                         tn_map=tn_map if tach_tn else None, da_dung_ngoai=da_dung,
                         ban_ngoai=[x[:4] for x in phong_ban_theo_gio(bo_lc_khoi=k)], gop_2_mon=gop2,
-                        tron_lop=bool(ss.get("exam_tron_lop", True)))
+                        tron_lop=bool(ss.get("exam_tron_lop", True)), gom_toi_thieu=gom)
                     ds_kq = [v for v in ss.lcl_kq_khoi.values() if v is not None]
                     ss.lcl_kq = el.doi_ten_phong_lc({"phong": pd.concat([v["phong"] for v in ds_kq], ignore_index=True),
                                                      "hoc_sinh": pd.concat([v["hoc_sinh"] for v in ds_kq],

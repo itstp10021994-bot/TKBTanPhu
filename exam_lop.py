@@ -390,7 +390,8 @@ def chia_phong_theo_ti_le(n_k: dict, so_phong: int) -> dict:
 def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], suc_chua: int = 24,
                      ten_phong: str = "Phòng", phong_uu_tien: dict | None = None, khoi_chi: list | None = None,
                      phong_lop: dict | None = None, tn_map: dict | None = None, da_dung_ngoai: dict | None = None,
-                     ban_ngoai: list | None = None, gop_2_mon: bool = False, tron_lop: bool = False) -> dict:
+                     ban_ngoai: list | None = None, gop_2_mon: bool = False, tron_lop: bool = False,
+                     gom_toi_thieu: bool = False) -> dict:
     """Môn lựa chọn thi THEO TỪNG KHỐI theo lịch. hs_lc: (Họ và tên, Lớp, Môn thi 'Địa lí, Hóa học').
     ds_buoi: [{"mon", "ngay", "ca", "khoi": [10, 11, 12], "so_phong": N (0 = theo sức chứa)}].
     Mỗi buổi: học sinh từng khối thi môn đó -> phòng riêng của khối (số phòng lịch chia theo tỉ lệ HS của các khối
@@ -401,6 +402,7 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
       rồi tới phong_uu_tien {khối: [tên phòng]}, hết thì tên tạm 'Phòng 01…'.
     - ban_ngoai [(ngày, phút bắt đầu, phút kết thúc, phòng)]: phòng đang bận (nguồn khác) — buổi có "bd", "kt"
       (phút) thì phòng bận TRÙNG GIỜ bị bỏ qua: 1 phòng trong cùng khung giờ chỉ 1 môn.
+    - gom_toi_thieu: số phòng = ⌈số HS / sức chứa⌉ (đủ chỗ thì gom 1 phòng), không chia theo số phòng của lịch.
     - gop_2_mon: các môn thi CÙNG GIỜ của 1 khối gộp từng cặp vào chung phòng (khi bớt được phòng) — phòng ghi
       'Địa lí + Sinh học', mỗi HS vẫn giữ môn của mình.
     - tn_map {khoa_hs: {môn TN (khoá)}}: (khối 12) HS thi TN đúng môn này và HS không thi TN môn này -> phòng riêng.
@@ -462,6 +464,8 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
             np_nhom = chia_phong_theo_ti_le({g: len(ds) for g, ds in nhom}, max(np_k, len(nhom)))
             for g, ds in nhom:
                 np_ = max(np_nhom.get(g) or 1, math.ceil(len(ds) / max(int(suc_chua), 1)))   # luôn đủ sức chứa
+                if gom_toi_thieu:   # đủ sức chứa thì gom: ít phòng nhất
+                    np_ = max(1, math.ceil(len(ds) / max(int(suc_chua), 1)))
                 don_vi.append({"k": k, "b": b, "g": g, "hs": [(i, b["mon"]) for i in ds], "np": min(np_, len(ds)),
                                "mon": b["mon"]})
     if gop_2_mon:   # các môn thi CÙNG GIỜ của 1 khối (cùng nhóm) gộp từng cặp vào chung phòng nếu bớt được phòng
