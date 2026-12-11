@@ -3321,14 +3321,40 @@ TRUONG_MAC_DINH = "TRƯỜNG TH, THCS VÀ THPT TÂN PHÚ"
 DON_VI_MAC_DINH = "SỞ GIÁO DỤC VÀ ĐÀO TẠO THÀNH PHỐ HỒ CHÍ MINH"
 
 
-def _tieu_de_mau() -> tuple:
-    """(tên trường, tên kỳ thi, đơn vị chủ quản, ghi môn vào tiêu đề) cho mẫu in danh sách phòng.
-    Ô để trống (VD cấu hình lưu từ bản cũ) -> dùng giá trị mặc định, không in thiếu dòng tên trường."""
+def _tieu_de_mau(thi_thu_tn: bool = False) -> tuple:
+    """(tên trường, tên kỳ thi, đơn vị chủ quản, ghi môn vào tiêu đề) cho mẫu in danh sách phòng / sơ đồ / Excel.
+    Kỳ kiểm tra (mọi tab trừ thi thử TN): lấy ô 🖨️ Tiêu đề in trên file; thi thử TN: thiết lập riêng của tab đó.
+    Ô để trống -> dùng giá trị mặc định, không in thiếu dòng tên trường."""
     ss = st.session_state
-    return (str(ss.get("tn_ten_truong") or "").strip().upper() or TRUONG_MAC_DINH,
-            str(ss.get("tn_ten_ky_thi") or "").strip().upper(),
-            str(ss.get("tn_don_vi") or "").strip().upper() or DON_VI_MAC_DINH,
+    p = "tn_" if thi_thu_tn else "exam_"
+    lay = lambda k: str(ss.get(p + k) or ss.get("tn_" + k) or "").strip().upper()   # noqa: E731
+    return (lay("ten_truong") or TRUONG_MAC_DINH,
+            str(ss.get(p + "ten_ky_thi") or "").strip().upper(),
+            lay("don_vi") or DON_VI_MAC_DINH,
             bool(ss.get("tn_mon_tieu_de")))
+
+
+def khung_tieu_de_in():
+    """Tiêu đề in trên mọi file xuất của kỳ kiểm tra (mẫu in phòng, sơ đồ, tổng hợp, báo cáo…)."""
+    ss = st.session_state
+    if not ss.get("exam_ten_ky_thi"):
+        lich = ss.get("lich_kt")
+        d0 = next((lk.ngay_cua(v) for v in lich["Ngày"] if lk.ngay_cua(v)), None) \
+            if isinstance(lich, pd.DataFrame) and not lich.empty else None
+        nam = (f" - NĂM HỌC {d0.year}-{d0.year + 1}" if d0.month >= 8 else f" - NĂM HỌC {d0.year - 1}-{d0.year}") \
+            if d0 else ""
+        ss["exam_ten_ky_thi"] = f"KIỂM TRA CUỐI HỌC KÌ I{nam}"
+    if not ss.get("exam_ten_truong"):
+        ss["exam_ten_truong"] = str(ss.get("tn_ten_truong") or TRUONG_MAC_DINH)
+    if not ss.get("exam_don_vi"):
+        ss["exam_don_vi"] = str(ss.get("tn_don_vi") or DON_VI_MAC_DINH)
+    with st.container(border=True):
+        st.markdown("**🖨️ Tiêu đề in trên file** — dùng cho mọi file xuất của kỳ kiểm tra (danh sách phòng, sơ đồ, "
+                    "tổng hợp, báo cáo)")
+        c1, c2, c3 = st.columns([3, 2, 2])
+        c1.text_input("Tên kỳ thi", key="exam_ten_ky_thi", help="VD: KIỂM TRA CUỐI HỌC KÌ I - NĂM HỌC 2026-2027")
+        c2.text_input("Tên trường", key="exam_ten_truong")
+        c3.text_input("Đơn vị chủ quản", key="exam_don_vi")
 
 
 def _the_toan_van(ds_phong, kq_tc=None):
@@ -3593,14 +3619,14 @@ def _buoc_xuat(kq_tc, kq_tv):
             ok = kq_tc is not None and not kq_tc["phong"].empty
             st.download_button(
                 f"🧪 Môn tự chọn — {len(kq_tc['phong']) if ok else 0} phòng", type="primary", width="stretch",
-                data=_luoi(tn.xuat_mau_phong, _hoan(tn.trang_tu_chon, kq_tc), *_tieu_de_mau(), ngang=True) if ok else b"",
+                data=_luoi(tn.xuat_mau_phong, _hoan(tn.trang_tu_chon, kq_tc), *_tieu_de_mau(True), ngang=True) if ok else b"",
                 disabled=not ok,
                 file_name="danh_sach_phong_thi_mon_tu_chon.xlsx", key="dl_tn_mau", mime=xlsx, on_click="ignore")
         with x2:
             ok_tv = kq_tv is not None and not kq_tv["phong"].empty
             st.download_button(
                 f"📘 Toán – Ngữ văn — {len(kq_tv['phong']) if ok_tv else 0} phòng", type="primary", width="stretch",
-                data=_luoi(tn.xuat_mau_phong, _hoan(tn.trang_toan_van, kq_tv), *_tieu_de_mau()) if ok_tv else b"",
+                data=_luoi(tn.xuat_mau_phong, _hoan(tn.trang_toan_van, kq_tv), *_tieu_de_mau(True)) if ok_tv else b"",
                 disabled=not ok_tv, file_name="danh_sach_phong_thi_toan_van.xlsx", key="dl_tn_tv_mau", mime=xlsx, on_click="ignore")
     with the_khung():
         section_header("5d", "Danh sách theo lớp: SBD & phòng thi cả 4 môn",
@@ -3614,7 +3640,7 @@ def _buoc_xuat(kq_tc, kq_tv):
             with l1:
                 lop_xem = st.selectbox("Xem lớp", ["(tất cả)"] + sorted(b4["Lớp"].unique().tolist()), key="tn_4mon_lop")
             with l2:
-                _td4 = _tieu_de_mau()
+                _td4 = _tieu_de_mau(True)
                 st.download_button("📋 Tải danh sách theo lớp (Excel)", type="primary", width="stretch",
                                    data=_luoi(tn.xuat_4_mon, b4, ten_truong=_td4[0], ten_ky_thi=_td4[1], don_vi=_td4[2]),
                                    file_name="danh_sach_sbd_phong_thi_theo_lop.xlsx", key="dl_tn_4mon", mime=xlsx, on_click="ignore")
@@ -3626,7 +3652,7 @@ def _buoc_xuat(kq_tc, kq_tv):
                        "Mỗi ô chỉ ghi số báo danh; số dãy bàn chỉnh ở bước ②.")
         z1, z2 = st.columns(2)
         _sd = dict(so_cot=int(ss.get("tn_so_cot", 4)))
-        _td = _tieu_de_mau()
+        _td = _tieu_de_mau(True)
         _td = dict(ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2])
         with z1:
             ok = kq_tc is not None and not kq_tc["phong"].empty
@@ -5020,7 +5046,7 @@ def _the_lc_rieng(sbd_chung):
             c1, c2 = st.columns([1, 2])
             c1.dataframe(tk, hide_index=True, width="stretch")
             c2.dataframe(kq["phong"], hide_index=True, width="stretch", height=min(35 * len(kq["phong"]) + 40, 360))
-            _td = _tieu_de_mau()
+            _td = _tieu_de_mau(True)
             xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             x1, x2 = st.columns(2)
             x1.download_button("🧾 Danh sách phòng — môn lựa chọn thi riêng", _luoi(tn.xuat_mau_phong, _hoan(tn.trang_lc_rieng, kq), *_td),
@@ -6365,6 +6391,7 @@ elif module == "🪑 Xếp Phòng Thi":
         return df_moi
 
     if LA_ADMIN:
+        khung_tieu_de_in()
         khung_nhap_dshs_nhom_mon()
         khung_ds_phong_truong()
         khung_xao_tron()
