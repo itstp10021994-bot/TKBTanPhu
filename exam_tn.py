@@ -1304,7 +1304,8 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
         ws.merge_cells(start_row=rr, start_column=3, end_row=rr, end_column=4)
         # --- cuối trang ---
         f0 = rr + 1
-        _o(f0, 1, f"Danh sách này có {len(t['hs'])} học sinh", tnr(11, i=True), Alignment(horizontal="left"))
+        _o(f0, 1, f"Danh sách này có {len(t['hs'])} học sinh" + (f"   {t['ghi_chu']}" if t.get("ghi_chu") else ""),
+           tnr(11, i=True), Alignment(horizontal="left"))
         for k, v in ((1, "Trong đó: - Số học sinh dự thi:......; số học sinh vắng:.....; "
                          "SBD vắng:............................................"),
                      (2, "Tổng số bài:..............; Tổng số tờ:...............")):
