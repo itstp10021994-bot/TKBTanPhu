@@ -98,6 +98,56 @@ def _so_do_xao(trang):
     return _hoan(el.xao_tron_cho_ngoi, trang, int(ss.get("exam_hat", 1) or 1), int(ss.get("tn_so_cot", 4) or 4))
 
 
+def ds_phong_truong() -> list[str]:
+    """Tên các phòng trong danh sách phòng của trường (theo thứ tự file)."""
+    d = st.session_state.get("ds_phong_truong")
+    if not isinstance(d, pd.DataFrame) or d.empty or "Tên phòng" not in d.columns:
+        return []
+    return list(dict.fromkeys(str(x).strip() for x in d["Tên phòng"] if str(x).strip() and str(x).lower() != "nan"))
+
+
+def chon_phong(nhan: str, key: str, mac_dinh: list | None = None, help: str | None = None, cho=None) -> list[str] | None:
+    """Ô tick chọn phòng từ danh sách phòng của trường (thứ tự chọn = thứ tự ưu tiên).
+    Chưa có danh sách phòng -> None (nơi gọi dùng ô gõ tay như cũ)."""
+    ss = st.session_state
+    ds = ds_phong_truong()
+    if not ds:
+        return None
+    if key not in ss:
+        ss[key] = [x for x in (mac_dinh or []) if x]
+    tuy_chon = list(dict.fromkeys(ds + [x for x in ss[key] if x not in ds]))   # giữ phòng cũ không có trong DS
+    return (cho or st).multiselect(nhan, tuy_chon, key=key, help=help or "Chọn theo thứ tự ưu tiên (chọn trước dùng "
+                                   "trước). Danh sách lấy từ 🏫 Danh sách phòng của trường.")
+
+
+def khung_ds_phong_truong():
+    """Upload 1 lần danh sách phòng của trường -> các module tick chọn phòng thay vì gõ tay."""
+    ss = st.session_state
+    if not isinstance(ss.get("ds_phong_truong"), pd.DataFrame):
+        ss.ds_phong_truong = pd.DataFrame(columns=el.COT_PHONG_TRUONG)
+    n = len(ds_phong_truong())
+    with st.expander(f"🏫 Danh sách phòng của trường — {n} phòng (dùng để tick chọn phòng ở mọi tab)" if n
+                     else "🏫 Danh sách phòng của trường — chưa có (upload để tick chọn phòng ở mọi tab)", expanded=not n):
+        c1, c2 = st.columns([1, 2], vertical_alignment="bottom")
+        c1.download_button("📄 Tải file mẫu", _luoi(df_to_excel_bytes, pd.DataFrame(
+            {"Tên phòng": ["101", "102", "103", "201"], "Sức chứa": [40, 40, 40, 35],
+             "Khu / tầng": ["Tầng 1", "Tầng 1", "Tầng 1", "Tầng 2"]}), "Danh_sach_phong"),
+            "mau_danh_sach_phong_truong.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            width="stretch", key="dl_mau_phong_truong", on_click="ignore")
+        up = c2.file_uploader("Upload danh sách phòng (.xlsx / .xls / .csv) — cột Tên phòng, Sức chứa, Khu / tầng",
+                              type=["xlsx", "xls", "csv"], key="up_phong_truong")
+        if up is not None and ss.get("_phong_truong_da") != f"{up.name}:{up.size}":
+            try:
+                ss.ds_phong_truong = _doc_file_bang(up, el.doc_ds_phong_truong)
+                ss["_phong_truong_da"] = f"{up.name}:{up.size}"
+                ss.pop("editor_phong_truong", None)
+                st.rerun()
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Không đọc được file phòng: {e}")
+        ss.ds_phong_truong = bang_nhap(ss.ds_phong_truong.reindex(columns=el.COT_PHONG_TRUONG), num_rows="dynamic",
+                                       width="stretch", key="editor_phong_truong", height=230)
+
+
 def khung_xao_tron():
     """Tuỳ chọn chung mọi tab thi: trộn lớp giữa các phòng + xáo trộn chỗ ngồi trên sơ đồ."""
     ss = st.session_state
@@ -3445,6 +3495,14 @@ def _buoc_du_lieu():
                 file_name="mau_phong_thi_tot_nghiep.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore"
             )
+            if ds_phong_truong() and st.button("🏫 Lấy từ danh sách phòng của trường", width="stretch",
+                                               key="tn_lay_phong_truong"):
+                d_ = ss.ds_phong_truong
+                ss.tn_phong = pd.DataFrame({tn.COT_TEN_PHONG: d_["Tên phòng"].astype(str),
+                                            tn.COT_SUC_CHUA: pd.to_numeric(d_["Sức chứa"], errors="coerce")
+                                            .fillna(24).astype(int), tn.COT_UU_TIEN: tn.MUC_UU_TIEN[1]})
+                ss.pop("editor_tn_phong", None)
+                st.rerun()
         with p2:
             up_p = st.file_uploader("📤 Upload danh sách phòng (thay bảng)", type=["xlsx", "xls", "csv"],
                                     key="up_tn_phong")
@@ -4229,10 +4287,16 @@ def module_thi_chung_khoi():
             cap = c2.number_input("Sức chứa (khi số phòng = 0)", 10, 60, 24, key=f"tv_cap_{khoa_g}")
             ten_p = c3.text_input("Tên phòng", "Phòng", key=f"tv_ten_{khoa_g}")
             so_dau = c4.number_input("Đánh số phòng từ", 1, 999, int(g.get("so_dau", 1)), key=f"tv_dau_{khoa_g}")
-            ds_ten = st.text_area(
-                "Tên phòng thật (tuỳ chọn) — mỗi dòng 1 tên, theo thứ tự phòng 1, 2, 3…; để trống = Phòng 01, 02…",
-                key=f"tv_ds_ten_{khoa_g}", height=90, placeholder="P.201\nP.202\nP.203\n…")
-            ten_list = [x.strip() for x in re.split(r"[\n;]", ds_ten or "") if x.strip()]
+            _chon = chon_phong(f"Phòng thi thật (tick theo thứ tự phòng 1, 2, 3…; cần {int(so_phong) or '…'} phòng; để "
+                               "trống = Phòng 01, 02…)", f"tv_ten_chon_{khoa_g}",
+                               [x.strip() for x in re.split(r"[\n;]", ss.get(f"tv_ds_ten_{khoa_g}", "") or "") if x.strip()])
+            if _chon is not None:
+                ten_list = list(_chon)
+            else:
+                ds_ten = st.text_area(
+                    "Tên phòng thật (tuỳ chọn) — mỗi dòng 1 tên, theo thứ tự phòng 1, 2, 3…; để trống = Phòng 01, 02…",
+                    key=f"tv_ds_ten_{khoa_g}", height=90, placeholder="P.201\nP.202\nP.203\n…")
+                ten_list = [x.strip() for x in re.split(r"[\n;]", ds_ten or "") if x.strip()]
             x1_, x2_ = st.columns([2, 1])
             if x1_.button(f"🔀 Xếp phòng Toán – Văn khối {khoa_g}", type="primary", width="stretch", key=f"tv_xep_{khoa_g}"):
                 ss.tv_kq[khoa_g] = {"kq": el.doi_ten_phong(
@@ -4673,8 +4737,12 @@ def module_lc_theo_lich():
                                  help="VD Địa lí 30 em + Sinh học 9 em thi cùng giờ: thay vì 3 phòng, gộp thành phòng "
                                       "'Địa lí + Sinh học'. Mỗi phòng tối đa 2 môn; chỉ gộp khi tiết kiệm được phòng. "
                                       "Khối 12 có tách nhóm TN thì chỉ gộp các môn cùng nhóm.")
-                uu_txt = st.text_input("Phòng ưu tiên thêm của khối (dùng khi hết phòng lớp), cách nhau dấu phẩy",
-                                       uu_dict.get(str(k), ""), key=f"lcl_uu_{k}", placeholder="VD: P.101, P.102")
+                _chon = chon_phong("Phòng ưu tiên thêm của khối (dùng khi hết phòng lớp) — tick chọn theo thứ tự",
+                                   f"lcl_uu_chon_{k}", [x.strip() for x in re.split(r"[,;\n]", uu_dict.get(str(k), ""))
+                                                        if x.strip()])
+                uu_txt = (", ".join(_chon) if _chon is not None else st.text_input(
+                    "Phòng ưu tiên thêm của khối (dùng khi hết phòng lớp), cách nhau dấu phẩy",
+                    uu_dict.get(str(k), ""), key=f"lcl_uu_{k}", placeholder="VD: P.101, P.102"))
                 if uu_txt != uu_dict.get(str(k), ""):
                     uu_dict[str(k)] = uu_txt
                     ss.lcl_phong_uu = pd.DataFrame([{"Khối": kk, "Phòng ưu tiên": v} for kk, v in uu_dict.items()])
@@ -4686,7 +4754,8 @@ def module_lc_theo_lich():
                                 da_dung.setdefault((p["Ngày"], p["Ca"]), set()).add(p.get("Phòng gốc", p["Phòng"]))
                     ss.lcl_kq_khoi[k] = el.xep_lc_theo_lich(
                         hs_lc, sbd_chung_ky_thi(), buoi, int(cap),
-                        phong_uu_tien={k: [x.strip() for x in re.split(r"[,;\n]", uu_txt) if x.strip()]},
+                        phong_uu_tien={k: list(dict.fromkeys(   # phòng đã chọn trước, hết thì phòng trống của trường
+                            [x.strip() for x in re.split(r"[,;\n]", uu_txt) if x.strip()] + ds_phong_truong()))},
                         khoi_chi=[k], phong_lop=phong_lop if theo_lop else None,
                         tn_map=tn_map if tach_tn else None, da_dung_ngoai=da_dung,
                         ban_ngoai=[x[:4] for x in phong_ban_theo_gio(bo_lc_khoi=k)], gop_2_mon=gop2,
@@ -4848,8 +4917,12 @@ def module_thi_tai_lop():
                     ss.tl_phong_lop = pd.DataFrame([{"Lớp": l, "Phòng thi": _chuoi_o(cu.get(l, ""))}
                                                     for l in pcg.thu_tu_lop(list(hs[el.COT_LOP].unique()))])
                     st.rerun()
+                _ds_p = ds_phong_truong()
                 moi_pl = bang_nhap(ss.tl_phong_lop.fillna("").astype(str), num_rows="dynamic", width="stretch",
-                                   key="editor_tl_phong")
+                                   key="editor_tl_phong", column_config={"Phòng thi": st.column_config.SelectboxColumn(
+                                       options=list(dict.fromkeys(_ds_p + [x for x in ss.tl_phong_lop["Phòng thi"]
+                                                                           .fillna("").astype(str) if x])),
+                                       help="Chọn từ danh sách phòng của trường")} if _ds_p else None)
                 if moi_pl is not ss.tl_phong_lop:
                     ss.tl_phong_lop = moi_pl
             if st.button("🏫 Xếp phòng thi tại lớp", type="primary", width="stretch", key="tl_xep",
@@ -6282,6 +6355,7 @@ elif module == "🪑 Xếp Phòng Thi":
 
     if LA_ADMIN:
         khung_nhap_dshs_nhom_mon()
+        khung_ds_phong_truong()
         khung_xao_tron()
         _tab_lich, _tab_tai_lop, _tab_chung, _tab_thi_ky, _tab_th, _tab_tn = st.tabs([
             "📅 Lịch kiểm tra", "🏫 Thi tại lớp (theo khối)", "🔀 Toán – Văn (thi chung khối)",

@@ -59,6 +59,7 @@ BANG_DU_LIEU = {
     "lich_coi_thi": "Giam_thi_theo_lich",
     "lcl_phong_uu": "Phong_uu_tien_mon_lua_chon",
     "lich_mon_phu": "Lich_thi_mon_phu",
+    "ds_phong_truong": "Danh_sach_phong_truong",
 }
 # Các giá trị đơn / cấu hình
 GIA_TRI_CAU_HINH = [

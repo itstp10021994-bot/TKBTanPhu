@@ -746,3 +746,34 @@ def xuat_bao_cao(cac_bang: list[tuple], ten_truong: str = "", ky_thi: str = "") 
     b = io.BytesIO()
     wb.save(b)
     return b.getvalue()
+
+
+COT_PHONG_TRUONG = ["Tên phòng", "Sức chứa", "Khu / tầng"]
+
+
+def doc_ds_phong_truong(raw: pd.DataFrame) -> pd.DataFrame:
+    """Danh sách phòng của trường (Excel/CSV): cột Tên phòng (bắt buộc), Sức chứa, Khu / tầng (tuỳ chọn).
+    Không tìm thấy tiêu đề thì lấy cột đầu tiên có dữ liệu làm tên phòng."""
+    raw = raw.dropna(how="all").dropna(axis=1, how="all").reset_index(drop=True)
+    raw.columns = range(raw.shape[1])
+    dau, c_ten, c_so, c_khu = None, 0, None, None
+    for i in range(min(len(raw), 15)):
+        h = [tn.khoa(x) for x in raw.iloc[i].tolist()]
+        j = next((j for j, x in enumerate(h) if x.startswith(("tenphong", "phong", "phongthi", "phonghoc"))), None)
+        if j is not None:
+            dau, c_ten = i, j
+            c_so = next((j for j, x in enumerate(h) if x.startswith(("succhua", "socho", "soluong", "siso"))), None)
+            c_khu = next((j for j, x in enumerate(h) if x.startswith(("khu", "tang", "day", "ghichu", "vitri"))), None)
+            break
+    ds = raw.iloc[(dau + 1) if dau is not None else 0:]
+    ra = []
+    for _, r in ds.iterrows():
+        ten = " ".join(str(r[c_ten]).split()) if not tn._o_trong(r[c_ten]) else ""
+        if isinstance(r[c_ten], float) and float(r[c_ten]).is_integer():
+            ten = str(int(r[c_ten]))
+        if not ten:
+            continue
+        so = pd.to_numeric(r[c_so], errors="coerce") if c_so is not None else None
+        ra.append({"Tên phòng": ten, "Sức chứa": int(so) if so is not None and pd.notna(so) and so > 0 else 24,
+                   "Khu / tầng": "" if c_khu is None or tn._o_trong(r[c_khu]) else str(r[c_khu]).strip()})
+    return pd.DataFrame(ra, columns=COT_PHONG_TRUONG).drop_duplicates("Tên phòng").reset_index(drop=True)
