@@ -69,8 +69,61 @@ GIA_TRI_CAU_HINH = [
     "ct_period_spread", "ct_room_capacity", "ct_order_group", "ct_dept_free_session", "ct_no_gap",
     "ct_class_compact", "ct_move_gap", "cfg_phut_chuyen", "nguon_hs_nam_hoc",
     "tn_suc_chua", "tn_si_so_min", "tn_tien_to", "tn_so_bat_dau", "tn_ten_phong", "tn_toi_uu",
+    # xếp phòng thi: tuỳ chọn các tab (thi tại lớp, môn lựa chọn, lịch từng lớp)
+    "lkl_tieu_de", "lkl_nam", "lkl_lop", "lkl_ndb", "lcl_ten", "lcl_tach_tn", "lcl_toan_khoi_12",
+    "tl_khoi", "tl_suc_chua", "tl_suc_chua_chung", "tl_so_bd", "tl_tien_to", "tl_sbd_theo", "tl_thu_tu",
     "tn_sbd_chung", "tn_chia_deu", "tn_uu_tien_mon", "tn_cach_ca1", "tn_ca1_cap", "tn_ghep_mon1", "tn_max_mon2", "tn_max_mon_ca", "tn_max_cung_lop", "tn_ten_truong", "tn_ten_ky_thi", "tn_don_vi", "tn_mon_tieu_de", "tn_so_cot", "tn_so_do_ten",
 ]
+
+# Tuỳ chọn có khoá động theo khối / nhóm (VD lcl_cap_10, tv_ten_chon_12)
+_MAU_CAU_HINH_DONG = re.compile(r"(lcl_(cap|theo_lop|gom|gop|uu|uu_chon)|tv_(sp|cap|ten|ten_chon|dau|ds_ten))_[0-9A-Za-z_]+")
+# Kết quả xếp phòng thi của các tab (dict / DataFrame) — lưu để tải lại trang không phải xếp lại
+KET_QUA_PHIEN = ["tl_kq", "tl_kq_mon", "tv_kq", "lcl_kq", "lcl_kq_khoi"]
+
+
+def la_khoa_cau_hinh(k) -> bool:
+    return isinstance(k, str) and (k in GIA_TRI_CAU_HINH or (
+        bool(_MAU_CAU_HINH_DONG.fullmatch(k)) and not k.startswith("tv_ten_ap_")))
+
+
+def _ma_hoa(v):
+    """dict / list / DataFrame lồng nhau -> JSON (giữ kiểu: DataFrame, khoá số, tập hợp)."""
+    if isinstance(v, pd.DataFrame):
+        return {"__df__": _df_sang_json(v), "kieu": {str(c): str(t) for c, t in v.dtypes.items()}}
+    if isinstance(v, dict):
+        if all(isinstance(k, str) for k in v):
+            return {"__d__": {k: _ma_hoa(x) for k, x in v.items()}}
+        return {"__dk__": [[_ma_hoa(k), _ma_hoa(x)] for k, x in v.items()]}
+    if isinstance(v, (set, frozenset)):
+        return {"__set__": [_ma_hoa(x) for x in v]}
+    if isinstance(v, (list, tuple)):
+        return [_ma_hoa(x) for x in v]
+    if hasattr(v, "item"):   # số numpy
+        return v.item()
+    return v
+
+
+def _giai_ma(v):
+    if isinstance(v, list):
+        return [_giai_ma(x) for x in v]
+    if not isinstance(v, dict):
+        return v
+    if "__df__" in v:
+        df = _json_sang_df(v["__df__"])
+        for c, t in (v.get("kieu") or {}).items():
+            if c in df.columns and t.startswith(("int", "float", "bool")):
+                try:
+                    df[c] = df[c].astype(t)
+                except (ValueError, TypeError):
+                    pass
+        return df
+    if "__d__" in v:
+        return {k: _giai_ma(x) for k, x in v["__d__"].items()}
+    if "__dk__" in v:
+        return {(tuple(_giai_ma(k)) if isinstance(k, list) else _giai_ma(k)): _giai_ma(x) for k, x in v["__dk__"]}
+    if "__set__" in v:
+        return {_giai_ma(x) for x in v["__set__"]}
+    return {k: _giai_ma(x) for k, x in v.items()}
 
 
 # Bảng nhập liệu -> tên SharePoint List mặc định (đổi được trong Secrets:
@@ -166,7 +219,7 @@ def dong_goi(ss) -> dict:
         "phien_ban": PHIEN_BAN_DINH_DANG,
         "thoi_gian_luu": datetime.now(GIO_VN).replace(tzinfo=None).isoformat(timespec="seconds"),
         "bang": {k: _df_sang_json(ss[k]) for k in BANG_DU_LIEU if k in ss and ss[k] is not None},
-        "cau_hinh": {k: ss[k] for k in GIA_TRI_CAU_HINH if k in ss},
+        "cau_hinh": {k: ss[k] for k in list(ss.keys()) if la_khoa_cau_hinh(k)},
         "tuan_bat_dau": ss["tuan_bat_dau"].isoformat() if "tuan_bat_dau" in ss else None,
         "ket_qua": {},
     }
@@ -182,6 +235,9 @@ def dong_goi(ss) -> dict:
         goi["ket_qua"]["hoc_sinh_thi"] = ss.get("exam_all_students", [])
     if ss.get("substitutions"):
         goi["ket_qua"]["day_thay"] = ss["substitutions"]
+    phien = {k: _ma_hoa(ss[k]) for k in KET_QUA_PHIEN if ss.get(k) is not None}
+    if phien:
+        goi["ket_qua"]["xep_phong"] = phien
     # đi qua json 1 lần để chắc chắn mọi giá trị đều tuần tự hoá được
     return json.loads(json.dumps(goi, default=_mac_dinh_json, ensure_ascii=False))
 
@@ -199,7 +255,7 @@ def giai_nen(goi: dict, ss, TimetableResult, SchoolClass, ScheduleConfig) -> lis
     if "activities" in goi.get("bang", {}) and "phan_cong" not in goi.get("bang", {}):
         ss["phan_cong"] = ss["so_tiet"] = None   # bản lưu cũ: app tự lập 2 bảng phân công từ bảng hoạt động
     for k, v in goi.get("cau_hinh", {}).items():
-        if k in GIA_TRI_CAU_HINH:
+        if la_khoa_cau_hinh(k):
             ss[k] = v
     if goi.get("tuan_bat_dau"):
         ss["tuan_bat_dau"] = date.fromisoformat(goi["tuan_bat_dau"])
@@ -217,6 +273,14 @@ def giai_nen(goi: dict, ss, TimetableResult, SchoolClass, ScheduleConfig) -> lis
     ss["exam_results"] = kq.get("phong_thi", {})
     ss["exam_all_students"] = kq.get("hoc_sinh_thi", [])
     ss["substitutions"] = kq.get("day_thay", {})
+    for k in KET_QUA_PHIEN:
+        ss.pop(k, None)
+    for k, v in (kq.get("xep_phong") or {}).items():
+        if k in KET_QUA_PHIEN:
+            try:
+                ss[k] = _giai_ma(v)
+            except (ValueError, TypeError, KeyError):
+                pass
     if ss["exam_results"]:
         ghi_chu.append(f"Đã nạp kết quả xếp phòng thi ({len(ss['exam_results'])} môn).")
     return ghi_chu

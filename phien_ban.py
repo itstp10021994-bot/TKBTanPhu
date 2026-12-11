@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.37.1"
+PHIEN_BAN = "2.38.0"
 NGAY_PHAT_HANH = "11/12/2026"
 
 LICH_SU = [
+    ("2.38.0", "11/12/2026", ["Xếp phòng thi: tự lưu cả KẾT QUẢ đã xếp (thi tại lớp, Toán – Văn chung khối, môn lựa chọn 3 khối) và các tuỳ chọn của từng tab (sức chứa, gom phòng, gộp 2 môn, phòng ưu tiên, môn thi toàn khối 12, tiền tố SBD, lịch từng lớp…) — tải lại trang (F5) hay mở lại app không phải xếp lại từ đầu; tab 📋 Tổng hợp hiện ngay."]),
     ("2.37.1", "11/12/2026", ["Thi tại lớp — 🧾 Danh sách phòng tại lớp in khổ A3: Quốc hiệu – Tiêu ngữ sát lề phải trang, dòng cao hơn, cột Họ tên / Ký tên tự giãn để mỗi phòng vừa khít 1 trang cả chiều ngang lẫn chiều dọc."]),
     ("2.37.0", "11/12/2026", ["Môn lựa chọn — thẻ 🎓 Khối 12: ô 📌 Môn thi TOÀN KHỐI 12 (mặc định các môn trong lịch có trong môn thi TN, VD Tiếng Anh, Vật lí, Lịch sử): cả khối 12 cùng thi, xếp phòng chia 2 nhóm — em thi TN môn đó ngồi chung, em không thi TN môn đó ngồi phòng khác; các môn này không còn tính thi tại lớp. Bảng tổng hợp / báo cáo lấy đúng phòng mới."]),
     ("2.36.3", "11/12/2026", ["Xếp phòng thi: ô 🖨️ Tiêu đề in trên file (Tên kỳ thi · Tên trường · Đơn vị chủ quản) ở đầu trang — áp cho mọi file xuất của kỳ kiểm tra (danh sách phòng, sơ đồ, tổng hợp, báo cáo); mặc định 'KIỂM TRA CUỐI HỌC KÌ I - NĂM HỌC …' theo lịch. Tab thi thử TN giữ tên kỳ thi riêng."]),
