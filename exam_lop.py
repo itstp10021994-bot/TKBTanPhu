@@ -171,7 +171,7 @@ def trang_in(kq: dict, mon_tai_lop: dict | list, khoi: int | None = None) -> lis
     for _, p_ in ph.iterrows():
         mon = (mon_tai_lop.get(int(p_["Khối"])) if isinstance(mon_tai_lop, dict) else mon_tai_lop) or ["Môn thi"]
         dong = [(h["SBD"], h["Họ và tên"], h["Lớp"], set(mon)) for _, h in hs[hs["Phòng"] == p_["Phòng"]].iterrows()]
-        trang.append({"phong": p_["Phòng"], "mon": list(mon), "hs": dong})
+        trang.append({"phong": p_["Phòng"], "mon": list(mon), "hs": dong, "khoi": int(p_["Khối"])})
     return trang
 
 
@@ -184,7 +184,7 @@ def trang_in_chung(kq: dict) -> list[dict]:
     for _, p_ in ph.iterrows():
         mon = [m for m in str(p_["Môn"]).split(", ") if m]
         dong = [(h["SBD"], h["Họ và tên"], h["Lớp"], set(mon)) for _, h in hs[hs["Phòng chung"] == p_["Phòng"]].iterrows()]
-        trang.append({"phong": p_["Phòng"], "mon": mon, "hs": dong})
+        trang.append({"phong": p_["Phòng"], "mon": mon, "hs": dong, "khoi": int(p_["Khối"])})
     return trang
 
 
@@ -530,6 +530,7 @@ def trang_in_lc(kq: dict, khoi: int) -> list[dict]:
         khong_tn = nh.lower().startswith("không")   # nhóm khối 12: không thi TN môn này -> đánh dấu *
         ra.append({"phong": f"{p['Phòng']} — {p['Môn']}" + (" *" if khong_tn else ""), "mon": mons_,
                    "hs": [(h["SBD"], h["Họ và tên"], h["Lớp"], {h["Môn"]}) for _, h in h_.iterrows()],
+                   "khoi": khoi, "ngay": {m: str(p["Ngày"]) for m in mons_},
                    **({"ghi_chu": "(*) Học sinh không thi tốt nghiệp môn này"} if khong_tn else {})})
     return ra
 
