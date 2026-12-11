@@ -3130,6 +3130,18 @@ CFG_DEFAULTS = dict(
 )
 for key, default in CFG_DEFAULTS.items():
     st.session_state[key] = st.session_state.get(key, default)
+# tuỳ chọn các tab xếp phòng thi (được tự lưu): gán lại mỗi lần chạy để không mất khi chuyển module
+for key in [k for k in list(st.session_state.keys()) if storage.la_khoa_cau_hinh(k) and k not in CFG_DEFAULTS]:
+    try:
+        st.session_state[key] = st.session_state[key]
+    except Exception:
+        pass
+
+
+def _loc_chon(key: str, tuy_chon: list):
+    """Giá trị đã lưu của ô chọn nhiều: bỏ mục không còn trong danh sách (tránh lỗi khi dữ liệu đổi)."""
+    if isinstance(st.session_state.get(key), list):
+        st.session_state[key] = [x for x in st.session_state[key] if x in tuy_chon]
 
 num_days = st.session_state.get("cfg_num_days", 6)
 periods_per_day = st.session_state.get("cfg_periods_per_day", 5)
@@ -4165,6 +4177,7 @@ def module_lich_kiem_tra():
         i1, i2, i3 = st.columns([2, 1, 3])
         tieu = i1.text_input("Tiêu đề", "LỊCH KIỂM TRA CUỐI HKI", key="lkl_tieu_de")
         nam = i2.text_input("Năm học", _nam, key="lkl_nam")
+        _loc_chon("lkl_lop", ds_lop_all)
         chon = i3.multiselect("Lớp (để trống = tất cả)", ds_lop_all, key="lkl_lop")
         _d_cuoi = max((lk.ngay_cua(v) for v in lich["Ngày"] if lk.ngay_cua(v)), default=None)
         _mac_dinh = ""
@@ -4791,6 +4804,7 @@ def module_lc_theo_lich():
                         tn_tat_ca = {m for s_ in tn_map.values() for m in s_}
                         if "lcl_toan_khoi_12" not in ss:
                             ss["lcl_toan_khoi_12"] = [m for m in mon_12 if el._km(m) in tn_tat_ca]
+                        _loc_chon("lcl_toan_khoi_12", mon_12)
                         st.multiselect("📌 Môn thi TOÀN KHỐI 12 xếp phòng chia theo nhóm thi TN (cả khối cùng thi; "
                                        "em thi TN môn đó ngồi chung, em không thi TN môn đó ngồi phòng khác)",
                                        mon_12, key="lcl_toan_khoi_12",
@@ -4964,6 +4978,7 @@ def module_thi_tai_lop():
             section_header("2", "Thiết lập", "<ul><li><i>Mỗi lớp thi tại phòng của lớp; lớp đông hơn sức chứa thì tách đều "
                                       "thành 2–3 phòng.</i></li></ul>")
             ds_khoi = sorted({int(k) for k in hs[el.COT_LOP].map(el.khoi_cua).dropna()}) if not hs.empty else []
+            _loc_chon("tl_khoi", ds_khoi)
             khoi_chon = st.multiselect("Khối thi", ds_khoi, default=[k for k in ds_khoi if k != 12], key="tl_khoi",
                                        help="Khối 12 thường xếp ở tab 🎓 (Toán – Văn chung khối, môn TN, môn lựa chọn).")
             k1, k2, k5 = st.columns(3)
