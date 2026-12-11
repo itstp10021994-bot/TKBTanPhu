@@ -4286,7 +4286,7 @@ def chi_tiet_phong_thi(bo_lc_khoi: int | None = None, co_lc: bool = True) -> lis
         ks = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
                           .replace("THPT (10–12)", "THPT"))
         buoi.append({"ngay": m.group(0), "bd": bd, "kt": kt, "mon": _chuoi_o(r["Môn"]), "ks": ks, "co_mat": cm,
-                     "gio": f"{bdl or cm}–{ktl}"})
+                     "gio": f"{bdl or cm}–{ktl}", "lc": hinh_thuc_buoi_thi(r) == "Môn lựa chọn"})
 
     def dong(b, mon, k, ht, phong, si_so="", tu="", den="", nhom=""):
         return {"Ngày": b["ngay"], "_bd": b["bd"], "_kt": b["kt"], "Có mặt": b["co_mat"], "Giờ làm bài": b["gio"],
@@ -4303,6 +4303,8 @@ def chi_tiet_phong_thi(bo_lc_khoi: int | None = None, co_lc: bool = True) -> lis
         mon_tl = {int(k): v for k, v in (ss.get("tl_kq_mon") or {}).items()}
         pc = tl.get("phong_chung")
         for b in buoi:
+            if b["lc"]:   # buổi môn lựa chọn do tab 📚 xếp — không tính phòng lớp là đang thi tại lớp
+                continue
             for k in b["ks"]:
                 if any(el._km(x) == el._km(b["mon"]) for x in mon_tl.get(k, [])):
                     for _, p in tl["phong"][tl["phong"]["Khối"] == k].iterrows():
@@ -4697,6 +4699,34 @@ def module_lc_theo_lich():
                 if not kq or kq["phong"].empty or not (kq["phong"]["Khối"] == k).any():
                     st.info(f"Bấm **Xếp môn lựa chọn khối {k}**.")
                     continue
+                # phòng ưu tiên không dùng được vì đang bận cùng giờ -> báo lý do
+                uu_k = [x.strip() for x in re.split(r"[,;\n]", uu_txt) if x.strip()]
+                if theo_lop:
+                    uu_k = list(dict.fromkeys([phong_lop.get(l) or f"Lớp {l}" for l in pcg.thu_tu_lop(
+                        hs_lc[hs_lc["Lớp"].map(el.khoi_cua) == k]["Lớp"].astype(str).unique().tolist())] + uu_k))
+                ban_k = phong_ban_theo_gio(bo_lc_khoi=k)
+                ly_do = []
+                for _, p_ in kq["phong"][kq["phong"]["Khối"] == k].drop_duplicates(["Ngày", "Ca"]).iterrows():
+                    b_ = next((b for b in buoi_k if b["ngay"] == p_["Ngày"] and b["ca"] == p_["Ca"]), None)
+                    if not b_ or b_.get("bd") is None:
+                        continue
+                    da_dung_k = set(kq["phong"][(kq["phong"]["Khối"] == k) & (kq["phong"]["Ngày"] == p_["Ngày"])
+                                                & (kq["phong"]["Ca"] == p_["Ca"])]["Phòng"].astype(str))
+                    for ph_ in uu_k:
+                        if ph_ in da_dung_k:
+                            continue
+                        bi = [x for x in ban_k if x[0] == b_["ngay"] and str(x[3]).strip() == ph_
+                              and x[1] < b_["kt"] and b_["bd"] < x[2]]
+                        if bi:
+                            ly_do.append({"Ngày": p_["Ngày"], "Ca": p_["Ca"], "Phòng ưu tiên": ph_,
+                                          "Đang bận bởi": "; ".join(dict.fromkeys(f"{x[4]} ({x[5]})" for x in bi))})
+                if ly_do:
+                    with st.expander(f"ℹ️ {len(ly_do)} lượt phòng ưu tiên không dùng được vì đã có môn khác CÙNG GIỜ "
+                                     "(1 phòng 1 môn) — xem lý do", expanded=any(
+                                         str(p).startswith("Phòng ") for p in kq["phong"][kq["phong"]["Khối"] == k]["Phòng"])):
+                        st.dataframe(pd.DataFrame(ly_do), hide_index=True, width="stretch")
+                        st.caption("Muốn khối này dùng các phòng đó: xếp khối này TRƯỚC, hoặc đổi phòng ưu tiên của khối "
+                                   "kia; hoặc bật 🔗 gộp 2 môn cùng giờ nếu là cùng khối.")
                 ph_k = kq["phong"][kq["phong"]["Khối"] == k]
                 hs_k = kq["hoc_sinh"][kq["hoc_sinh"]["Khối"] == k]
                 nhom_cot = ["Môn", "Nhóm", "Ngày", "Ca"] if "Nhóm" in ph_k.columns else ["Môn", "Ngày", "Ca"]
