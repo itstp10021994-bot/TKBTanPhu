@@ -748,32 +748,45 @@ def xuat_bao_cao(cac_bang: list[tuple], ten_truong: str = "", ky_thi: str = "") 
     return b.getvalue()
 
 
-COT_PHONG_TRUONG = ["Tên phòng", "Sức chứa", "Khu / tầng"]
+COT_PHONG_TRUONG = ["Tên phòng", "Lớp đang học"]
 
 
 def doc_ds_phong_truong(raw: pd.DataFrame) -> pd.DataFrame:
-    """Danh sách phòng của trường (Excel/CSV): cột Tên phòng (bắt buộc), Sức chứa, Khu / tầng (tuỳ chọn).
-    Không tìm thấy tiêu đề thì lấy cột đầu tiên có dữ liệu làm tên phòng."""
+    """Danh sách phòng của trường (Excel/CSV): Tên phòng (bắt buộc) · Lớp đang học (lớp dùng phòng đó, có thể nhiều
+    lớp cách nhau dấu phẩy VD '6.1, 10A1'). Không thấy tiêu đề thì cột đầu = tên phòng."""
     raw = raw.dropna(how="all").dropna(axis=1, how="all").reset_index(drop=True)
     raw.columns = range(raw.shape[1])
-    dau, c_ten, c_so, c_khu = None, 0, None, None
+    dau, c_ten, c_lop = None, 0, None
     for i in range(min(len(raw), 15)):
         h = [tn.khoa(x) for x in raw.iloc[i].tolist()]
-        j = next((j for j, x in enumerate(h) if x.startswith(("tenphong", "phong", "phongthi", "phonghoc"))), None)
+        j = next((j for j, x in enumerate(h) if x.startswith(("tenphong", "phong"))), None)
         if j is not None:
             dau, c_ten = i, j
-            c_so = next((j for j, x in enumerate(h) if x.startswith(("succhua", "socho", "soluong", "siso"))), None)
-            c_khu = next((j for j, x in enumerate(h) if x.startswith(("khu", "tang", "day", "ghichu", "vitri"))), None)
+            c_lop = next((j for j, x in enumerate(h) if x.startswith("lop")), None)
             break
+    if dau is None and raw.shape[1] > 1:
+        c_lop = 1
     ds = raw.iloc[(dau + 1) if dau is not None else 0:]
-    ra = []
-    for _, r in ds.iterrows():
-        ten = " ".join(str(r[c_ten]).split()) if not tn._o_trong(r[c_ten]) else ""
-        if isinstance(r[c_ten], float) and float(r[c_ten]).is_integer():
-            ten = str(int(r[c_ten]))
-        if not ten:
-            continue
-        so = pd.to_numeric(r[c_so], errors="coerce") if c_so is not None else None
-        ra.append({"Tên phòng": ten, "Sức chứa": int(so) if so is not None and pd.notna(so) and so > 0 else 24,
-                   "Khu / tầng": "" if c_khu is None or tn._o_trong(r[c_khu]) else str(r[c_khu]).strip()})
+
+    def _o_(v):
+        if tn._o_trong(v):
+            return ""
+        if isinstance(v, float) and float(v).is_integer():
+            return str(int(v))
+        return " ".join(str(v).split())
+    ra = [{"Tên phòng": _o_(r[c_ten]), "Lớp đang học": _o_(r[c_lop]) if c_lop is not None else ""}
+          for _, r in ds.iterrows() if _o_(r[c_ten])]
     return pd.DataFrame(ra, columns=COT_PHONG_TRUONG).drop_duplicates("Tên phòng").reset_index(drop=True)
+
+
+def phong_cua_lop(ds_phong: pd.DataFrame | None) -> dict:
+    """Danh sách phòng của trường -> {lớp: tên phòng} theo cột 'Lớp đang học'."""
+    if not isinstance(ds_phong, pd.DataFrame) or ds_phong.empty or "Lớp đang học" not in ds_phong.columns:
+        return {}
+    ra = {}
+    for _, r in ds_phong.iterrows():
+        for l in re.split(r"[,;/\n]", str(r["Lớp đang học"] or "")):
+            l = l.strip()
+            if l and l.lower() != "nan":
+                ra.setdefault(l, str(r["Tên phòng"]).strip())
+    return ra
