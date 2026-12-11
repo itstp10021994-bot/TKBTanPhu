@@ -527,8 +527,10 @@ def trang_in_lc(kq: dict, khoi: int) -> list[dict]:
         mons_ = [m.strip() for m in str(p["Môn"]).split(" + ")]
         h_ = hs[(hs["Khối"] == khoi) & (hs["Môn"].isin(mons_)) & (hs["Phòng"] == p["Phòng"]) & (hs["Ngày"] == p["Ngày"])]
         nh = str(p.get("Nhóm") or "")
-        ra.append({"phong": f"{p['Phòng']} — {p['Môn']}" + (f" ({nh})" if nh else ""), "mon": mons_,
-                   "hs": [(h["SBD"], h["Họ và tên"], h["Lớp"], {h["Môn"]}) for _, h in h_.iterrows()]})
+        khong_tn = nh.lower().startswith("không")   # nhóm khối 12: không thi TN môn này -> đánh dấu *
+        ra.append({"phong": f"{p['Phòng']} — {p['Môn']}" + (" *" if khong_tn else ""), "mon": mons_,
+                   "hs": [(h["SBD"], h["Họ và tên"], h["Lớp"], {h["Môn"]}) for _, h in h_.iterrows()],
+                   **({"ghi_chu": "(*) Học sinh không thi tốt nghiệp môn này"} if khong_tn else {})})
     return ra
 
 

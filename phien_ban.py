@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.39.0"
+PHIEN_BAN = "2.39.1"
 NGAY_PHAT_HANH = "11/12/2026"
 
 LICH_SU = [
+    ("2.39.1", "11/12/2026", ["Môn lựa chọn khối 12 (file in phòng / sơ đồ): tiêu đề phòng bỏ chữ '(Thi TN môn này)' / '(Không thi TN môn này)' — phòng học sinh KHÔNG thi tốt nghiệp môn đó đánh dấu *, cuối trang ghi chú '(*) Học sinh không thi tốt nghiệp môn này'."]),
     ("2.39.0", "11/12/2026", ["MỌI file danh sách phòng thi (Toán – Văn, môn lựa chọn, thi chung khối, thi thử TN, môn lựa chọn thi riêng — khổ A4; thi tại lớp — A3) và MỌI sơ đồ chỗ ngồi: mỗi phòng phủ kín 1 trang, không còn in nửa trang. Danh sách phòng: mỗi phòng 1 sheet, Quốc hiệu sát lề phải, cột / dòng tự giãn theo sĩ số, chừa chỗ ký tên giám thị. Sơ đồ: ô ghế tự cao theo số hàng ghế của từng phòng."]),
     ("2.38.2", "11/12/2026", ["Danh sách phòng tại lớp (A3): mỗi phòng 1 sheet riêng, bật 'Vừa 1 trang' (Fit to page) cho từng sheet — Excel tự co / giãn để MỖI phòng phủ kín cả trang A3, không còn in nửa trang; bảng dựng sẵn đúng tỉ lệ khổ giấy (giãn cột Họ tên, Ký tên; dòng cao theo sĩ số)."]),
     ("2.38.1", "11/12/2026", ["Danh sách phòng tại lớp (A3): MỖI phòng phủ kín cả trang — bảng rộng đúng khổ giấy, chiều cao dòng tự chỉnh theo sĩ số từng phòng (phòng ít học sinh dòng cao hơn), chừa chỗ ký tên giám thị; không còn trang chỉ in nửa trang."]),
