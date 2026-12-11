@@ -98,6 +98,33 @@ def _so_do_xao(trang):
     return _hoan(el.xao_tron_cho_ngoi, trang, int(ss.get("exam_hat", 1) or 1), int(ss.get("tn_so_cot", 4) or 4))
 
 
+def ngay_thi_theo_mon() -> dict:
+    """{(khối, khoá môn): 'dd/mm/yyyy'} theo lịch kiểm tra (buổi đầu tiên của môn ở khối đó)."""
+    lich = st.session_state.get("lich_kt")
+    ra = {}
+    if not isinstance(lich, pd.DataFrame) or lich.empty or not {"Ngày", "Môn", "Khối thi"} <= set(lich.columns):
+        return ra
+    for _, r in lich.iterrows():
+        m = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
+        if not m:
+            continue
+        ks = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
+                          .replace("THPT (10–12)", "THPT"))
+        for k in ks:
+            ra.setdefault((int(k), el._km(_chuoi_o(r["Môn"]))), m.group(0))
+    return ra
+
+
+def _gan_ngay(trang: list[dict], ngay_map: dict, khoi: list | None = None) -> list[dict]:
+    """Thêm ngày thi từng môn vào trang in (ô ký tên giám thị ghi 'Ngày … tháng … năm …')."""
+    for t in trang:
+        ks = [t["khoi"]] if t.get("khoi") is not None else list(khoi or [])
+        cu = t.get("ngay") or {}
+        t["ngay"] = {m: cu.get(m) or next((ngay_map[(int(k), el._km(m))] for k in ks
+                                          if (int(k), el._km(m)) in ngay_map), "") for m in t["mon"]}
+    return trang
+
+
 def ds_phong_truong() -> list[str]:
     """Tên các phòng trong danh sách phòng của trường (theo thứ tự file)."""
     d = st.session_state.get("ds_phong_truong")
@@ -4356,7 +4383,7 @@ def module_thi_chung_khoi():
                                            "Phòng": ("Phòng", lambda s: f"{s.iloc[0]} → {s.iloc[-1]}")}).reset_index()
             st.dataframe(tk, hide_index=True, width="stretch")
             d1, d2, d3 = st.columns(3)
-            d1.download_button("🧾 Danh sách phòng (mẫu in)", _luoi(tn.xuat_mau_phong, _hoan(el.trang_in_chung_khoi, kq_g["kq"], kq_g["mon"]), *_td), f"phong_thi_chung_khoi_{khoa_g}.xlsx", xlsx,
+            d1.download_button("🧾 Danh sách phòng (mẫu in)", _luoi(tn.xuat_mau_phong, _hoan(_gan_ngay, _hoan(el.trang_in_chung_khoi, kq_g["kq"], kq_g["mon"]), ngay_thi_theo_mon(), kq_g.get("khoi")), *_td), f"phong_thi_chung_khoi_{khoa_g}.xlsx", xlsx,
                 type="primary", width="stretch", key=f"tv_dl_mau_{khoa_g}", on_click="ignore")
             d2.download_button("🪑 Sơ đồ chỗ ngồi", _luoi(tn.xuat_so_do, _so_do_xao(_hoan(el.trang_in_chung_khoi, kq_g["kq"], kq_g["mon"])), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), f"so_do_chung_khoi_{khoa_g}.xlsx", xlsx, width="stretch",
                 key=f"tv_dl_sd_{khoa_g}", on_click="ignore")
@@ -5062,7 +5089,7 @@ def module_thi_tai_lop():
         xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         d1.download_button("📊 Excel tổng hợp", _luoi(el.xuat_excel, kq), "thi_tai_lop_tong_hop.xlsx", xlsx,
                            width="stretch", key="tl_dl_xls", on_click="ignore")
-        d2.download_button("🧾 Danh sách phòng tại lớp", _luoi(tn.xuat_mau_phong, _hoan(el.trang_in, kq, mon_in), *_td, ngang=max([len(v) for v in mon_in.values()] + [0]) > 2, a3=True),
+        d2.download_button("🧾 Danh sách phòng tại lớp", _luoi(tn.xuat_mau_phong, _hoan(_gan_ngay, _hoan(el.trang_in, kq, mon_in), ngay_thi_theo_mon()), *_td, ngang=max([len(v) for v in mon_in.values()] + [0]) > 2, a3=True),
                            "danh_sach_phong_thi_tai_lop.xlsx", xlsx, type="primary", width="stretch", key="tl_dl_mau", on_click="ignore")
         d3.download_button("🪑 Sơ đồ chỗ ngồi", _luoi(tn.xuat_so_do, _so_do_xao(_hoan(el.trang_in, kq, mon_in)), so_cot=int(ss.get("tn_so_cot", 4)), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]),
                            "so_do_thi_tai_lop.xlsx", xlsx, width="stretch", key="tl_dl_sd", on_click="ignore")

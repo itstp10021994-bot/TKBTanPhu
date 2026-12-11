@@ -1179,6 +1179,12 @@ def _ve_duong_ke(du_lieu: bytes, dong_dau: list[int], lech_phai: int = 0, ke_pha
     return ra.getvalue()
 
 
+def _ngay_ky(ngay) -> str:
+    """'15/12/2026' (hoặc chuỗi có chứa ngày) -> 'Ngày 15 tháng 12 năm 2026'; không có -> chừa chấm để ghi tay."""
+    m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(ngay or ""))
+    return f"Ngày {int(m[1]):02d} tháng {int(m[2]):02d} năm {m[3]}" if m else "Ngày……Tháng……Năm……"
+
+
 def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = "", don_vi: str = "",
                    ghi_mon_tieu_de: bool = False, ngang: bool = False, a3: bool = False,
                    vua_trang: bool = True) -> bytes:
@@ -1302,35 +1308,31 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
         for c in range(1, cuoi + 1):
             _o(rr, c, None, bien=Border(left=mong, right=mong, top=manh, bottom=mong))
         ws.merge_cells(start_row=rr, start_column=3, end_row=rr, end_column=4)
-        # --- cuối trang ---
+        # --- cuối trang: ô "Danh sách này có N học sinh" + mỗi môn 1 ô cho 2 giám thị ghi ngày, số bài / số tờ, ký ---
         f0 = rr + 1
-        _o(f0, 1, f"Danh sách này có {len(t['hs'])} học sinh" + (f"   {t['ghi_chu']}" if t.get("ghi_chu") else ""),
-           tnr(11, i=True), Alignment(horizontal="left"))
-        for k, v in ((1, "Trong đó: - Số học sinh dự thi:......; số học sinh vắng:.....; "
-                         "SBD vắng:............................................"),
-                     (2, "Tổng số bài:..............; Tổng số tờ:...............")):
-            ws.merge_cells(start_row=f0 + k, start_column=1, end_row=f0 + k, end_column=rong)
-            _o(f0 + k, 1, v, tnr(12), Alignment(horizontal="left"))
-        gt2 = rong - 2
-        ws.merge_cells(start_row=f0 + 4, start_column=1, end_row=f0 + 4, end_column=3)
-        ws.merge_cells(start_row=f0 + 5, start_column=1, end_row=f0 + 5, end_column=3)
-        giua_1_dong = Alignment(horizontal="center", vertical="center")   # không xuống dòng (tràn sang 2 bên như mẫu)
-        _o(f0 + 4, 1, "GIÁM THỊ 1", tnr(12, True), giua_1_dong)
-        _o(f0 + 5, 1, "( Ký và ghi rõ họ tên )", tnr(12), giua_1_dong)
-        _o(f0 + 4, gt2, "GIÁM THỊ 2", tnr(12, True), giua_1_dong)
-        _o(f0 + 5, gt2, "( Ký và ghi rõ họ tên )", tnr(12), giua_1_dong)
-        # mỗi phòng 1 trang (khổ dọc: 39 dòng như mẫu; khổ ngang: vừa đủ nội dung)
-        het = f0 + 6 if ngang else max(r + _DONG_MOI_TRANG - 1, f0 + 8)
-        if tach:                          # chừa 3 dòng chỗ ký tên giám thị
-            het = f0 + 9
-            for x in range(f0 + 6, het + 1):
-                ws.row_dimensions[x].height = 22
+        ws.row_dimensions[f0].height = 100
+        ws.merge_cells(start_row=f0, start_column=1, end_row=f0, end_column=b0 - 1)
+        _o(f0, 1, f"Danh sách này có {len(t['hs'])} học sinh", tnr(12, True), giua)
+        tren = Alignment(horizontal="center", vertical="top", wrap_text=True)
+        for k, m in enumerate(t["mon"]):
+            c = b0 + 2 * k
+            ws.merge_cells(start_row=f0, start_column=c, end_row=f0, end_column=c + 1)
+            _o(f0, c, f"{_ngay_ky((t.get('ngay') or {}).get(m))}\nSố bài:……\\Số tờ:……\nChữ ký giám thị", tnr(10, True), tren)
+        for c in range(1, cuoi + 1):
+            _o(f0, c, None, bien=vien)
+        het = f0
+        if t.get("ghi_chu"):
+            het = f0 + 1
+            ws.merge_cells(start_row=het, start_column=1, end_row=het, end_column=rong)
+            _o(het, 1, t["ghi_chu"], tnr(11, i=True), Alignment(horizontal="left", vertical="center"))
+        if not tach:   # mỗi phòng 1 trang (khổ dọc: 39 dòng như mẫu; khổ ngang: vừa đủ nội dung)
+            het = het if ngang else max(r + _DONG_MOI_TRANG - 1, het + 1)
         if tach:
             _in_a3(ws, rong, (r, het), (h2 + 1, rr), ngang, le, b0, a3)
             ve_a3[i_t + 1] = [(1, _ke_duoi_khoi(ws, 1, 5, 1028700), _ke_duoi_khoi(ws, *khoi_qh[0]))]
             continue
         ws.row_breaks.append(Break(id=het))
-        khoi.append((r, f0 + 6))
+        khoi.append((r, f0 + 1 if t.get("ghi_chu") else f0))
         so_cot_max = max(so_cot_max, rong)
         r = het + 1
     if tach:
