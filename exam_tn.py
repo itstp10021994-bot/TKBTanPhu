@@ -1030,8 +1030,9 @@ def _ke_duoi_khoi(ws, c1: int, c2: int, dai: int = 1900000) -> tuple:
     return a[0], a[1], b[0], b[1]
 
 
-def _in_a3(ws, so_cot: int, khoi: tuple[int, int], dong_hs: tuple[int, int], ngang: bool, le: tuple, b0: int):
-    """Sheet 1 phòng, khổ A3, PHỦ KÍN trang: dựng bảng đúng tỉ lệ trang giấy (giãn cột Họ tên + Ký tên cho đủ
+def _in_a3(ws, so_cot: int, khoi: tuple[int, int], dong_hs: tuple[int, int], ngang: bool, le: tuple, b0: int,
+           a3: bool = True):
+    """Sheet 1 phòng, khổ A3 (a3=False: A4), PHỦ KÍN trang: dựng bảng đúng tỉ lệ trang giấy (giãn cột Họ tên + Ký tên cho đủ
     rộng, chỉnh chiều cao dòng học sinh cho đủ cao) rồi bật Fit to 1×1 trang — Excel / LibreOffice tự co vừa khít
     (phòng quá đông thì co nhỏ lại, vẫn đúng 1 trang)."""
     from openpyxl.utils import get_column_letter as cot
@@ -1040,7 +1041,8 @@ def _in_a3(ws, so_cot: int, khoi: tuple[int, int], dong_hs: tuple[int, int], nga
     mac_dinh = ws.sheet_format.defaultRowHeight or 15
     cao_o = lambda x: (ws.row_dimensions[x].height if x in ws.row_dimensions and ws.row_dimensions[x].height  # noqa: E731
                        else mac_dinh)
-    trang_w, trang_h = (1191, 842) if ngang else (842, 1191)   # A3, điểm
+    dai, ngan = (1191, 842) if a3 else (842, 595)              # A3 / A4, điểm
+    trang_w, trang_h = (dai, ngan) if ngang else (ngan, dai)
     trang_w -= (le[0] + le[1]) * 72 + 6
     trang_h -= (le[2] + le[3]) * 72 + 10
     h1, h2 = dong_hs
@@ -1059,7 +1061,7 @@ def _in_a3(ws, so_cot: int, khoi: tuple[int, int], dong_hs: tuple[int, int], nga
     for x in range(h1, h2 + 1):
         ws.row_dimensions[x].height = round(h - 0.05, 1)
     ws.page_setup.orientation = "landscape" if ngang else "portrait"
-    ws.page_setup.paperSize = ws.PAPERSIZE_A3
+    ws.page_setup.paperSize = ws.PAPERSIZE_A3 if a3 else ws.PAPERSIZE_A4
     ws.page_margins.left, ws.page_margins.right, ws.page_margins.top, ws.page_margins.bottom = le
     ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
     ws.page_setup.fitToWidth = ws.page_setup.fitToHeight = 1
@@ -1178,12 +1180,13 @@ def _ve_duong_ke(du_lieu: bytes, dong_dau: list[int], lech_phai: int = 0, ke_pha
 
 
 def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = "", don_vi: str = "",
-                   ghi_mon_tieu_de: bool = False, ngang: bool = False, a3: bool = False) -> bytes:
+                   ghi_mon_tieu_de: bool = False, ngang: bool = False, a3: bool = False,
+                   vua_trang: bool = True) -> bytes:
     """Mẫu in danh sách phòng thi GIỐNG mẫu của trường: mỗi phòng 1 trang — tiêu ngữ (trái: đơn vị chủ quản +
     tên trường, phải: Quốc hiệu + "Độc lập - Tự do - Hạnh phúc", có đường kẻ ngắn bên dưới), tên kỳ thi
     (+ môn nếu ghi_mon_tieu_de), PHÒNG …; bảng STT | SBD | Họ và tên | tên | Lớp | mỗi môn 2 cột (M.đề, Ký tên),
     em không thi môn nào thì ô môn đó gạch chéo; cuối trang: số học sinh, dòng vắng, tổng bài/tờ, chữ ký giám thị.
-    a3=True: khổ A3, Quốc hiệu sát lề phải, dòng cao hơn, cột giãn để mỗi phòng vừa khít 1 trang cả ngang lẫn dọc."""
+    vua_trang (mặc định): mỗi phòng 1 sheet, PHỦ KÍN 1 trang (A4, hoặc A3 khi a3=True), Quốc hiệu sát lề phải, dòng cao hơn, cột giãn để mỗi phòng vừa khít 1 trang cả ngang lẫn dọc."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter as cot
@@ -1195,7 +1198,8 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
     ws = wb.active
     ws.title = "Danh_sach_phong"
     # khổ ngang: dòng thấp hơn để mỗi phòng vẫn vừa 1 trang A4 ngang
-    cao_dong = 24.0 if a3 else (15.5 if ngang else 20.1)
+    tach = a3 or vua_trang           # mỗi phòng 1 sheet, phủ kín 1 trang
+    cao_dong = (24.0 if a3 else 20.1) if tach else (15.5 if ngang else 20.1)
     ws.sheet_format.defaultRowHeight, ws.sheet_format.customHeight = cao_dong, True
     mong, manh = Side(style="thin"), Side(style="hair")
     vien = Border(left=mong, right=mong, top=mong, bottom=mong)
@@ -1232,7 +1236,7 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
 
     r, dong_dau, khoi, so_cot_max, khoi_qh = 1, [], [], 9, []
     for i_t, t in enumerate(trang):
-        if a3:   # A3: MỖI phòng 1 sheet riêng -> "vừa 1 trang" (Fit to page) áp riêng cho từng phòng
+        if tach:   # MỖI phòng 1 sheet riêng -> "vừa 1 trang" (Fit to page) áp riêng cho từng phòng
             if i_t:
                 ws = wb.create_sheet()
                 ws.sheet_format.defaultRowHeight, ws.sheet_format.customHeight = cao_dong, True
@@ -1251,7 +1255,7 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
         ws.row_dimensions[r].height = 51
         ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=5)
         _o(r, 1, f"{don_vi}\n{ten_truong}", tnr(12, True), giua)
-        qh = rong - 3 if a3 else b0      # A3: khối Quốc hiệu sát lề phải của trang
+        qh = rong - 3 if tach else b0      # A3: khối Quốc hiệu sát lề phải của trang
         ws.merge_cells(start_row=r, start_column=qh, end_row=r, end_column=qh + 3)
         _o(r, qh, f"{QUOC_HIEU}\n{TIEU_NGU}", tnr(12, True), giua)
         khoi_qh.append((qh, qh + 3))
@@ -1316,19 +1320,19 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
         _o(f0 + 5, gt2, "( Ký và ghi rõ họ tên )", tnr(12), giua_1_dong)
         # mỗi phòng 1 trang (khổ dọc: 39 dòng như mẫu; khổ ngang: vừa đủ nội dung)
         het = f0 + 6 if ngang else max(r + _DONG_MOI_TRANG - 1, f0 + 8)
-        if a3:                            # chừa 3 dòng chỗ ký tên giám thị
+        if tach:                          # chừa 3 dòng chỗ ký tên giám thị
             het = f0 + 9
             for x in range(f0 + 6, het + 1):
                 ws.row_dimensions[x].height = 22
-        if a3:
-            _in_a3(ws, rong, (r, het), (h2 + 1, rr), ngang, le, b0)
+        if tach:
+            _in_a3(ws, rong, (r, het), (h2 + 1, rr), ngang, le, b0, a3)
             ve_a3[i_t + 1] = [(1, _ke_duoi_khoi(ws, 1, 5, 1028700), _ke_duoi_khoi(ws, *khoi_qh[0]))]
             continue
         ws.row_breaks.append(Break(id=het))
         khoi.append((r, f0 + 6))
         so_cot_max = max(so_cot_max, rong)
         r = het + 1
-    if a3:
+    if tach:
         buf = io.BytesIO()
         wb.save(buf)
         return _ve_duong_ke_nhieu(buf.getvalue(), ve_a3)
@@ -1384,7 +1388,7 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
         ws.column_dimensions[cot(3 + 2 * k)].width = 2.5
     cuoi = 1 + 2 * so_cot
     nen_ghe = PatternFill("solid", fgColor="FFE7F3FE")
-    r, khoi = 1, []
+    r, khoi, hang_ghe = 1, [], []
     for t in trang:
         nua = max(2, cuoi // 2)
         ws.row_dimensions[r].height = 36
@@ -1410,6 +1414,7 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
         x.fill = PatternFill("solid", fgColor="FF22385E")
         ws.row_dimensions[rb].height = 22
         rr = rb + 2
+        hang_ghe.append([])
         for hang in luoi_cho_ngoi(t["hs"], so_cot, giu_thu_tu=bool(t.get("xao_tron"))):   # mỗi ô CHỈ ghi SBD
             for k, o in enumerate(hang):
                 x = ws.cell(rr, 2 + 2 * k, str(o[0]) if o else None)
@@ -1419,6 +1424,7 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
                     x.fill = nen_ghe
             ws.row_dimensions[rr].height = 34
             ws.row_dimensions[rr + 1].height = 10   # lối đi giữa các hàng
+            hang_ghe[-1].append(rr)
             rr += 2
         ws.cell(rr, 2, f"Tổng: {len(t['hs'])} thí sinh  ·  " + (
             "chỗ ngồi xáo trộn (học sinh cùng lớp không ngồi cạnh nhau), hàng gần bảng trước" if t.get("xao_tron")
@@ -1429,7 +1435,25 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
     ws.page_setup.orientation, ws.page_setup.paperSize = "portrait", ws.PAPERSIZE_A4
     le = (0.3, 0.3, 0.5, 0.4)
     ws.page_margins.left, ws.page_margins.right, ws.page_margins.top, ws.page_margins.bottom = le
-    ws.page_setup.scale = _ti_le_in(ws, cuoi, khoi, False, le)   # mỗi phòng 1 trang (không dùng Fit to)
+    # mỗi phòng PHỦ KÍN 1 trang: tỉ lệ theo chiều ngang, rồi giãn chiều cao hàng ghế của TỪNG phòng
+    rong = sum((_rong_cot(ws, j) * 8 + 5) * 0.75 for j in range(1, cuoi + 1))
+    trang_w, trang_h = 595 - (le[0] + le[1]) * 72 - 6, 842 - (le[2] + le[3]) * 72 - 12
+    ti_le = max(10, min(100, int(trang_w / rong * 100)))
+    mac_dinh = ws.sheet_format.defaultRowHeight or 15
+    for (a, b), ds in zip(khoi, hang_ghe):
+        if not ds:
+            continue
+        co_dinh = sum((ws.row_dimensions[x].height or mac_dinh) for x in range(a, b + 1) if x not in ds)
+        h = (trang_h * 100 / ti_le - co_dinh) / len(ds)
+        if h < 24:   # phòng rất đông: thu nhỏ tỉ lệ cho vừa trang
+            ti_le = min(ti_le, max(10, int(trang_h * 100 / (co_dinh + 24 * len(ds)))))
+    for (a, b), ds in zip(khoi, hang_ghe):
+        if ds:
+            co_dinh = sum((ws.row_dimensions[x].height or mac_dinh) for x in range(a, b + 1) if x not in ds)
+            h = max(20.0, min(300.0, (trang_h * 100 / ti_le - co_dinh) / len(ds)))
+            for x in ds:
+                ws.row_dimensions[x].height = round(h - 0.05, 1)
+    ws.page_setup.scale = ti_le   # không dùng Fit to (Excel sẽ bỏ qua ngắt trang)
     ws.print_options.horizontalCentered = True
     buf = io.BytesIO()
     wb.save(buf)
