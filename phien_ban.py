@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.36.2"
+PHIEN_BAN = "2.36.3"
 NGAY_PHAT_HANH = "09/12/2026"
 
 LICH_SU = [
+    ("2.36.3", "11/12/2026", ["Xếp phòng thi: ô 🖨️ Tiêu đề in trên file (Tên kỳ thi · Tên trường · Đơn vị chủ quản) ở đầu trang — áp cho mọi file xuất của kỳ kiểm tra (danh sách phòng, sơ đồ, tổng hợp, báo cáo); mặc định 'KIỂM TRA CUỐI HỌC KÌ I - NĂM HỌC …' theo lịch. Tab thi thử TN giữ tên kỳ thi riêng."]),
     ("2.36.2", "11/12/2026", ["Môn lựa chọn: công tắc 🧲 Gom ít phòng nhất (bật sẵn) — số phòng = số HS ÷ sức chứa làm tròn lên (VD sức chứa 40, 37 em → 1 phòng thay vì 18 + 19 theo số phòng của lịch); tắt để chia theo số phòng ghi trong lịch."]),
     ("2.36.1", "11/12/2026", ["Danh sách phòng của trường chỉ còn 2 cột: Tên phòng · Lớp đang học (bỏ sức chứa, khu/tầng). Phòng của từng lớp lấy từ 'Lớp đang học': xếp môn lựa chọn ưu tiên phòng các lớp học môn đó, thi tại lớp tự dùng phòng của lớp (bảng 'Phòng thi của từng lớp' vẫn ghi đè được)."]),
     ("2.36.0", "11/12/2026", ["Xếp phòng thi: ô 🏫 Danh sách phòng của trường (upload 1 lần Excel/CSV: Tên phòng · Sức chứa · Khu/tầng, có file mẫu, sửa được, lưu cùng dữ liệu). Các tab TICK CHỌN phòng thay vì gõ tay: môn lựa chọn (phòng ưu tiên từng khối — hết phòng đã chọn thì lấy tiếp phòng trống của trường), Toán – Văn (phòng thi thật theo thứ tự), thi tại lớp (chọn phòng cho từng lớp), thi thử TN (nút lấy từ danh sách phòng của trường)."]),
