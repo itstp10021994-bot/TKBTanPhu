@@ -5765,19 +5765,36 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 if o_pc[3].button("⚙️ Nâng cao…", key="mo_hoat_dong", width="stretch",
                                   help=f"Danh sách {len(ss_.activities)} hoạt động sẽ xếp lịch: GV phụ, loại phòng, mã đồng bộ."):
                     _dlg_hoat_dong()
+                n_truoc = len(ss_.phan_cong)
+                _thu_tu_gv = [str(x) for x in ss_.teachers.get("Tên giáo viên", pd.Series(dtype=str)).dropna()]
+                _gon = pcg.gon_phan_cong(ss_.phan_cong, _thu_tu_gv)
+                _can_gon = not _gon.map(str).equals(pcg.chuan_pc(ss_.phan_cong).reset_index(drop=True).map(str))
+                g1, g2 = st.columns([1.3, 4], vertical_alignment="center")
+                if g1.button("🔃 Sắp xếp & gộp dòng", key="pc_gon", width="stretch", disabled=not _can_gon,
+                             help="Sắp theo giáo viên (thứ tự bảng Giáo viên) → môn → lớp; gộp các dòng cùng GV + môn "
+                                  "dạy trọn môn thành 1 dòng nhiều lớp (VD Tiếng anh: 6.1, 7.1, 12C5). Không đổi kết quả xếp."):
+                    ss_.phan_cong = _gon
+                    ss_.pop("editor_phan_cong", None)
+                    dong_bo_phan_cong()
+                    st.toast(f"Đã sắp xếp: {n_truoc} → {len(_gon)} dòng", icon="🔃")
+                    st.rerun()
+                g2.caption(f"{n_truoc} dòng · " + ("bảng đã gọn." if not _can_gon else
+                           f"bấm 🔃 để sắp theo giáo viên và gộp còn {len(_gon)} dòng."))
                 hien_pc = _so_sang_chu(ss_.phan_cong, ["Số tiết"])
+                hien_pc = hien_pc[[c for c in ["Giáo viên", "Môn", "Lớp", "Số tiết", "Học chung", "Môn cụ thể", "Phòng"]
+                                   if c in hien_pc.columns] + [c for c in hien_pc.columns if c not in pcg.COT_PC]]
                 moi_pc = bang_nhap(
                     hien_pc, num_rows="dynamic", width="stretch", key="editor_phan_cong",
                     column_config={
                         "Giáo viên": st.column_config.SelectboxColumn(
                             options=teacher_names + sorted({g for g in ss_.phan_cong["Giáo viên"].astype(str)
-                                                            if ";" in g} - set(teacher_names)), required=True,
-                            help="Nhiều GV cùng dạy: ghi 'GV chính; GV 2; ...' (nhập qua Excel)."),
-                        "Môn": st.column_config.SelectboxColumn(options=ds_mon, required=True),
+                                                            if ";" in g} - set(teacher_names)), required=True, width=220,
+                            pinned=True, help="Nhiều GV cùng dạy: ghi 'GV chính; GV 2; ...' (nhập qua Excel)."),
+                        "Môn": st.column_config.SelectboxColumn(options=ds_mon, required=True, width=170),
                         "Môn cụ thể": st.column_config.TextColumn(
                             width=110, help="Môn GV dạy trong khung chạy lớp — VD Môn LC 1 → Vật lí. "
                                             "Để trống với môn thường."),
-                        "Lớp": st.column_config.TextColumn(required=True, help="VD: 10A1, 10A2, 10A3"),
+                        "Lớp": st.column_config.TextColumn(required=True, width="large", help="VD: 10A1, 10A2, 10A3"),
                         "Số tiết": st.column_config.TextColumn(width=64, validate=r"^\s*\d{0,2}\s*$",
                                                                help="Để trống = trọn số tiết của môn ở lớp đó."),
                         "Học chung": st.column_config.CheckboxColumn(width=82,
@@ -5801,6 +5818,14 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 with k1.popover(f"👩‍🏫 Tổng tiết từng giáo viên ({len(tiet_gv)} GV)", width="content"):
                     st.dataframe(tiet_gv.rename("Tiết/tuần").rename_axis("Giáo viên").reset_index(),
                                  hide_index=True, width="stretch", height=min(35 * len(tiet_gv) + 40, 520))
+                bang_lop = pcg.bang_theo_lop(hd_)
+                if not bang_lop.empty:
+                    with k1.popover(f"🏫 Xem phân công theo lớp ({len(bang_lop)} lớp)", width="content"):
+                        st.markdown("*Mỗi dòng 1 lớp, mỗi cột 1 môn — ô là giáo viên dạy (môn chạy lớp ghi 'Môn cụ thể: GV'). "
+                                    "Ô trống = lớp chưa có GV môn đó.*")
+                        st.dataframe(bang_lop, hide_index=True, width="stretch",
+                                     column_config={"Lớp": st.column_config.TextColumn(pinned=True)},
+                                     height=min(35 * len(bang_lop) + 40, 560))
                 bang_lc = mon_lua_chon_theo_lop(ss_.phan_cong)
                 if not bang_lc.empty:
                     with k1.popover(f"📚 Môn lựa chọn theo lớp ({len(bang_lc)} lớp)", width="content"):
