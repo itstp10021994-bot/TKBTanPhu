@@ -5818,7 +5818,7 @@ if module == "📅 Xếp Thời Khoá Biểu":
                 with k1.popover(f"👩‍🏫 Tổng tiết từng giáo viên ({len(tiet_gv)} GV)", width="content"):
                     st.dataframe(tiet_gv.rename("Tiết/tuần").rename_axis("Giáo viên").reset_index(),
                                  hide_index=True, width="stretch", height=min(35 * len(tiet_gv) + 40, 520))
-                bang_lop = pcg.bang_theo_lop(hd_)
+                bang_lop = pcg.bang_theo_lop(hd_, ss_.phan_cong)
                 if not bang_lop.empty:
                     @st.dialog("🏫 Phân công theo lớp", width="large")
                     def _dlg_theo_lop():
@@ -5827,10 +5827,15 @@ if module == "📅 Xếp Thời Khoá Biểu":
                         loc = st.multiselect("Chỉ xem các lớp (để trống = tất cả)", bang_lop["Lớp"].tolist(), key="pc_lop_xem")
                         b_ = bang_lop[bang_lop["Lớp"].isin(loc)] if loc else bang_lop
                         b_ = b_.loc[:, ["Lớp"] + [c for c in b_.columns[1:] if (b_[c] != "").any()]]
-                        o_ = lambda v: "; ".join(html.escape(x) for x in str(v).split(" · ") if x)   # noqa: E731
+                        # ô phân môn (môn chạy lớp: 'Hóa học: GV') -> mỗi phân môn 1 dòng; ô thường -> tên nối tiếp
+                        o_ = lambda v: ("<br>" if ": " in str(v) else "; ").join(   # noqa: E731
+                            (f"<b>{html.escape(x.split(': ', 1)[0])}</b>: {html.escape(x.split(': ', 1)[1])}"
+                             if ": " in x else html.escape(x)) for x in str(v).split(" · ") if x)
                         def _rong(c):   # cột nhiều GV (học chung) rộng hơn -> tối đa ~2 dòng, hàng không bị cao
-                            n = max([len(str(c))] + [len(str(v)) for v in b_[c]])
-                            return max(110, min(560, int(n * 7.4 / 2) + 20))
+                            phan = any(": " in str(v) for v in b_[c])   # cột phân môn: mỗi phân môn 1 dòng
+                            n = max([len(str(c))] + [len(x) if phan else len(str(v)) // 2
+                                                     for v in b_[c] for x in str(v).split(" · ")])
+                            return max(110, min(560, int(n * 7.4) + 20))
                         dau = "".join(f"<th style='min-width:{_rong(c) if j else 56}px;max-width:{_rong(c) if j else 70}px'>"
                                       f"{html.escape(str(c))}</th>" for j, c in enumerate(b_.columns))
                         than = "".join("<tr>" + "".join((f"<th>{html.escape(str(v))}</th>" if j == 0 else f"<td>{o_(v)}</td>")

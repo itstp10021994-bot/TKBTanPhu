@@ -356,8 +356,9 @@ def gon_phan_cong(pc: pd.DataFrame, thu_tu_gv: list[str] | None = None) -> pd.Da
     return ra.sort_values(["_g", "_m", "_l"], kind="stable").drop(columns=["_g", "_m", "_l"]).reset_index(drop=True)
 
 
-def bang_theo_lop(hd: pd.DataFrame) -> pd.DataFrame:
-    """Bảng xem nhanh: mỗi lớp 1 dòng, mỗi môn 1 cột, ô = giáo viên dạy (môn chạy lớp: 'Vật lí: GV')."""
+def bang_theo_lop(hd: pd.DataFrame, pc: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Bảng xem nhanh: mỗi lớp 1 dòng, mỗi môn 1 cột, ô = giáo viên dạy.
+    Môn chạy lớp (Môn LC 1, Môn TN1…): lấy theo bảng phân công -> từng phân môn 'Hóa học: GV' (cách nhau ' · ')."""
     if hd is None or hd.empty:
         return pd.DataFrame()
     o: dict = {}
@@ -372,5 +373,18 @@ def bang_theo_lop(hd: pd.DataFrame) -> pd.DataFrame:
             ds = o.setdefault(l, {}).setdefault(mon, [])
             if nhan and nhan not in ds:
                 ds.append(nhan)
+    if pc is not None and not pc.empty and "Môn cụ thể" in pc.columns:
+        phan: dict = {}
+        for _, r in pc.iterrows():
+            ct, mon = _o(r.get("Môn cụ thể")), _o(r.get("Môn"))
+            if not ct or not mon:
+                continue
+            gv = " + ".join(tach_gv(r.get("Giáo viên")))
+            for l in tach_lop(r.get("Lớp")):
+                ds = phan.setdefault((l, mon), {}).setdefault(ct, [])
+                if gv and gv not in ds:
+                    ds.append(gv)
+        for (l, mon), theo in phan.items():   # thay ô gộp 'GV1 + GV2 + …' bằng từng phân môn
+            o.setdefault(l, {})[mon] = [f"{ct}: {', '.join(g)}" for ct, g in sorted(theo.items(), key=lambda x: khoa_mon(x[0]))]
     mons = sorted({m for v in o.values() for m in v}, key=khoa_mon)
     return pd.DataFrame([{"Lớp": l, **{m: " · ".join(o[l].get(m, [])) for m in mons}} for l in thu_tu_lop(list(o))])

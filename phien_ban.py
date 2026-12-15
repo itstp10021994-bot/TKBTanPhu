@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.41.1"
+PHIEN_BAN = "2.41.2"
 NGAY_PHAT_HANH = "15/12/2026"
 
 LICH_SU = [
+    ("2.41.2", "15/12/2026", ["Phân công theo lớp: cột môn chạy lớp (Môn LC 1, Môn LC 2, Môn TN…) tách từng PHÂN MÔN — mỗi dòng 'Hóa học: GV', 'Sinh học: GV'… (lấy theo cột Môn cụ thể của bảng phân công) thay vì gộp tên các GV."]),
     ("2.41.1", "15/12/2026", ["Phân công theo lớp mở thành cửa sổ lớn: hiện ĐỦ tên giáo viên (không cắt chữ), cột tự rộng theo nội dung (môn học chung nhiều GV rộng hơn), cột Lớp và tiêu đề đứng yên khi kéo; lọc theo lớp; tải Excel."]),
     ("2.41.0", "15/12/2026", ["Phân công giảng dạy dễ đọc hơn: cột xếp lại Giáo viên · Môn · Lớp · Số tiết · Học chung · Môn cụ thể · Phòng (cột Giáo viên ghim bên trái); nút 🔃 Sắp xếp & gộp dòng — sắp theo giáo viên (thứ tự bảng Giáo viên) → môn → lớp, gộp các dòng cùng GV + môn dạy trọn môn thành 1 dòng nhiều lớp (không đổi kết quả xếp); ô 🏫 Xem phân công theo lớp — mỗi lớp 1 dòng, mỗi môn 1 cột, ô là giáo viên dạy."]),
     ("2.40.0", "11/12/2026", ["Mẫu in danh sách phòng thi: cuối bảng đổi thành 1 hàng — ô 'Danh sách này có N học sinh' + MỖI MÔN 1 ô cao cho 2 giám thị: 'Ngày … tháng … năm …' (tự lấy theo ngày thi của môn trong lịch kiểm tra; thi thử TN chưa có lịch thì để chấm ghi tay), 'Số bài:……\\Số tờ:……', 'Chữ ký giám thị'. Bỏ các dòng tổng số bài và chữ ký Giám thị 1 / 2 cũ."]),
