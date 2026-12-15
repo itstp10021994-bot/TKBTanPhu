@@ -328,3 +328,49 @@ def can_lop(so_tiet: pd.DataFrame, lop_ds: list[str]) -> pd.DataFrame:
         df[l] = pd.to_numeric(df[l], errors="coerce")
     df["Môn"] = df["Môn"].map(_o)
     return df
+
+
+def gon_phan_cong(pc: pd.DataFrame, thu_tu_gv: list[str] | None = None) -> pd.DataFrame:
+    """Sắp xếp + gộp bảng phân công cho dễ đọc:
+    - Gộp các dòng 'thường' cùng GV + môn (+ phòng) — không Số tiết, không Học chung, không Môn cụ thể —
+      thành 1 dòng nhiều lớp (VD Tiếng anh: 6.1, 7.1, 12C5, 12C7). Nghĩa không đổi: mỗi lớp vẫn học riêng, trọn môn.
+    - Sắp theo giáo viên (thứ tự bảng giáo viên, không có thì theo tên), rồi môn, rồi lớp."""
+    df = chuan_pc(pc)
+    if df.empty:
+        return df
+    thuong = df["Số tiết"].isna() & ~df["Học chung"] & (df["Môn cụ thể"] == "")
+    khac = [c for c in df.columns if c not in ("Lớp",)]
+    gop = (df[thuong].assign(_k=df[thuong][khac].apply(lambda r: "|".join(map(str, r)), axis=1))
+           .groupby("_k", sort=False).agg({**{c: "first" for c in khac},
+                                           "Lớp": lambda s: ", ".join(thu_tu_lop([l for v in s for l in tach_lop(v)]))})
+           .reset_index(drop=True)) if thuong.any() else df.iloc[0:0]
+    ra = pd.concat([gop, df[~thuong]], ignore_index=True)[df.columns]
+    ra["Lớp"] = ra["Lớp"].map(lambda v: ", ".join(thu_tu_lop(tach_lop(v))))
+    vi_tri = {storage.khoa_cot(g): i for i, g in enumerate(thu_tu_gv or [])}
+
+    def k_gv(g):
+        chinh = tach_gv(g)[0] if tach_gv(g) else ""
+        return (0, vi_tri[storage.khoa_cot(chinh)], ()) if storage.khoa_cot(chinh) in vi_tri else (1, 0, khoa_gv(g))
+    ra = ra.assign(_g=ra["Giáo viên"].map(k_gv), _m=ra["Môn"].map(khoa_mon),
+                   _l=ra["Lớp"].map(lambda v: khoa_lop_sx(tach_lop(v)[0]) if tach_lop(v) else (99, "")))
+    return ra.sort_values(["_g", "_m", "_l"], kind="stable").drop(columns=["_g", "_m", "_l"]).reset_index(drop=True)
+
+
+def bang_theo_lop(hd: pd.DataFrame) -> pd.DataFrame:
+    """Bảng xem nhanh: mỗi lớp 1 dòng, mỗi môn 1 cột, ô = giáo viên dạy (môn chạy lớp: 'Vật lí: GV')."""
+    if hd is None or hd.empty:
+        return pd.DataFrame()
+    o: dict = {}
+    for _, r in hd.iterrows():
+        mon = _o(r.get("Môn"))
+        gv = _o(r.get("GV chính"))
+        phu = tach_gv(r.get("GV phụ (đồng giảng)"))
+        ten = " + ".join([gv] + phu) if gv else " + ".join(phu)
+        cu_the = _o(r.get("Môn cụ thể"))
+        nhan = f"{cu_the}: {ten}" if cu_the else ten
+        for l in tach_lop(r.get("Lớp")):
+            ds = o.setdefault(l, {}).setdefault(mon, [])
+            if nhan and nhan not in ds:
+                ds.append(nhan)
+    mons = sorted({m for v in o.values() for m in v}, key=khoa_mon)
+    return pd.DataFrame([{"Lớp": l, **{m: " · ".join(o[l].get(m, [])) for m in mons}} for l in thu_tu_lop(list(o))])
