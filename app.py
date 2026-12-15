@@ -5820,12 +5820,39 @@ if module == "📅 Xếp Thời Khoá Biểu":
                                  hide_index=True, width="stretch", height=min(35 * len(tiet_gv) + 40, 520))
                 bang_lop = pcg.bang_theo_lop(hd_)
                 if not bang_lop.empty:
-                    with k1.popover(f"🏫 Xem phân công theo lớp ({len(bang_lop)} lớp)", width="content"):
+                    @st.dialog("🏫 Phân công theo lớp", width="large")
+                    def _dlg_theo_lop():
                         st.markdown("*Mỗi dòng 1 lớp, mỗi cột 1 môn — ô là giáo viên dạy (môn chạy lớp ghi 'Môn cụ thể: GV'). "
-                                    "Ô trống = lớp chưa có GV môn đó.*")
-                        st.dataframe(bang_lop, hide_index=True, width="stretch",
-                                     column_config={"Lớp": st.column_config.TextColumn(pinned=True)},
-                                     height=min(35 * len(bang_lop) + 40, 560))
+                                    "Ô trống = lớp chưa có GV môn đó. Kéo ngang / dọc để xem hết.*")
+                        loc = st.multiselect("Chỉ xem các lớp (để trống = tất cả)", bang_lop["Lớp"].tolist(), key="pc_lop_xem")
+                        b_ = bang_lop[bang_lop["Lớp"].isin(loc)] if loc else bang_lop
+                        b_ = b_.loc[:, ["Lớp"] + [c for c in b_.columns[1:] if (b_[c] != "").any()]]
+                        o_ = lambda v: "; ".join(html.escape(x) for x in str(v).split(" · ") if x)   # noqa: E731
+                        def _rong(c):   # cột nhiều GV (học chung) rộng hơn -> tối đa ~2 dòng, hàng không bị cao
+                            n = max([len(str(c))] + [len(str(v)) for v in b_[c]])
+                            return max(110, min(560, int(n * 7.4 / 2) + 20))
+                        dau = "".join(f"<th style='min-width:{_rong(c) if j else 56}px;max-width:{_rong(c) if j else 70}px'>"
+                                      f"{html.escape(str(c))}</th>" for j, c in enumerate(b_.columns))
+                        than = "".join("<tr>" + "".join((f"<th>{html.escape(str(v))}</th>" if j == 0 else f"<td>{o_(v)}</td>")
+                                                        for j, v in enumerate(r)) + "</tr>" for r in b_.itertuples(index=False))
+                        st.html(
+                            "<style>.pcl{max-height:68vh;overflow:auto;border:1px solid #dbe4ef;border-radius:8px}"
+                            ".pcl table{border-collapse:separate;border-spacing:0;font-size:13px!important;line-height:1.35;"
+                            "height:auto!important;width:max-content;margin:0}"
+                            ".pcl tr{height:auto!important}"
+                            ".pcl th,.pcl td{border-bottom:1px solid #e5ecf4;border-right:1px solid #e5ecf4;padding:6px 8px;"
+                            "vertical-align:top;text-align:left;white-space:normal;height:auto!important;"
+                            "font-size:13px!important}"
+                            ".pcl thead th{position:sticky;top:0;background:#eef4fb;z-index:2;font-weight:600}"
+                            ".pcl tbody th{position:sticky;left:0;background:#f7fafd;min-width:56px;z-index:1;font-weight:600}"
+                            ".pcl thead th:first-child{left:0;z-index:3;min-width:56px}"
+                            ".pcl tbody tr:nth-child(even) td{background:#fbfdff}</style>"
+                            f"<div class='pcl'><table><thead><tr>{dau}</tr></thead><tbody>{than}</tbody></table></div>")
+                        st.download_button("📥 Tải Excel phân công theo lớp", excel_nhieu_sheet({"Theo_lop": b_}),
+                                           "phan_cong_theo_lop.xlsx", width="stretch", on_click="ignore",
+                                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                    if k1.button(f"🏫 Xem phân công theo lớp ({len(bang_lop)} lớp)", key="mo_pc_lop"):
+                        _dlg_theo_lop()
                 bang_lc = mon_lua_chon_theo_lop(ss_.phan_cong)
                 if not bang_lc.empty:
                     with k1.popover(f"📚 Môn lựa chọn theo lớp ({len(bang_lc)} lớp)", width="content"):
