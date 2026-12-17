@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.42.0"
+PHIEN_BAN = "2.42.1"
 NGAY_PHAT_HANH = "17/12/2026"
 
 LICH_SU = [
+    ("2.42.1", "17/12/2026", ["📐 Cách chia học sinh vào phòng chuyển vào TỪNG module nhỏ — mỗi nhóm Toán – Văn (VD khối 9, khối 12), mỗi khối môn lựa chọn (10 · 11 · 12) và tab thi tại lớp có lựa chọn riêng: Chia đều / Lấp đầy sức chứa / Thủ công (sĩ số từng phòng), ngay trên nút Xếp; lưu cùng dữ liệu."]),
     ("2.42.0", "17/12/2026", ["Xếp phòng thi: lựa chọn 📐 Cách chia học sinh vào phòng (dùng chung các tab thi tại lớp, Toán – Văn, môn lựa chọn): ⚖️ Chia đều (như cũ) · 🧱 Lấp đầy sức chứa — các phòng đầu đủ 24/24, phần dư chia đều các phòng còn lại (VD 100 em → 24 · 24 · 24 · 14 · 14) · ✍️ Thủ công — tự nhập sĩ số tối đa từng phòng (VD 24, 24, 20). Lưu cùng dữ liệu."]),
     ("2.41.2", "15/12/2026", ["Phân công theo lớp: cột môn chạy lớp (Môn LC 1, Môn LC 2, Môn TN…) tách từng PHÂN MÔN — mỗi dòng 'Hóa học: GV', 'Sinh học: GV'… (lấy theo cột Môn cụ thể của bảng phân công) thay vì gộp tên các GV."]),
     ("2.41.1", "15/12/2026", ["Phân công theo lớp mở thành cửa sổ lớn: hiện ĐỦ tên giáo viên (không cắt chữ), cột tự rộng theo nội dung (môn học chung nhiều GV rộng hơn), cột Lớp và tiêu đề đứng yên khi kéo; lọc theo lớp; tải Excel."]),

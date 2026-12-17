@@ -65,7 +65,7 @@ BANG_DU_LIEU = {
 GIA_TRI_CAU_HINH = [
     "cfg_num_days", "cfg_periods_per_day", "cfg_morning_count", "cfg_max_seconds",
     "cfg_school_name", "cfg_logo", "cfg_nen", "cfg_in_nen", "free_depts", "mon_tiet_doi", "ut_xep_truoc", "exam_show_names",
-    "exam_tron_lop", "exam_xao", "exam_hat", "exam_cach_chia", "exam_si_so_tay", "lkl_mon_2_tiet", "exam_ten_ky_thi", "exam_ten_truong", "exam_don_vi",
+    "exam_tron_lop", "exam_xao", "exam_hat", "tl_chia", "tl_tay", "lkl_mon_2_tiet", "exam_ten_ky_thi", "exam_ten_truong", "exam_don_vi",
     "ct_period_spread", "ct_room_capacity", "ct_order_group", "ct_dept_free_session", "ct_no_gap",
     "ct_class_compact", "ct_move_gap", "cfg_phut_chuyen", "nguon_hs_nam_hoc",
     "tn_suc_chua", "tn_si_so_min", "tn_tien_to", "tn_so_bat_dau", "tn_ten_phong", "tn_toi_uu",
@@ -76,7 +76,8 @@ GIA_TRI_CAU_HINH = [
 ]
 
 # Tuỳ chọn có khoá động theo khối / nhóm (VD lcl_cap_10, tv_ten_chon_12)
-_MAU_CAU_HINH_DONG = re.compile(r"(lcl_(cap|theo_lop|gom|gop|uu|uu_chon)|tv_(sp|cap|ten|ten_chon|dau|ds_ten))_[0-9A-Za-z_]+")
+_MAU_CAU_HINH_DONG = re.compile(
+    r"(lcl_(cap|theo_lop|gom|gop|uu|uu_chon)|tv_(sp|cap|ten|ten_chon|dau|ds_ten))_[0-9A-Za-z_]+|(lcl|tv)_[0-9A-Za-z_]+_(chia|tay)")
 # Kết quả xếp phòng thi của các tab (dict / DataFrame) — lưu để tải lại trang không phải xếp lại
 KET_QUA_PHIEN = ["tl_kq", "tl_kq_mon", "tv_kq", "lcl_kq", "lcl_kq_khoi"]
 
