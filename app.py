@@ -180,6 +180,34 @@ def khung_ds_phong_truong():
 _CACH_CHIA = {"deu": "⚖️ Chia đều", "day": "🧱 Lấp đầy sức chứa", "tay": "✍️ Thủ công"}
 
 
+def khung_cach_chia(khoa: str, cho=None) -> dict:
+    """Ô chọn 📐 cách chia học sinh vào phòng cho 1 module nhỏ (VD Toán – Văn khối 9). -> {kieu, ds} cho el.CACH_CHIA."""
+    o = cho or st
+    with o.container(border=True):
+        d1, d2 = st.columns([5, 3], vertical_alignment="bottom")
+        kieu = d1.radio("📐 Cách chia học sinh vào phòng", list(_CACH_CHIA), horizontal=True, key=f"{khoa}_chia",
+                        format_func=lambda k: _CACH_CHIA[k],
+                        help="Chia đều: các phòng sĩ số gần bằng nhau (VD 50 em, sức chứa 24 → 17 · 17 · 16). "
+                             "Lấp đầy: các phòng đầu đủ sức chứa, phần dư chia đều các phòng còn lại (→ 24 · 13 · 13; "
+                             "100 em → 24 · 24 · 24 · 14 · 14). Thủ công: tự nhập sĩ số tối đa từng phòng theo thứ tự "
+                             "(VD 24, 24, 20 — hết danh sách thì lặp số cuối). Áp dụng khi bấm Xếp.")
+        tay = d2.text_input("Sĩ số từng phòng (thủ công)", key=f"{khoa}_tay", placeholder="VD: 24, 24, 24, 20",
+                            disabled=kieu != "tay", help="Các số cách nhau dấu phẩy; phòng 1 lấy số thứ 1…")
+        ds = [int(x) for x in re.findall(r"\d+", str(tay or "")) if int(x) > 0]
+        if kieu == "tay" and not ds:
+            st.caption("⚠️ Chưa nhập sĩ số — sẽ chia đều.")
+    return {"kieu": kieu, "ds": ds}
+
+
+def _xep_voi_cach_chia(cach: dict, f, *a, **k):
+    """Chạy hàm xếp phòng với cách chia của module (đặt tạm el.CACH_CHIA rồi trả lại chia đều)."""
+    el.CACH_CHIA.update(cach)
+    try:
+        return f(*a, **k)
+    finally:
+        el.CACH_CHIA.update({"kieu": "deu", "ds": []})
+
+
 def khung_xao_tron():
     """Tuỳ chọn chung mọi tab thi: trộn lớp giữa các phòng + xáo trộn chỗ ngồi trên sơ đồ."""
     ss = st.session_state
@@ -194,20 +222,6 @@ def khung_xao_tron():
         if c3.button("🎲 Xáo lại", width="stretch", key="exam_xao_lai", disabled=not ss.get("exam_xao", True)):
             ss["exam_hat"] = int(ss.get("exam_hat", 1) or 1) + 1
         c4.caption(f"Mã xáo: **{int(ss.get('exam_hat', 1) or 1)}**")
-        d1, d2 = st.columns([5, 4], vertical_alignment="bottom")
-        kieu = d1.radio("📐 Cách chia học sinh vào phòng", list(_CACH_CHIA), horizontal=True, key="exam_cach_chia",
-                        format_func=lambda k: _CACH_CHIA[k],
-                        help="Chia đều: các phòng sĩ số gần bằng nhau (VD 50 em, sức chứa 24 → 17 · 17 · 16). "
-                             "Lấp đầy: các phòng đầu đủ sức chứa, phần dư chia đều các phòng còn lại (→ 24 · 13 · 13; 100 em → "
-                             "24 · 24 · 24 · 14 · 14). "
-                             "Thủ công: tự nhập sĩ số tối đa từng phòng theo thứ tự (VD 24, 24, 20 — hết danh sách thì "
-                             "lặp số cuối). Áp dụng khi bấm Xếp ở các tab thi tại lớp, Toán – Văn, môn lựa chọn.")
-        tay = d2.text_input("Sĩ số từng phòng (thủ công)", key="exam_si_so_tay", placeholder="VD: 24, 24, 24, 20",
-                            disabled=kieu != "tay", help="Các số cách nhau dấu phẩy; phòng 1 lấy số thứ 1…")
-        ds_tay = [int(x) for x in re.findall(r"\d+", str(tay or "")) if int(x) > 0]
-        if kieu == "tay" and not ds_tay:
-            d2.caption("⚠️ Chưa nhập sĩ số — tạm chia đều.")
-        el.CACH_CHIA.update({"kieu": kieu, "ds": ds_tay})
 
 
 def excel_nhieu_sheet(bang: dict) -> bytes:
@@ -4382,11 +4396,12 @@ def module_thi_chung_khoi():
                     "Tên phòng thật (tuỳ chọn) — mỗi dòng 1 tên, theo thứ tự phòng 1, 2, 3…; để trống = Phòng 01, 02…",
                     key=f"tv_ds_ten_{khoa_g}", height=90, placeholder="P.201\nP.202\nP.203\n…")
                 ten_list = [x.strip() for x in re.split(r"[\n;]", ds_ten or "") if x.strip()]
+            cach_tv = khung_cach_chia("tv_" + khoa_g.replace(",", "_"))
             x1_, x2_ = st.columns([2, 1])
             if x1_.button(f"🔀 Xếp phòng Toán – Văn khối {khoa_g}", type="primary", width="stretch", key=f"tv_xep_{khoa_g}"):
                 ss.tv_kq[khoa_g] = {"kq": el.doi_ten_phong(
-                    el.xep_chung_khoi(hs, sbd, g["khoi"], int(so_phong), int(cap), ten_p, int(so_dau),
-                                      tron_lop=bool(ss.get("exam_tron_lop", True))), ten_list),
+                    _xep_voi_cach_chia(cach_tv, el.xep_chung_khoi, hs, sbd, g["khoi"], int(so_phong), int(cap), ten_p,
+                                       int(so_dau), tron_lop=bool(ss.get("exam_tron_lop", True))), ten_list),
                     "mon": list(dict.fromkeys(g["mon"])), "khoi": g["khoi"]}
             if x2_.button("✏️ Áp dụng tên phòng", width="stretch", key=f"tv_ten_ap_{khoa_g}",
                           disabled=not ss.tv_kq.get(khoa_g),
@@ -4868,6 +4883,7 @@ def module_lc_theo_lich():
                 uu_txt = (", ".join(_chon) if _chon is not None else st.text_input(
                     "Phòng ưu tiên thêm của khối (dùng khi hết phòng lớp), cách nhau dấu phẩy",
                     uu_dict.get(str(k), ""), key=f"lcl_uu_{k}", placeholder="VD: P.101, P.102"))
+                cach_lc = khung_cach_chia(f"lcl_{k}")
                 if uu_txt != uu_dict.get(str(k), ""):
                     uu_dict[str(k)] = uu_txt
                     ss.lcl_phong_uu = pd.DataFrame([{"Khối": kk, "Phòng ưu tiên": v} for kk, v in uu_dict.items()])
@@ -4900,8 +4916,8 @@ def module_lc_theo_lich():
                                              "Lớp": r[el.COT_LOP], "Môn thi": ", ".join(mon_tk)})
                         if moi_:
                             hs_x = pd.concat([hs_x, pd.DataFrame(moi_)], ignore_index=True)
-                    ss.lcl_kq_khoi[k] = el.xep_lc_theo_lich(
-                        hs_x, sbd_chung_ky_thi(), buoi_x, int(cap),
+                    ss.lcl_kq_khoi[k] = _xep_voi_cach_chia(
+                        cach_lc, el.xep_lc_theo_lich, hs_x, sbd_chung_ky_thi(), buoi_x, int(cap),
                         phong_uu_tien={k: list(dict.fromkeys(   # phòng đã chọn trước, hết thì phòng trống của trường
                             [x.strip() for x in re.split(r"[,;\n]", uu_txt) if x.strip()] + ds_phong_truong()))},
                         khoi_chi=[k], phong_lop=phong_lop if theo_lop else None,
@@ -5030,6 +5046,7 @@ def module_thi_tai_lop():
             suc_chua_chung = k5.number_input("Sức chứa phòng thi chung khối", 10, 60, 24, key="tl_suc_chua_chung")
             so_bd = k2.number_input("SBD bắt đầu từ", 1, 99999, 1, key="tl_so_bd")
             tien_to = st.text_input("Tiền tố SBD", key="tl_tien_to", placeholder="VD HK1-")
+            cach_tl = khung_cach_chia("tl")
             # kế hoạch thi theo khối: môn tại lớp / môn chung toàn khối
             if not isinstance(ss.get("tl_ke_hoach"), pd.DataFrame) or ss.tl_ke_hoach.empty:
                 ss.tl_ke_hoach = el.ke_hoach_mac_dinh(ds_khoi or [6, 7, 8, 9, 10, 11, 12])
@@ -5077,8 +5094,8 @@ def module_thi_tai_lop():
                     ss.tl_phong_lop = moi_pl
             if st.button("🏫 Xếp phòng thi tại lớp", type="primary", width="stretch", key="tl_xep",
                          disabled=hs.empty or not khoi_chon):
-                ss.tl_kq = el.xep_tai_lop(
-                    hs, khoi_chon, int(suc_chua), "khoi" if sbd_theo.startswith("Mỗi") else "truong",
+                ss.tl_kq = _xep_voi_cach_chia(
+                    cach_tl, el.xep_tai_lop, hs, khoi_chon, int(suc_chua), "khoi" if sbd_theo.startswith("Mỗi") else "truong",
                     "lop" if thu_tu.startswith("Theo lớp") else "abc", tien_to, int(so_bd),
                     {**el.phong_cua_lop(ss.get("ds_phong_truong")),
                      **{str(r["Lớp"]): str(r["Phòng thi"]) for _, r in ss.tl_phong_lop.iterrows()
