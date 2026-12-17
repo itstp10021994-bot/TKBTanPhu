@@ -1416,12 +1416,12 @@ def _anh_so_do(loai: str) -> bytes:
 def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_thi: str = "", don_vi: str = "",
                hien_ten: bool = False) -> bytes:
     """Sơ đồ chỗ ngồi để in: mỗi phòng 1 trang A4 — tiêu ngữ, SƠ ĐỒ CHỖ NGỒI, kỳ thi, phòng, môn; dải BẢNG;
-    BÀN GIÁM THỊ góc trái trên, CỬA RA VÀO góc phải; mỗi chỗ ngồi 1 hình bàn + ghế, dưới ghi số báo danh,
+    BÀN GIÁM THỊ góc trái trên, CỬA RA VÀO góc phải; mỗi chỗ ngồi 1 ô chữ nhật ghi số báo danh,
     theo thứ tự SBD (hàng gần bảng trước). Mỗi phòng phủ kín 1 trang. hien_ten: không dùng."""
     from openpyxl import Workbook
     from openpyxl.drawing.image import Image as AnhXL
     from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, TwoCellAnchor
-    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter as cot
     from openpyxl.utils.indexed_list import IndexedList
     from openpyxl.worksheet.pagebreak import Break
@@ -1441,6 +1441,8 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
         ws.column_dimensions[cot(2 + 2 * k)].width = rong_ghe
         ws.column_dimensions[cot(3 + 2 * k)].width = 2.5
     cuoi = 1 + 2 * so_cot
+    vien_ghe = Border(*(Side(style="medium", color="FF334155"),) * 4)
+    nen_ghe = PatternFill("solid", fgColor="FFF1F5F9")
     px_cot = lambda c: int((ws.column_dimensions[cot(c)].width or 8.43) * 8 + 5)   # noqa: E731
     EMU = 9525
 
@@ -1492,19 +1494,16 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
         rr = rg + 3
         ws.row_dimensions[rg + 2].height = 6
         gian.append([])
-        for hang in luoi_cho_ngoi(t["hs"], so_cot, giu_thu_tu=bool(t.get("xao_tron"))):   # mỗi chỗ: hình bàn + SBD
+        for hang in luoi_cho_ngoi(t["hs"], so_cot, giu_thu_tu=bool(t.get("xao_tron"))):   # mỗi chỗ: ô chữ nhật + SBD
             ws.row_dimensions[rr].height = 40
-            ws.row_dimensions[rr + 1].height = 20
-            ws.row_dimensions[rr + 2].height = 8   # lối đi giữa các hàng (giãn cho phủ kín trang)
+            ws.row_dimensions[rr + 1].height = 10   # lối đi giữa các hàng (giãn cho phủ kín trang)
             for k, o in enumerate(hang):
                 if not o:
                     continue
-                c = 2 + 2 * k
-                _hinh("ban", c, rr, le_x=0.12)
-                x = ws.cell(rr + 1, c, str(o[0]))
-                x.alignment, x.font = giua, tnr(14, True)
-            gian[-1].append((rr, rr + 2))
-            rr += 3
+                x = ws.cell(rr, 2 + 2 * k, str(o[0]))
+                x.alignment, x.font, x.border, x.fill = giua, tnr(16, True), vien_ghe, nen_ghe
+            gian[-1].append((rr, rr + 1))
+            rr += 2
         ws.cell(rr, 2, f"Tổng: {len(t['hs'])} thí sinh  ·  " + (
             "chỗ ngồi xáo trộn (học sinh cùng lớp không ngồi cạnh nhau), hàng gần bảng trước" if t.get("xao_tron")
             else "xếp theo số báo danh, từ trái sang phải, hàng gần bảng trước")).font = tnr(10, i=True)
@@ -1528,7 +1527,7 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
         if ds:
             du = trang_h * 100 / ti_le - sum(cao(x) for x in range(a, b + 1)) - 1
             if du > 0:   # dư chiều cao: hình bàn cao thêm (tối đa +32, đỡ bẹp) rồi tới lối đi giữa hàng
-                them_ban = min(32.0, du / len(ds) * 0.5)
+                them_ban = min(30.0, du / len(ds) * 0.5)
                 for x_ban, x_loi in ds:
                     ws.row_dimensions[x_ban].height = 40 + them_ban
                     ws.row_dimensions[x_loi].height = round(min(220.0, 8 + du / len(ds) - them_ban) - 0.05, 1)
