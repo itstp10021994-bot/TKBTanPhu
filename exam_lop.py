@@ -16,6 +16,40 @@ COT_PHONG_LOP = ["Lớp", "Phòng thi"]
 COT_KE_HOACH = ["Khối", "Môn thi tại lớp", "Môn thi chung toàn khối", "Ghi chú"]
 
 
+# Cách chia học sinh vào các phòng (app đặt trước khi xếp):
+#   "deu" — chia đều số phòng; "day" — lấp đầy từng phòng đủ sức chứa, phần dư chia đều các phòng còn lại
+#           (phần dư ít hơn nửa phòng thì chia đều với phòng đầy cuối: 50 em / 24 -> 24 · 13 · 13);
+#   "tay" — sĩ số từng phòng theo danh sách nhập tay (VD [24, 24, 20]; hết danh sách thì lặp số cuối).
+CACH_CHIA: dict = {"kieu": "deu", "ds": []}
+
+
+def chia_si_so(n: int, so_phong: int, suc_chua: int) -> list[int]:
+    """Sĩ số từng phòng cho n học sinh (so_phong: số phòng dự kiến; suc_chua: tối đa mỗi phòng) theo CACH_CHIA.
+    Có thể trả về số phòng khác so_phong (thủ công / lấp đầy bỏ phòng rỗng)."""
+    n, np_, cap = int(n), max(int(so_phong or 1), 1), max(int(suc_chua or 0), 0)
+    if n <= 0:
+        return [0] * np_
+    kieu = CACH_CHIA.get("kieu", "deu")
+    if kieu == "tay":
+        ds = [int(x) for x in CACH_CHIA.get("ds") or [] if int(x) > 0]
+        if ds:
+            co, con = [], n
+            while con > 0:
+                x = min(ds[min(len(co), len(ds) - 1)], con)
+                co.append(x)
+                con -= x
+            return co
+    if kieu == "day" and cap > 0 and np_ * cap >= n:
+        f = min(n // cap, np_)
+        con, du = n - f * cap, np_ - f
+        if con == 0 or du == 0:
+            return [cap] * f
+        if du == 1 and f >= 1 and con < cap / 2:   # phòng cuối quá ít: lấy lại 1 phòng đầy, chia đều 2 phòng cuối
+            f, con, du = f - 1, con + cap, 2
+        return [cap] * f + [con // du + (1 if j < con % du else 0) for j in range(du) if con // du + (1 if j < con % du else 0)]
+    return [n // np_ + (1 if k < n % np_ else 0) for k in range(np_)]
+
+
 def ke_hoach_mac_dinh(ds_khoi: list[int]) -> pd.DataFrame:
     """Kế hoạch mặc định theo quy định của trường: 6–8 tại lớp hết; 9 Toán, Văn chung khối; 10–11 tại lớp
     (môn lựa chọn thi ở tab Môn lựa chọn); 12 Toán, Văn chung khối + môn TN / lựa chọn ở tab thi tốt nghiệp."""
@@ -127,7 +161,8 @@ def xep_tai_lop(hs: pd.DataFrame, khoi_chon: list[int] | None = None, suc_chua: 
         for lop in sorted(hk[COT_LOP].unique(), key=_khoa_lop):
             idx = sorted(hk.index[hk[COT_LOP] == lop], key=lambda i: sbd[i])
             n_phong = max(1, math.ceil(len(idx) / suc_chua)) if suc_chua and suc_chua > 0 else 1
-            co = [len(idx) // n_phong + (1 if k < len(idx) % n_phong else 0) for k in range(n_phong)]
+            co = chia_si_so(len(idx), n_phong, suc_chua) if suc_chua and suc_chua > 0 else [len(idx)]
+            n_phong = len(co)
             dau = 0
             ten_goc = phong_theo_lop.get(lop) or f"Lớp {lop}"
             for k, n in enumerate(co):
@@ -148,7 +183,7 @@ def xep_tai_lop(hs: pd.DataFrame, khoi_chon: list[int] | None = None, suc_chua: 
             continue
         cap = max(int(suc_chua_chung or 24), 1)
         n_phong = math.ceil(len(idx) / cap)
-        co = [len(idx) // n_phong + (1 if k < len(idx) % n_phong else 0) for k in range(n_phong)]
+        co = chia_si_so(len(idx), n_phong, cap)
         dau = 0
         for k, n in enumerate(co):
             ten = f"Khối {khoi} – Phòng {k + 1:02d}"
@@ -331,7 +366,7 @@ def xep_chung_khoi(hs: pd.DataFrame, sbd_map: dict, ds_khoi: list[int], so_phong
         if tron_lop:   # mỗi phòng nhiều lớp (trong phòng vẫn theo SBD)
             idx = tron_lop_thu_tu(idx, lambda i: hs.at[i, COT_LOP])
         np_ = phong_k[k]
-        co = [len(idx) // np_ + (1 if j < len(idx) % np_ else 0) for j in range(np_)]
+        co = chia_si_so(len(idx), np_, suc_chua)
         dau = 0
         for n in co:
             ten = f"{ten_phong} {str(so).zfill(rong)}"
@@ -495,9 +530,10 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
         dem = Counter(str(hs.at[i, "Lớp"]) for i, _ in ds)
         ds_uu = [phong_lop.get(l) or f"Lớp {l}" for l, _ in sorted(dem.items(), key=lambda x: (-x[1], x[0]))]
         ds_uu = list(dict.fromkeys(ds_uu + uu.get(k, [])))
+        co = chia_si_so(len(ds), np_, suc_chua)
+        np_ = len(co)
         ten_ds = [_lay_phong(ds_uu if theo_lop else uu.get(k, []), b["ngay"], b["ca"], b.get("bd"), b.get("kt"))
                   for _ in range(np_)]
-        co = [len(ds) // np_ + (1 if j < len(ds) % np_ else 0) for j in range(np_)]
         if tron_lop and np_ > 1:   # mỗi phòng nhiều lớp (gộp 2 môn thì vẫn giữ từng môn liền nhau)
             ds = [x for m_ in dict.fromkeys(m for _, m in ds)
                   for x in tron_lop_thu_tu([y for y in ds if y[1] == m_], lambda y: hs.at[y[0], "Lớp"])]

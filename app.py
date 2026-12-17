@@ -177,6 +177,9 @@ def khung_ds_phong_truong():
                                        num_rows="dynamic", width="stretch", key="editor_phong_truong", height=230)
 
 
+_CACH_CHIA = {"deu": "⚖️ Chia đều", "day": "🧱 Lấp đầy sức chứa", "tay": "✍️ Thủ công"}
+
+
 def khung_xao_tron():
     """Tuỳ chọn chung mọi tab thi: trộn lớp giữa các phòng + xáo trộn chỗ ngồi trên sơ đồ."""
     ss = st.session_state
@@ -191,6 +194,20 @@ def khung_xao_tron():
         if c3.button("🎲 Xáo lại", width="stretch", key="exam_xao_lai", disabled=not ss.get("exam_xao", True)):
             ss["exam_hat"] = int(ss.get("exam_hat", 1) or 1) + 1
         c4.caption(f"Mã xáo: **{int(ss.get('exam_hat', 1) or 1)}**")
+        d1, d2 = st.columns([5, 4], vertical_alignment="bottom")
+        kieu = d1.radio("📐 Cách chia học sinh vào phòng", list(_CACH_CHIA), horizontal=True, key="exam_cach_chia",
+                        format_func=lambda k: _CACH_CHIA[k],
+                        help="Chia đều: các phòng sĩ số gần bằng nhau (VD 50 em, sức chứa 24 → 17 · 17 · 16). "
+                             "Lấp đầy: các phòng đầu đủ sức chứa, phần dư chia đều các phòng còn lại (→ 24 · 13 · 13; 100 em → "
+                             "24 · 24 · 24 · 14 · 14). "
+                             "Thủ công: tự nhập sĩ số tối đa từng phòng theo thứ tự (VD 24, 24, 20 — hết danh sách thì "
+                             "lặp số cuối). Áp dụng khi bấm Xếp ở các tab thi tại lớp, Toán – Văn, môn lựa chọn.")
+        tay = d2.text_input("Sĩ số từng phòng (thủ công)", key="exam_si_so_tay", placeholder="VD: 24, 24, 24, 20",
+                            disabled=kieu != "tay", help="Các số cách nhau dấu phẩy; phòng 1 lấy số thứ 1…")
+        ds_tay = [int(x) for x in re.findall(r"\d+", str(tay or "")) if int(x) > 0]
+        if kieu == "tay" and not ds_tay:
+            d2.caption("⚠️ Chưa nhập sĩ số — tạm chia đều.")
+        el.CACH_CHIA.update({"kieu": kieu, "ds": ds_tay})
 
 
 def excel_nhieu_sheet(bang: dict) -> bytes:
