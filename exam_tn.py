@@ -1290,11 +1290,10 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
             sbd, ten, lop, thi = h[:4]
             rr = h2 + stt
             sbd_o = int(sbd) if str(sbd).isdigit() and not str(sbd).startswith("0") else sbd
-            tach = str(ten).split()
-            for c, v in ((1, stt), (2, sbd_o), (3, ten), (4, tach[-1] if tach else ""), (5, lop)):
-                _o(rr, c, v, tnr(12), trai if c in (3, 4) else giua, vien)
-            _o(rr, 3, None, bien=Border(left=mong, top=mong, bottom=mong))
-            _o(rr, 4, None, bien=Border(right=mong, top=mong, bottom=mong))
+            for c, v in ((1, stt), (2, sbd_o), (3, ten), (5, lop)):   # họ và tên 1 ô (bỏ cột tên riêng)
+                _o(rr, c, v, tnr(12), trai if c == 3 else giua, vien)
+            _o(rr, 4, None, bien=vien)
+            ws.merge_cells(start_row=rr, start_column=3, end_row=rr, end_column=4)
             if co_ca:
                 m1, m2 = h[4] if len(h) > 4 else ("", "")
                 _o(rr, 6, m1, tnr(12, True), giua, vien)
@@ -1364,12 +1363,65 @@ def luoi_cho_ngoi(hs: list, so_cot: int, giu_thu_tu: bool = False) -> list[list]
     return hang
 
 
+_ANH_SO_DO: dict = {}
+
+
+def _anh_so_do(loai: str) -> bytes:
+    """Hình vẽ cho sơ đồ chỗ ngồi (PNG nhỏ, tạo 1 lần): 'ban' bàn + ghế học sinh (nhìn từ trên), 'gv' bàn giám
+    thị, 'cua' cửa ra vào."""
+    if loai in _ANH_SO_DO:
+        return _ANH_SO_DO[loai]
+    from PIL import Image, ImageDraw
+    k = 4   # vẽ to rồi thu nhỏ cho mịn
+    if loai == "ban":
+        w, h = 160, 96
+        im = Image.new("RGBA", (w * k, h * k), (255, 255, 255, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle((52 * k, 60 * k, 108 * k, 92 * k), 8 * k, fill=(148, 163, 184), outline=(71, 85, 105),
+                            width=3 * k)                                    # ghế
+        d.rounded_rectangle((60 * k, 82 * k, 100 * k, 92 * k), 4 * k, fill=(100, 116, 139))
+        d.rounded_rectangle((6 * k, 6 * k, 154 * k, 62 * k), 7 * k, fill=(214, 168, 112), outline=(120, 72, 32),
+                            width=4 * k)                                    # mặt bàn gỗ
+        for y in (20, 34, 48):
+            d.line((16 * k, y * k, 144 * k, y * k), fill=(196, 146, 90), width=2 * k)
+    elif loai == "gv":
+        w, h = 200, 110
+        im = Image.new("RGBA", (w * k, h * k), (255, 255, 255, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle((70 * k, 4 * k, 130 * k, 34 * k), 8 * k, fill=(30, 64, 175), outline=(23, 37, 84),
+                            width=3 * k)                                    # ghế giám thị (phía sau bàn)
+        d.rounded_rectangle((6 * k, 26 * k, 194 * k, 104 * k), 9 * k, fill=(146, 94, 48), outline=(84, 48, 20),
+                            width=4 * k)
+        d.rounded_rectangle((20 * k, 40 * k, 84 * k, 72 * k), 3 * k, fill=(255, 255, 255), outline=(203, 213, 225),
+                            width=2 * k)                                    # tập đề / giấy
+        d.rounded_rectangle((120 * k, 44 * k, 176 * k, 88 * k), 4 * k, fill=(254, 243, 199), outline=(217, 119, 6),
+                            width=2 * k)
+    else:   # cửa ra vào: khung + cánh cửa mở (nhìn từ trên) + tay nắm
+        w, h = 120, 120
+        im = Image.new("RGBA", (w * k, h * k), (255, 255, 255, 0))
+        d = ImageDraw.Draw(im)
+        d.rectangle((6 * k, 4 * k, 114 * k, 14 * k), fill=(71, 85, 105))      # tường
+        d.arc((-96 * k, -92 * k, 112 * k, 112 * k), 0, 90, fill=(148, 163, 184), width=2 * k)   # cung mở cửa
+        d.rectangle((6 * k, 10 * k, 20 * k, 112 * k), fill=(180, 110, 50), outline=(120, 72, 32), width=2 * k)
+        d.ellipse((12 * k, 58 * k, 20 * k, 66 * k), fill=(250, 204, 21))
+        d.polygon([(64 * k, 60 * k), (96 * k, 60 * k), (96 * k, 50 * k), (112 * k, 68 * k), (96 * k, 86 * k),
+                   (96 * k, 76 * k), (64 * k, 76 * k)], fill=(22, 163, 74))  # mũi tên ra / vào
+    im = im.resize((w, h), Image.LANCZOS).quantize(48, method=Image.FASTOCTREE)   # ít màu -> file nhẹ
+    buf = io.BytesIO()
+    im.save(buf, "PNG", optimize=True)
+    _ANH_SO_DO[loai] = buf.getvalue()
+    return _ANH_SO_DO[loai]
+
+
 def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_thi: str = "", don_vi: str = "",
                hien_ten: bool = False) -> bytes:
-    """Sơ đồ chỗ ngồi để in: mỗi phòng 1 trang A4 — tiêu ngữ, SƠ ĐỒ CHỖ NGỒI, kỳ thi, phòng, môn; dải
-    BẢNG / BÀN GIÁM THỊ; lưới chỗ ngồi — mỗi ô CHỈ ghi số báo danh, theo thứ tự SBD. hien_ten: không dùng."""
+    """Sơ đồ chỗ ngồi để in: mỗi phòng 1 trang A4 — tiêu ngữ, SƠ ĐỒ CHỖ NGỒI, kỳ thi, phòng, môn; dải BẢNG;
+    BÀN GIÁM THỊ góc trái trên, CỬA RA VÀO góc phải; mỗi chỗ ngồi 1 hình bàn + ghế, dưới ghi số báo danh,
+    theo thứ tự SBD (hàng gần bảng trước). Mỗi phòng phủ kín 1 trang. hien_ten: không dùng."""
     from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.drawing.image import Image as AnhXL
+    from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, TwoCellAnchor
+    from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter as cot
     from openpyxl.utils.indexed_list import IndexedList
     from openpyxl.worksheet.pagebreak import Break
@@ -1379,7 +1431,6 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
     wb._fonts = IndexedList([Font(name="Times New Roman", size=12)])
     ws = wb.active
     ws.title = "So_do_cho_ngoi"
-    mong = Side(style="thin")
     tnr = lambda sz=12, b=False, i=False, mau=None: Font(name="Times New Roman", size=sz, bold=b, italic=i,   # noqa
                                                          color=mau)
     giua = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -1390,8 +1441,21 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
         ws.column_dimensions[cot(2 + 2 * k)].width = rong_ghe
         ws.column_dimensions[cot(3 + 2 * k)].width = 2.5
     cuoi = 1 + 2 * so_cot
-    nen_ghe = PatternFill("solid", fgColor="FFE7F3FE")
-    r, khoi, hang_ghe = 1, [], []
+    px_cot = lambda c: int((ws.column_dimensions[cot(c)].width or 8.43) * 8 + 5)   # noqa: E731
+    EMU = 9525
+
+    def _hinh(loai, c, r0, r1=None, le_x=0.08, le_y=3):
+        """Đặt hình vào ô (cột c, dòng r0..r1), co giãn theo ô (2 góc neo), chừa lề."""
+        r1 = r0 if r1 is None else r1
+        a = AnhXL(io.BytesIO(_anh_so_do(loai)))
+        dx = int(px_cot(c) * le_x)
+        a.anchor = TwoCellAnchor(editAs="twoCell",
+                                 _from=AnchorMarker(col=c - 1, colOff=dx * EMU, row=r0 - 1, rowOff=le_y * EMU),
+                                 to=AnchorMarker(col=c - 1, colOff=(px_cot(c) - dx) * EMU, row=r1, rowOff=0))
+        # góc dưới neo ở đầu dòng kế tiếp -> hình cao theo dòng khi dòng được giãn cho phủ kín trang
+        ws.add_image(a)
+
+    r, khoi, gian = 1, [], []
     for t in trang:
         nua = max(2, cuoi // 2)
         ws.row_dimensions[r].height = 36
@@ -1402,7 +1466,7 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
         for c in (1, nua + 1):
             ws.cell(r, c).alignment = giua
         phong_ten = str(t["phong"]).upper()
-        for k, (v, f) in enumerate(((f"SƠ ĐỒ CHỖ NGỒI", tnr(15, True)), (ten_ky_thi, tnr(12, True)),
+        for k, (v, f) in enumerate((("SƠ ĐỒ CHỖ NGỒI", tnr(15, True)), (ten_ky_thi, tnr(12, True)),
                                     ((phong_ten if phong_ten.startswith("PHÒNG") else f"PHÒNG {phong_ten}")
                                      + " · MÔN " + " - ".join(_TEN_NGAN.get(m, m.upper()) for m in t["mon"]),
                                      tnr(12, True))), start=2):
@@ -1410,25 +1474,37 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
             x = ws.cell(r + k - 1, 1, v)
             x.font, x.alignment = f, giua
             ws.row_dimensions[r + k - 1].height = 22
-        rb = r + 5   # dải bảng / bàn giám thị
+        rb = r + 5   # dải BẢNG
         ws.merge_cells(start_row=rb, start_column=2, end_row=rb, end_column=cuoi - 1)
-        x = ws.cell(rb, 2, "BẢNG  ·  BÀN GIÁM THỊ")
+        x = ws.cell(rb, 2, "BẢNG")
         x.font, x.alignment = tnr(11, True, mau="FFFFFFFF"), giua
         x.fill = PatternFill("solid", fgColor="FF22385E")
-        ws.row_dimensions[rb].height = 22
-        rr = rb + 2
-        hang_ghe.append([])
-        for hang in luoi_cho_ngoi(t["hs"], so_cot, giu_thu_tu=bool(t.get("xao_tron"))):   # mỗi ô CHỈ ghi SBD
+        ws.row_dimensions[rb].height = 18
+        # bàn giám thị (góc trái trên) — cửa ra vào (góc phải)
+        rg = rb + 1
+        ws.row_dimensions[rg].height = 50
+        ws.row_dimensions[rg + 1].height = 16
+        _hinh("gv", 2, rg, le_x=0.04)
+        _hinh("cua", cuoi - 1, rg, le_x=0.22)
+        for c, chu in ((2, "BÀN GIÁM THỊ"), (cuoi - 1, "CỬA RA VÀO")):
+            x = ws.cell(rg + 1, c, chu)
+            x.font, x.alignment = tnr(9, True, mau="FF334155"), giua
+        rr = rg + 3
+        ws.row_dimensions[rg + 2].height = 6
+        gian.append([])
+        for hang in luoi_cho_ngoi(t["hs"], so_cot, giu_thu_tu=bool(t.get("xao_tron"))):   # mỗi chỗ: hình bàn + SBD
+            ws.row_dimensions[rr].height = 40
+            ws.row_dimensions[rr + 1].height = 20
+            ws.row_dimensions[rr + 2].height = 8   # lối đi giữa các hàng (giãn cho phủ kín trang)
             for k, o in enumerate(hang):
-                x = ws.cell(rr, 2 + 2 * k, str(o[0]) if o else None)
-                x.alignment, x.font = giua, tnr(16, True)
-                x.border = Border(left=mong, right=mong, top=mong, bottom=mong)
-                if o:
-                    x.fill = nen_ghe
-            ws.row_dimensions[rr].height = 34
-            ws.row_dimensions[rr + 1].height = 10   # lối đi giữa các hàng
-            hang_ghe[-1].append(rr)
-            rr += 2
+                if not o:
+                    continue
+                c = 2 + 2 * k
+                _hinh("ban", c, rr, le_x=0.12)
+                x = ws.cell(rr + 1, c, str(o[0]))
+                x.alignment, x.font = giua, tnr(14, True)
+            gian[-1].append((rr, rr + 2))
+            rr += 3
         ws.cell(rr, 2, f"Tổng: {len(t['hs'])} thí sinh  ·  " + (
             "chỗ ngồi xáo trộn (học sinh cùng lớp không ngồi cạnh nhau), hàng gần bảng trước" if t.get("xao_tron")
             else "xếp theo số báo danh, từ trái sang phải, hàng gần bảng trước")).font = tnr(10, i=True)
@@ -1438,24 +1514,24 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
     ws.page_setup.orientation, ws.page_setup.paperSize = "portrait", ws.PAPERSIZE_A4
     le = (0.3, 0.3, 0.5, 0.4)
     ws.page_margins.left, ws.page_margins.right, ws.page_margins.top, ws.page_margins.bottom = le
-    # mỗi phòng PHỦ KÍN 1 trang: tỉ lệ theo chiều ngang, rồi giãn chiều cao hàng ghế của TỪNG phòng
+    # mỗi phòng PHỦ KÍN 1 trang: tỉ lệ theo chiều ngang, phần cao còn dư chia cho các lối đi giữa hàng ghế
     rong = sum((_rong_cot(ws, j) * 8 + 5) * 0.75 for j in range(1, cuoi + 1))
     trang_w, trang_h = 595 - (le[0] + le[1]) * 72 - 6, 842 - (le[2] + le[3]) * 72 - 12
     ti_le = max(10, min(100, int(trang_w / rong * 100)))
     mac_dinh = ws.sheet_format.defaultRowHeight or 15
-    for (a, b), ds in zip(khoi, hang_ghe):
-        if not ds:
-            continue
-        co_dinh = sum((ws.row_dimensions[x].height or mac_dinh) for x in range(a, b + 1) if x not in ds)
-        h = (trang_h * 100 / ti_le - co_dinh) / len(ds)
-        if h < 24:   # phòng rất đông: thu nhỏ tỉ lệ cho vừa trang
-            ti_le = min(ti_le, max(10, int(trang_h * 100 / (co_dinh + 24 * len(ds)))))
-    for (a, b), ds in zip(khoi, hang_ghe):
+    cao = lambda x: ws.row_dimensions[x].height or mac_dinh   # noqa: E731
+    for (a, b), ds in zip(khoi, gian):
+        tong = sum(cao(x) for x in range(a, b + 1))
+        if tong * ti_le / 100 > trang_h:   # phòng rất đông: thu nhỏ tỉ lệ cho vừa trang
+            ti_le = max(10, int(trang_h * 100 / tong))
+    for (a, b), ds in zip(khoi, gian):
         if ds:
-            co_dinh = sum((ws.row_dimensions[x].height or mac_dinh) for x in range(a, b + 1) if x not in ds)
-            h = max(20.0, min(300.0, (trang_h * 100 / ti_le - co_dinh) / len(ds)))
-            for x in ds:
-                ws.row_dimensions[x].height = round(h - 0.05, 1)
+            du = trang_h * 100 / ti_le - sum(cao(x) for x in range(a, b + 1)) - 1
+            if du > 0:   # dư chiều cao: hình bàn cao thêm (tối đa +32, đỡ bẹp) rồi tới lối đi giữa hàng
+                them_ban = min(32.0, du / len(ds) * 0.5)
+                for x_ban, x_loi in ds:
+                    ws.row_dimensions[x_ban].height = 40 + them_ban
+                    ws.row_dimensions[x_loi].height = round(min(220.0, 8 + du / len(ds) - them_ban) - 0.05, 1)
     ws.page_setup.scale = ti_le   # không dùng Fit to (Excel sẽ bỏ qua ngắt trang)
     ws.print_options.horizontalCentered = True
     buf = io.BytesIO()
