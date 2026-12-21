@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.45.1"
+PHIEN_BAN = "2.45.2"
 NGAY_PHAT_HANH = "21/12/2026"
 
 LICH_SU = [
+    ("2.45.2", "21/12/2026", ["Tab 📅 Lịch kiểm tra: gộp 2 ô lệch nhau (Lịch theo khối · Đối chiếu số phòng) thành 1 ô rộng cả trang với 2 tab con; chọn khối bằng nút ngang, nút xuất Excel cạnh bên; tab Đối chiếu ghi sẵn số dòng ⚠️ lệch lịch. Các mục đánh số lại 1–4."]),
     ("2.45.1", "21/12/2026", ["Xếp phòng thi — màu sang trọng hơn: chỉ 2 tông xanh than và vàng đồng; module cạnh nhau khác tông (VD Toán – Văn khối 9 xanh than, khối 12 vàng đồng; môn lựa chọn khối 10 · 11 · 12 xen kẽ), trong 1 module các ô cùng tông đậm dần: thiết lập nhạt → kết quả đậm nhất."]),
     ("2.45.0", "21/12/2026", ["Xếp phòng thi — bố cục gọn, dễ nhìn: 4 khối thiết lập đầu trang gom thành 1 ô ⚙️ Thiết lập chung (4 tab con: Tiêu đề in · DSHS + nhóm môn · Phòng của trường · Sơ đồ & trộn phòng; dòng tóm tắt trạng thái). Mỗi module nhỏ gom vào ô màu riêng: 🟪 Phòng thi · 🟨 Thiết lập / Số báo danh / Cách xếp · 🟦 Kế hoạch / dữ liệu · 🟩 Kết quả & tải file — áp cho Thi tại lớp, Toán – Văn từng nhóm khối, Môn lựa chọn từng khối."]),
     ("2.44.1", "21/12/2026", ["🎓 Thi thử tốt nghiệp: số báo danh RIÊNG theo tiền tố / số bắt đầu ở bước ② của tab này — không còn lấy SBD của kỳ kiểm tra (tab 🏫) và không ảnh hưởng SBD các module khác."]),

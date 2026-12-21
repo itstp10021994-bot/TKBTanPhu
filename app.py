@@ -4177,54 +4177,56 @@ def module_lich_kiem_tra():
     lich = ss.lich_kt
     if lich.empty:
         return
-    c_trai, c_phai = st.columns([1.15, 1])
-    with c_trai:
-        with the_khung():
-            section_header("2", "Lịch theo khối", "<ul><li><i>Mỗi khối các buổi thi, giờ có mặt – làm bài – kết thúc."
-                                                  "</i></li></ul>")
-            ds_khoi = sorted({k for v in lich["Khối thi"] for k in lk.tach_khoi(
-                str(v).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS").replace("THPT (10–12)", "THPT"))})
+    # đối chiếu số phòng (tính trước để ghi số ⚠️ lên tab)
+    dc = []
+    for _, r in lich.iterrows():
+        ht = hinh_thuc_buoi_thi(r)
+        ph_ = None if ht == "Môn lựa chọn" else _phong_app_xep(r)
+        lcl_ = ss.get("lcl_kq")
+        if ht == "Môn lựa chọn" and lcl_ and not lcl_["phong"].empty:   # đã xếp theo lịch từng khối
+            m_ = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
+            p_ = lcl_["phong"]
+            p_ = p_[(p_["Môn"] == str(r["Môn"]).strip()) & (p_["Ngày"] == (m_.group(0) if m_ else str(r["Ngày"])))
+                    & (p_["Ca"] == f"{r['Buổi']} {r['Có mặt']}".strip())]
+            ph_ = p_["Phòng"].tolist() if not p_.empty else None
+        so = pd.to_numeric(r["Số phòng"], errors="coerce")
+        dc.append({"Ngày": re.sub(r"/\d{4}$", "", str(r["Ngày"])),
+                   "Môn": r["Môn"], "Khối": r["Khối thi"], "Hình thức": ht, "Lịch": None if pd.isna(so) else int(so),
+                   "App xếp": None if ph_ is None else len(ph_),
+                   "": "tab 📚" if ht == "Môn lựa chọn" and ph_ is None else ("" if ph_ is None or pd.isna(so)
+                                                             else ("✅" if len(ph_) == int(so) else "⚠️"))})
+    n_lech = sum(1 for d in dc if d[""] == "⚠️")
+    with the_khung():
+        section_header("2", "Lịch theo khối & đối chiếu số phòng",
+                       "<i>Mỗi khối các buổi thi, giờ có mặt – làm bài – kết thúc · so số phòng trong lịch với số phòng "
+                       "app đã xếp.</i>")
+        ds_khoi = sorted({k for v in lich["Khối thi"] for k in lk.tach_khoi(
+            str(v).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS").replace("THPT (10–12)", "THPT"))})
+        t_lich, t_dc = st.tabs(["📅 Lịch theo khối", f"🔎 Đối chiếu số phòng" + (f" · {n_lech} ⚠️" if n_lech else " · ✅")])
+        with t_lich:
             if ds_khoi:
-                tabs_k = st.tabs([f"Khối {k}" for k in ds_khoi])
-                for t_, k in zip(tabs_k, ds_khoi):
-                    with t_:
-                        lk_k = lk.lich_theo_khoi(lich, k)
-                        st.dataframe(lk_k[["Ngày", "Buổi", "Môn", "Thời gian", "Có mặt", "Bắt đầu", "Kết thúc", "Ghi chú"]],
-                                     hide_index=True, width="stretch")
+                k1_, k2_ = st.columns([4, 1.3], vertical_alignment="center")
+                k_chon = k1_.radio("Khối", ds_khoi, horizontal=True, key="lkt_khoi_xem",
+                                   format_func=lambda k: f"Khối {k}", label_visibility="collapsed")
                 _td = _tieu_de_mau()
-                st.download_button("📅 Xuất lịch từng khối (Excel, mỗi khối 1 sheet)",
-                                   _luoi(lk.xuat_lich_khoi, lich, ss.lich_kt_tai_lop, ds_khoi, _td[0], _td[1]),
-                                   "lich_kiem_tra_theo_khoi.xlsx",
-                                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                   type="primary", width="stretch", key="dl_lich_khoi", on_click="ignore")
-    with c_phai:
-        with the_khung():
-            section_header("3", "Đối chiếu số phòng", "<ul><li>So số phòng trong lịch với số phòng app đã xếp ở tab "
-                                                     "🏫 Thi tại lớp. <i>Môn lựa chọn / khối 12 xếp ở tab khác: để trống.</i>"
-                                                     "</li></ul>")
-            dc = []
-            for _, r in lich.iterrows():
-                ht = hinh_thuc_buoi_thi(r)
-                ph_ = None if ht == "Môn lựa chọn" else _phong_app_xep(r)
-                lcl_ = ss.get("lcl_kq")
-                if ht == "Môn lựa chọn" and lcl_ and not lcl_["phong"].empty:   # đã xếp theo lịch từng khối
-                    m_ = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
-                    p_ = lcl_["phong"]
-                    p_ = p_[(p_["Môn"] == str(r["Môn"]).strip()) & (p_["Ngày"] == (m_.group(0) if m_ else str(r["Ngày"])))
-                            & (p_["Ca"] == f"{r['Buổi']} {r['Có mặt']}".strip())]
-                    ph_ = p_["Phòng"].tolist() if not p_.empty else None
-                so = pd.to_numeric(r["Số phòng"], errors="coerce")
-                dc.append({"Ngày": re.sub(r"/\d{4}$", "", str(r["Ngày"])),
-                           "Môn": r["Môn"], "Khối": r["Khối thi"], "Hình thức": ht, "Lịch": None if pd.isna(so) else int(so),
-                           "App xếp": None if ph_ is None else len(ph_),
-                           "": "tab 📚" if ht == "Môn lựa chọn" and ph_ is None else ("" if ph_ is None or pd.isna(so)
-                                                                     else ("✅" if len(ph_) == int(so) else "⚠️"))})
+                k2_.download_button("📅 Xuất lịch từng khối (Excel)",
+                                    _luoi(lk.xuat_lich_khoi, lich, ss.lich_kt_tai_lop, ds_khoi, _td[0], _td[1]),
+                                    "lich_kiem_tra_theo_khoi.xlsx",
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    type="primary", width="stretch", key="dl_lich_khoi", on_click="ignore",
+                                    help="Mỗi khối 1 sheet.")
+                lk_k = lk.lich_theo_khoi(lich, k_chon)
+                st.dataframe(lk_k[["Ngày", "Buổi", "Môn", "Thời gian", "Có mặt", "Bắt đầu", "Kết thúc", "Ghi chú"]],
+                             hide_index=True, width="stretch", height=min(35 * len(lk_k) + 40, 460))
+        with t_dc:
+            st.markdown("<span style='color:#64748B;font-size:.85rem'>Số phòng app đã xếp ở tab 🏫 / 🔀 / 📚. "
+                        "<i>Môn lựa chọn chưa xếp: ghi 'tab 📚'.</i></span>", unsafe_allow_html=True)
             st.dataframe(_so_sang_chu(pd.DataFrame(dc), ["Lịch", "App xếp"]), hide_index=True, width="stretch",
-                         height=min(35 * len(dc) + 40, 520))
+                         height=min(35 * len(dc) + 40, 460))
             st.caption("⚠️ = số phòng khác lịch: phòng chung khối → đổi *Sức chứa phòng thi chung*; tại lớp → "
                        "*Sức chứa phòng tại lớp* (tách lớp đông) ở tab 🏫.")
     with the_khung():
-        section_header("4", "Phân công giám thị theo lịch",
+        section_header("3", "Phân công giám thị theo lịch",
                        "<ul><li>Mỗi phòng của mỗi buổi thi đủ số giám thị; <b>không coi 2 buổi chồng giờ</b> "
                        "(theo giờ có mặt – kết thúc), tránh coi môn mình dạy nếu đủ người, chia đều số lượt.</li>"
                        "<li><i>Tên phòng lấy từ tab Thi tại lớp nếu đã xếp, không thì Phòng 01, 02…</i></li></ul>")
@@ -4265,7 +4267,7 @@ def module_lich_kiem_tra():
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
                                key="dl_lk_ct", on_click="ignore")
     with the_khung():
-        section_header("5", "In lịch kiểm tra từng lớp (mẫu bảng đen của trường)",
+        section_header("4", "In lịch kiểm tra từng lớp (mẫu bảng đen của trường)",
                        "<ul><li>Mỗi lớp 1 trang, 2 tuần trên / dưới (VD Thứ 5 → Thứ 4 tuần sau, không chia tuần): mỗi ngày ghi <b>giờ làm bài + môn</b> lớp đó kiểm tra. Môn lựa "
                        "chọn chỉ hiện ở lớp học môn đó (theo <b>Môn cụ thể</b> trong phân công, chưa có thì theo danh sách "
                        "học sinh nhóm môn); các môn thi cùng giờ gộp 1 thẻ.</li><li><i>Các môn kiểm tra tại lớp theo TKB "
