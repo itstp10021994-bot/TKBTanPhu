@@ -72,7 +72,7 @@ GIA_TRI_CAU_HINH = [
     # xếp phòng thi: tuỳ chọn các tab (thi tại lớp, môn lựa chọn, lịch từng lớp)
     "lkl_tieu_de", "lkl_nam", "lkl_lop", "lkl_ndb", "lcl_ten", "lcl_tach_tn", "lcl_toan_khoi_12",
     "tl_khoi", "tl_suc_chua", "tl_suc_chua_chung", "tl_so_bd", "tl_tien_to", "tl_sbd_theo", "tl_thu_tu",
-    "tn_sbd_chung", "tn_chia_deu", "tn_uu_tien_mon", "tn_cach_ca1", "tn_ca1_cap", "tn_ghep_mon1", "tn_max_mon2", "tn_max_mon_ca", "tn_max_cung_lop", "tn_ten_truong", "tn_ten_ky_thi", "tn_don_vi", "tn_mon_tieu_de", "tn_so_cot", "tn_so_do_ten",
+    "tn_sbd_chung", "tn_chia_deu", "tn_uu_tien_mon", "tn_cach_ca1", "tn_ca1_cap", "tn_ghep_mon1", "tn_max_mon2", "tn_max_mon_ca", "tn_max_cung_lop", "tn_ten_truong", "tn_ten_ky_thi", "tn_don_vi", "tn_mon_tieu_de", "tn_so_cot", "tn_so_hang", "tn_so_do_ten",
 ]
 
 # Tuỳ chọn có khoá động theo khối / nhóm (VD lcl_cap_10, tv_ten_chon_12)

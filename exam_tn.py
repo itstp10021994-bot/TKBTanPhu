@@ -1352,15 +1352,15 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
 # ---------------------------------------------------------------------
 # SƠ ĐỒ CHỖ NGỒI (thi tốt nghiệp): xếp theo SBD, trái → phải, hàng gần bảng trước
 # ---------------------------------------------------------------------
-def luoi_cho_ngoi(hs: list, so_cot: int, giu_thu_tu: bool = False) -> list[list]:
-    """hs: [(sbd, họ tên, lớp, {môn thi})] -> các hàng ghế (mỗi ô 1 học sinh hoặc None).
-    giu_thu_tu: giữ thứ tự đã xáo trộn (không sắp theo SBD)."""
+def luoi_cho_ngoi(hs: list, so_cot: int, giu_thu_tu: bool = False, so_hang: int = 0) -> list[list]:
+    """hs: [(sbd, họ tên, lớp, {môn thi})] -> các hàng ghế (mỗi ô 1 học sinh hoặc None = chỗ trống).
+    giu_thu_tu: giữ thứ tự đã xáo trộn (không sắp theo SBD). so_hang > 0: phòng có đúng số hàng đó (thiếu học sinh
+    thì chỗ trống; đông hơn số chỗ thì tự thêm hàng)."""
     so_cot = max(int(so_cot), 1)
     ds = list(hs) if giu_thu_tu else sorted(hs, key=lambda h: str(h[0]))
-    hang = [list(ds[i:i + so_cot]) for i in range(0, len(ds), so_cot)]
-    if hang:
-        hang[-1] += [None] * (so_cot - len(hang[-1]))
-    return hang
+    n_hang = max(int(so_hang or 0), -(-len(ds) // so_cot))
+    ds += [None] * (n_hang * so_cot - len(ds))
+    return [list(ds[i:i + so_cot]) for i in range(0, len(ds), so_cot)]
 
 
 _ANH_SO_DO: dict = {}
@@ -1414,7 +1414,7 @@ def _anh_so_do(loai: str) -> bytes:
 
 
 def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_thi: str = "", don_vi: str = "",
-               hien_ten: bool = False) -> bytes:
+               hien_ten: bool = False, so_hang: int = 0) -> bytes:
     """Sơ đồ chỗ ngồi để in: mỗi phòng 1 trang A4 — tiêu ngữ, SƠ ĐỒ CHỖ NGỒI, kỳ thi, phòng, môn; dải BẢNG;
     BÀN GIÁM THỊ góc trái trên, CỬA RA VÀO góc phải; mỗi chỗ ngồi 1 ô chữ nhật ghi số báo danh,
     theo thứ tự SBD (hàng gần bảng trước). Mỗi phòng phủ kín 1 trang. hien_ten: không dùng."""
@@ -1443,6 +1443,7 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
     cuoi = 1 + 2 * so_cot
     vien_ghe = Border(*(Side(style="medium", color="FF334155"),) * 4)
     nen_ghe = PatternFill("solid", fgColor="FFF1F5F9")
+    vien_trong = Border(*(Side(style="dashed", color="FFB6C2D2"),) * 4)
     px_cot = lambda c: int((ws.column_dimensions[cot(c)].width or 8.43) * 8 + 5)   # noqa: E731
     EMU = 9525
 
@@ -1494,14 +1495,13 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
         rr = rg + 3
         ws.row_dimensions[rg + 2].height = 6
         gian.append([])
-        for hang in luoi_cho_ngoi(t["hs"], so_cot, giu_thu_tu=bool(t.get("xao_tron"))):   # mỗi chỗ: ô chữ nhật + SBD
+        for hang in luoi_cho_ngoi(t["hs"], so_cot, giu_thu_tu=bool(t.get("xao_tron")), so_hang=so_hang):
             ws.row_dimensions[rr].height = 40
             ws.row_dimensions[rr + 1].height = 10   # lối đi giữa các hàng (giãn cho phủ kín trang)
-            for k, o in enumerate(hang):
-                if not o:
-                    continue
-                x = ws.cell(rr, 2 + 2 * k, str(o[0]))
-                x.alignment, x.font, x.border, x.fill = giua, tnr(16, True), vien_ghe, nen_ghe
+            for k, o in enumerate(hang):   # mỗi chỗ: ô chữ nhật ghi SBD; chỗ trống: ô viền nét đứt
+                x = ws.cell(rr, 2 + 2 * k, str(o[0]) if o else None)
+                x.alignment, x.font = giua, tnr(16, True)
+                x.border, x.fill = (vien_ghe, nen_ghe) if o else (vien_trong, PatternFill())
             gian[-1].append((rr, rr + 1))
             rr += 2
         ws.cell(rr, 2, f"Tổng: {len(t['hs'])} thí sinh  ·  " + (

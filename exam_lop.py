@@ -563,10 +563,11 @@ def trang_in_lc(kq: dict, khoi: int) -> list[dict]:
         mons_ = [m.strip() for m in str(p["Môn"]).split(" + ")]
         h_ = hs[(hs["Khối"] == khoi) & (hs["Môn"].isin(mons_)) & (hs["Phòng"] == p["Phòng"]) & (hs["Ngày"] == p["Ngày"])]
         nh = str(p.get("Nhóm") or "")
-        khong_tn = nh.lower().startswith("không")   # nhóm khối 12: không thi TN môn này -> đánh dấu *
+        khong_tn = nh.lower().startswith("không")
+        # phòng gộp 2 môn thi CÙNG GIỜ: 1 sơ đồ chung (không tách theo môn)   # nhóm khối 12: không thi TN môn này -> đánh dấu *
         ra.append({"phong": f"{p['Phòng']} — {p['Môn']}" + (" *" if khong_tn else ""), "mon": mons_,
                    "hs": [(h["SBD"], h["Họ và tên"], h["Lớp"], {h["Môn"]}) for _, h in h_.iterrows()],
-                   "khoi": khoi, "ngay": {m: str(p["Ngày"]) for m in mons_},
+                   "khoi": khoi, "ngay": {m: str(p["Ngày"]) for m in mons_}, "cung_gio": len(mons_) > 1,
                    **({"ghi_chu": "(*) Học sinh không thi tốt nghiệp môn này"} if khong_tn else {})})
     return ra
 
@@ -709,6 +710,22 @@ def kiem_tra_trung_phong(ban: list[tuple]) -> pd.DataFrame:
     return pd.DataFrame(dong, columns=["Ngày", "Phòng", "Môn 1", "Môn 2"]).drop_duplicates()
 
 
+def tach_so_do_theo_mon(trang: list[dict]) -> list[dict]:
+    """Sơ đồ chỗ ngồi MỖI MÔN 1 trang: phòng thi nhiều môn (các buổi khác nhau) tách thành từng môn, mỗi trang chỉ
+    học sinh thi môn đó. Phòng gộp môn thi cùng giờ ('cung_gio') giữ 1 sơ đồ chung."""
+    ra = []
+    for t in trang:
+        mons = list(t.get("mon") or [])
+        if len(mons) <= 1 or t.get("cung_gio"):
+            ra.append(t)
+            continue
+        for m in mons:
+            hs = [h for h in t.get("hs", []) if not h[3] or m in h[3]]
+            if hs:
+                ra.append({**t, "mon": [m], "hs": hs, "ngay": {m: (t.get("ngay") or {}).get(m)}})
+    return ra
+
+
 def xao_tron_cho_ngoi(trang: list[dict], hat_giong: int = 1, so_cot: int = 4) -> list[dict]:
     """Sơ đồ XÁO TRỘN: mỗi phòng xếp ngẫu nhiên (theo hạt giống — bấm xáo lại thì đổi) sao cho học sinh CÙNG LỚP
     hạn chế ngồi cạnh nhau (trái / phải / trước / sau). Danh sách phòng vẫn theo SBD; chỉ đổi thứ tự trên sơ đồ."""
@@ -716,7 +733,8 @@ def xao_tron_cho_ngoi(trang: list[dict], hat_giong: int = 1, so_cot: int = 4) ->
     so_cot = max(int(so_cot), 1)
     ra = []
     for i_p, t in enumerate(trang):
-        rng = random.Random(int(hat_giong) * 10007 + i_p)
+        # hạt giống theo phòng + môn: mỗi môn 1 cách ngồi khác nhau, xuất lại vẫn giữ nguyên (cùng mã xáo)
+        rng = random.Random(f"{int(hat_giong)}|{t.get('phong')}|{'+'.join(map(str, t.get('mon') or []))}|{i_p}")
         theo: dict = {}
         for h in t.get("hs", []):
             theo.setdefault(str(h[2]), []).append(h)
@@ -725,7 +743,7 @@ def xao_tron_cho_ngoi(trang: list[dict], hat_giong: int = 1, so_cot: int = 4) ->
         cho = []
         while any(theo.values()):
             vi = len(cho)
-            trai = cho[vi - 1][2] if vi % so_cot and cho else None
+            trai = cho[vi - 1][2] if vi % so_cot and cho else None   # noqa: E501
             truoc = cho[vi - so_cot][2] if vi >= so_cot else None
             con = [l for l, g in theo.items() if g]
             tot = [l for l in con if l != str(trai) and l != str(truoc)] or [l for l in con if l != str(trai)] or con
