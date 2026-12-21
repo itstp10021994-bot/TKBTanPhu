@@ -188,15 +188,15 @@ def khung_ds_phong_truong(boc: bool = True):
 
 
 _DEM_NHOM = [0]
-_MAU_NHOM = {"xanh": "Dữ liệu", "vang": "Thiết lập", "la": "Kết quả", "tim": "Phòng", "hong": "Sơ đồ"}
 
 
-def nhom(tieu_de: str, mo_ta: str = "", mau: str = "xanh"):
-    """Ô gom 1 nhóm nội dung (cùng 1 module nhỏ) — viền trái + nền màu theo loại:
-    xanh = dữ liệu · vàng = thiết lập · lá = kết quả & tải file · tím = phòng · hồng = sơ đồ / in."""
+def nhom(tieu_de: str, mo_ta: str = "", ton: str = "xanh", muc: int = 1):
+    """Ô gom 1 nhóm nội dung của 1 module nhỏ. 2 tông màu sang trọng — 'xanh' (xanh than) và 'dong' (vàng đồng) —
+    module cạnh nhau khác tông; trong 1 module các ô cùng tông, đậm nhạt theo muc (1 nhạt · 2 vừa · 3 đậm = kết quả)."""
     _DEM_NHOM[0] += 1
-    c = st.container(border=True, key=f"nhom_{mau}_{_DEM_NHOM[0]}")
-    c.markdown(f"<div class='nhom-dau'><span class='nhom-chip {mau}'>{tieu_de}</span>"
+    muc = max(1, min(int(muc), 3))
+    c = st.container(border=True, key=f"nhom_{ton}{muc}_{_DEM_NHOM[0]}")
+    c.markdown(f"<div class='nhom-dau'><span class='nhom-chip {ton}{muc}'>{tieu_de}</span>"
                + (f"<span class='nhom-mo-ta'>{mo_ta}</span>" if mo_ta else "") + "</div>", unsafe_allow_html=True)
     return c
 
@@ -212,7 +212,7 @@ def khung_thiet_lap_chung():
               chip(f"🖨️ {html.escape(str(ss.get('exam_ten_ky_thi') or 'Chưa có tên kỳ thi'))}", bool(ss.get("exam_ten_ky_thi")))
               + chip(f"👩‍🎓 {n_hs} học sinh" if n_hs else "👩‍🎓 Chưa có DSHS", bool(n_hs))
               + chip(f"🏫 {n_p} phòng của trường" if n_p else "🏫 Chưa có DS phòng", bool(n_p))
-              + chip(f"🪑 Sơ đồ {c_} dãy" + (f" × {h_} hàng" if h_ else "")), mau="vang"):
+              + chip(f"🪑 Sơ đồ {c_} dãy" + (f" × {h_} hàng" if h_ else "")), ton="dong", muc=2):
         t1, t2, t3, t4 = st.tabs(["🖨️ Tiêu đề in", "📥 DSHS + nhóm môn", f"🏫 Phòng của trường ({n_p})",
                                   "🪑 Sơ đồ & trộn phòng"])
         with t1:
@@ -536,22 +536,26 @@ hr.tkb-ngan{ border:none; border-top:1px dashed var(--line); margin:6px 0; }
 .o-sl.coral .bieu-tuong{ background:linear-gradient(135deg, #BAE6FD, #7DD3FC); }
 .o-sl.yellow .bieu-tuong{ background:linear-gradient(135deg, #E0F2FE, #BAE6FD); }
 
-/* ô nhóm (gom 1 module nhỏ): viền trái + nền màu theo loại */
-[class*="st-key-nhom_"]{ border-radius:16px !important; padding:12px 16px 8px 16px !important;
-    border:1px solid #E2E8F0 !important; border-left-width:6px !important; margin-bottom:6px; }
-[class*="st-key-nhom_xanh"]{ background:#F4F8FF !important; border-left-color:#2563EB !important; }
-[class*="st-key-nhom_vang"]{ background:#FFFBEB !important; border-left-color:#F59E0B !important; }
-[class*="st-key-nhom_la"]{ background:#F0FDF4 !important; border-left-color:#16A34A !important; }
-[class*="st-key-nhom_tim"]{ background:#F6F3FF !important; border-left-color:#7C3AED !important; }
-[class*="st-key-nhom_hong"]{ background:#FFF4F6 !important; border-left-color:#E11D48 !important; }
+/* ô nhóm (gom 1 module nhỏ): 2 tông — xanh than (xanh) · vàng đồng (dong); 1 nhạt · 2 vừa · 3 đậm */
+[class*="st-key-nhom_"]{ border-radius:14px !important; padding:12px 16px 8px 16px !important;
+    border:1px solid #E5E7EB !important; border-left-width:5px !important; margin-bottom:6px;
+    box-shadow:0 1px 2px rgba(15,23,42,.04); }
+[class*="st-key-nhom_xanh1"]{ background:#F7F9FC !important; border-left-color:#8FA3BF !important; }
+[class*="st-key-nhom_xanh2"]{ background:#EEF2F8 !important; border-left-color:#4E6A8F !important; }
+[class*="st-key-nhom_xanh3"]{ background:#E4EAF3 !important; border-left-color:#1E3A5F !important; border-color:#C9D4E3 !important; }
+[class*="st-key-nhom_dong1"]{ background:#FBF9F4 !important; border-left-color:#CDB98A !important; }
+[class*="st-key-nhom_dong2"]{ background:#F6F1E6 !important; border-left-color:#A8874A !important; }
+[class*="st-key-nhom_dong3"]{ background:#EFE7D6 !important; border-left-color:#7A5C24 !important; border-color:#E0D3B8 !important; }
 .nhom-dau{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin:0 0 6px 0; }
-.nhom-chip{ font-weight:800; font-size:.95rem; padding:4px 12px; border-radius:999px; color:#fff; }
-.nhom-chip.xanh{ background:#2563EB; } .nhom-chip.vang{ background:#D97706; } .nhom-chip.la{ background:#16A34A; }
-.nhom-chip.tim{ background:#7C3AED; } .nhom-chip.hong{ background:#E11D48; }
+.nhom-chip{ font-weight:700; font-size:.92rem; padding:3px 12px; border-radius:8px; letter-spacing:.2px; }
+.nhom-chip.xanh1{ background:#E3E9F2; color:#1E3A5F; } .nhom-chip.xanh2{ background:#4E6A8F; color:#fff; }
+.nhom-chip.xanh3{ background:#1E3A5F; color:#fff; }
+.nhom-chip.dong1{ background:#F1E9D6; color:#6B4F1D; } .nhom-chip.dong2{ background:#A8874A; color:#fff; }
+.nhom-chip.dong3{ background:#7A5C24; color:#fff; }
 .nhom-mo-ta{ color:#475569; font-size:.84rem; }
 .tt-chip{ display:inline-block; font-size:.78rem; font-weight:600; padding:2px 10px; margin:2px 4px 2px 0;
     border-radius:999px; background:#fff; border:1px solid #CBD5E1; color:#334155; }
-.tt-chip.ok{ border-color:#86EFAC; background:#F0FDF4; color:#166534; }
+.tt-chip.ok{ border-color:#D9C9A3; background:#FFFDF8; color:#5B4520; }
 .tt-chip.chua{ border-color:#FCA5A5; background:#FEF2F2; color:#991B1B; }
 
 /* thẻ nội dung: kính mờ + nổi 3D nhẹ */
@@ -4443,7 +4447,8 @@ def module_thi_chung_khoi():
     sbd = sbd_chung_ky_thi()
     _td = _tieu_de_mau()
     xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    for g in ds_nhom:
+    for i_g, g in enumerate(ds_nhom):
+        ton_g = "xanh" if i_g % 2 == 0 else "dong"   # nhóm khối cạnh nhau khác tông
         khoa_g = ",".join(map(str, g["khoi"]))
         with the_khung():
             n_hs = int(hs[el.COT_LOP].map(el.khoi_cua).isin(g["khoi"]).sum())
@@ -4456,7 +4461,7 @@ def module_thi_chung_khoi():
                                                          f"{r['Có mặt']}–{r['Kết thúc']} ({r['Số phòng']} phòng)"
                                                          for r in g["buoi"]) + "</li>" if g["buoi"] else "")
                            + "</ul>")
-            with nhom("🏫 Phòng thi & cách chia", "số phòng · sức chứa · tên / phòng thật · cách chia học sinh", mau="tim"):
+            with nhom("🏫 Phòng thi & cách chia", "số phòng · sức chứa · tên / phòng thật · cách chia học sinh", ton=ton_g, muc=1):
                 c1, c2, c3, c4 = st.columns(4)
                 so_phong = c1.number_input("Số phòng (theo lịch; 0 = theo sức chứa)", 0, 200, int(g["so_phong"]),
                                            key=f"tv_sp_{khoa_g}")
@@ -4488,7 +4493,7 @@ def module_thi_chung_khoi():
             if not kq_g or kq_g["kq"]["phong"].empty:
                 continue
             ph = kq_g["kq"]["phong"]
-            with nhom(f"✅ Kết quả — {len(ph)} phòng · {int(ph['Sĩ số'].sum())} học sinh", "tải file in · xem từng phòng", mau="la"):
+            with nhom(f"✅ Kết quả — {len(ph)} phòng · {int(ph['Sĩ số'].sum())} học sinh", "tải file in · xem từng phòng", ton=ton_g, muc=3):
                 tk = ph.groupby("Khối").agg(**{"Số phòng": ("Phòng", "size"), "Số HS": ("Sĩ số", "sum"),
                                                "Phòng": ("Phòng", lambda s: f"{s.iloc[0]} → {s.iloc[-1]}")}).reset_index()
                 st.dataframe(tk, hide_index=True, width="stretch")
@@ -4917,9 +4922,10 @@ def module_lc_theo_lich():
         for t_, k in zip(st.tabs([f"🎓 Khối {k}" if k == 12 else f"📚 Khối {k}" for k in ds_khoi_lc]), ds_khoi_lc):
             with t_:
                 buoi_k = [b for b in buoi if k in b["khoi"]]
+                ton_k = "xanh" if k % 2 == 0 else "dong"   # khối cạnh nhau khác tông
                 st.caption("Buổi thi môn lựa chọn của khối: " + " · ".join(f"{b['mon']} ({b['ngay']}, {b['gio']})"
                                                                             for b in buoi_k))
-                with nhom("🏫 Phòng thi", "sức chứa · ưu tiên phòng của lớp học môn đó · phòng thêm", mau="tim"):
+                with nhom("🏫 Phòng thi", "sức chứa · ưu tiên phòng của lớp học môn đó · phòng thêm", ton=ton_k, muc=1):
                     c1, c2 = st.columns([1, 2])
                     cap = c1.number_input("Sức chứa tối đa / phòng", 10, 60, int(ss.get("lcl_cap", 24) or 24),
                                           key=f"lcl_cap_{k}")
@@ -4934,7 +4940,7 @@ def module_lc_theo_lich():
                     uu_txt = (", ".join(_chon) if _chon is not None else st.text_input(
                         "Phòng ưu tiên thêm của khối (dùng khi hết phòng lớp), cách nhau dấu phẩy",
                         uu_dict.get(str(k), ""), key=f"lcl_uu_{k}", placeholder="VD: P.101, P.102"))
-                with nhom("⚙️ Cách xếp", "gom phòng · gộp môn cùng giờ · cách chia" + (" · nhóm thi TN khối 12" if k == 12 else ""), mau="vang"):
+                with nhom("⚙️ Cách xếp", "gom phòng · gộp môn cùng giờ · cách chia" + (" · nhóm thi TN khối 12" if k == 12 else ""), ton=ton_k, muc=2):
                     tach_tn = False
                     if k == 12:
                         tach_tn = st.toggle("🎓 Môn lựa chọn trùng môn thi TN → chung phòng riêng; khác → phòng riêng khác",
@@ -5040,7 +5046,7 @@ def module_lc_theo_lich():
                         st.dataframe(pd.DataFrame(ly_do), hide_index=True, width="stretch")
                         st.caption("Muốn khối này dùng các phòng đó: xếp khối này TRƯỚC, hoặc đổi phòng ưu tiên của khối "
                                    "kia; hoặc bật 🔗 gộp 2 môn cùng giờ nếu là cùng khối.")
-                with nhom(f"✅ Kết quả khối {k}", "thống kê theo môn · tải file in · xem từng phòng", mau="la"):
+                with nhom(f"✅ Kết quả khối {k}", "thống kê theo môn · tải file in · xem từng phòng", ton=ton_k, muc=3):
                     ph_k = kq["phong"][kq["phong"]["Khối"] == k]
                     hs_k = kq["hoc_sinh"][kq["hoc_sinh"]["Khối"] == k]
                     nhom_cot = ["Môn", "Nhóm", "Ngày", "Ca"] if "Nhóm" in ph_k.columns else ["Môn", "Ngày", "Ca"]
@@ -5118,7 +5124,7 @@ def module_thi_tai_lop():
         with the_khung():
             section_header("2", "Thiết lập", "<i>Mỗi lớp thi tại phòng của lớp; lớp đông hơn sức chứa thì tách phòng.</i>")
             ds_khoi = sorted({int(k) for k in hs[el.COT_LOP].map(el.khoi_cua).dropna()}) if not hs.empty else []
-            with nhom("🏫 Khối & phòng thi", "khối thi · sức chứa · cách chia · tên phòng", mau="tim"):
+            with nhom("🏫 Khối & phòng thi", "khối thi · sức chứa · cách chia · tên phòng", ton="xanh", muc=1):
                 _loc_chon("tl_khoi", ds_khoi)
                 khoi_chon = st.multiselect("Khối thi", ds_khoi, default=[k for k in ds_khoi if k != 12], key="tl_khoi",
                                            help="Khối 12 thường xếp ở tab 🎓 (Toán – Văn chung khối, môn TN, môn lựa chọn).")
@@ -5142,7 +5148,7 @@ def module_thi_tai_lop():
                                            help="Chọn từ danh sách phòng của trường")} if _ds_p else None)
                     if moi_pl is not ss.tl_phong_lop:
                         ss.tl_phong_lop = moi_pl
-            with nhom("🔢 Số báo danh", "dùng chung cả kỳ kiểm tra (môn lựa chọn, Toán – Văn, tổng hợp)", mau="vang"):
+            with nhom("🔢 Số báo danh", "dùng chung cả kỳ kiểm tra (môn lựa chọn, Toán – Văn, tổng hợp)", ton="xanh", muc=2):
                 k2, k3 = st.columns([1, 2])
                 so_bd = k2.number_input("SBD bắt đầu từ", 1, 99999, 1, key="tl_so_bd")
                 tien_to = k3.text_input("Tiền tố SBD", key="tl_tien_to", placeholder="VD HK1-")
@@ -5151,7 +5157,7 @@ def module_thi_tai_lop():
                 thu_tu = st.radio("Thứ tự SBD", ["Theo lớp, trong lớp theo ABC", "Theo vần ABC cả khối"],
                                   horizontal=True, key="tl_thu_tu")
             with nhom("📋 Kế hoạch thi theo khối", "môn cách nhau dấu phẩy; khối có môn thi chung thì SBD đánh theo "
-                      "vần ABC cả khối để phòng chung liền số", mau="xanh"):
+                      "vần ABC cả khối để phòng chung liền số", ton="xanh", muc=1):
                 # kế hoạch thi theo khối: môn tại lớp / môn chung toàn khối
                 if not isinstance(ss.get("tl_ke_hoach"), pd.DataFrame) or ss.tl_ke_hoach.empty:
                     ss.tl_ke_hoach = el.ke_hoach_mac_dinh(ds_khoi or [6, 7, 8, 9, 10, 11, 12])
@@ -5193,7 +5199,7 @@ def module_thi_tai_lop():
         return
     ph = kq["phong"]
     with nhom(f"✅ Kết quả — {len(ph)} phòng · {int(ph['Sĩ số'].sum())} học sinh",
-              "tải file in ở hàng nút · xem từng khối / từng phòng bên dưới", mau="la"):
+              "tải file in ở hàng nút · xem từng khối / từng phòng bên dưới", ton="xanh", muc=3):
         _td = _tieu_de_mau()
         mon_in = ss.get("tl_kq_mon") or {}
         if isinstance(mon_in, list):
