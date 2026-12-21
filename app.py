@@ -4507,9 +4507,13 @@ def module_thi_chung_khoi():
                 d3.download_button("📊 Excel phòng + học sinh",
                                    _luoi(excel_nhieu_sheet, {"Phong": ph, "Hoc_sinh": kq_g["kq"]["hoc_sinh"]}), f"chung_khoi_{khoa_g}.xlsx", xlsx,
                                    width="stretch", key=f"tv_dl_xls_{khoa_g}", on_click="ignore")
-                p1, p2 = st.columns([1, 2])
-                with p1:
-                    st.dataframe(ph, hide_index=True, width="stretch", height=min(35 * len(ph) + 40, 520))
+                p1, p2 = st.columns([1.25, 1.75])
+                with p1:   # bảng phòng gọn: bỏ cột Khối / Phòng gốc (đã ghi ở tiêu đề), cột vừa chữ
+                    ph_x = ph[[c for c in ["Phòng", "Sĩ số", "SBD từ", "SBD đến"] if c in ph.columns]]
+                    st.markdown("**Danh sách phòng**")
+                    st.dataframe(ph_x, hide_index=True, width="stretch", height=min(35 * len(ph_x) + 40, 520),
+                                 column_config={"Phòng": st.column_config.TextColumn(width="medium"),
+                                                "Sĩ số": st.column_config.NumberColumn(width="small")})
                 with p2:
                     p_chon = st.selectbox("Xem phòng", ph["Phòng"].tolist(), key=f"tv_xem_{khoa_g}")
                     hs_p = kq_g["kq"]["hoc_sinh"]
@@ -5122,6 +5126,14 @@ def module_thi_tai_lop():
                 tk = tk.groupby("Khối").agg(**{"Số lớp": (el.COT_LOP, "nunique"), "Số HS": (el.COT_LOP, "size")}).reset_index()
                 tk["Khối"] = tk["Khối"].astype(int)
                 st.dataframe(tk, hide_index=True, width="stretch", height=min(35 * len(tk) + 40, 300))
+        with nhom("🔢 Số báo danh", "dùng chung cả kỳ kiểm tra (môn lựa chọn, Toán – Văn, tổng hợp)", ton="xanh", muc=2):
+            k2, k3 = st.columns([1, 2])
+            so_bd = k2.number_input("SBD bắt đầu từ", 1, 99999, 1, key="tl_so_bd")
+            tien_to = k3.text_input("Tiền tố SBD", key="tl_tien_to", placeholder="VD HK1-")
+            sbd_theo = st.radio("Đánh SBD", ["Liên tục toàn trường", "Mỗi khối đánh lại (tiền tố + khối + số)"],
+                                horizontal=True, key="tl_sbd_theo")
+            thu_tu = st.radio("Thứ tự SBD", ["Theo lớp, trong lớp theo ABC", "Theo vần ABC cả khối"],
+                              horizontal=True, key="tl_thu_tu")
     with c_phai:
         with the_khung():
             section_header("2", "Thiết lập", "<i>Mỗi lớp thi tại phòng của lớp; lớp đông hơn sức chứa thì tách phòng.</i>")
@@ -5150,14 +5162,6 @@ def module_thi_tai_lop():
                                            help="Chọn từ danh sách phòng của trường")} if _ds_p else None)
                     if moi_pl is not ss.tl_phong_lop:
                         ss.tl_phong_lop = moi_pl
-            with nhom("🔢 Số báo danh", "dùng chung cả kỳ kiểm tra (môn lựa chọn, Toán – Văn, tổng hợp)", ton="xanh", muc=2):
-                k2, k3 = st.columns([1, 2])
-                so_bd = k2.number_input("SBD bắt đầu từ", 1, 99999, 1, key="tl_so_bd")
-                tien_to = k3.text_input("Tiền tố SBD", key="tl_tien_to", placeholder="VD HK1-")
-                sbd_theo = st.radio("Đánh SBD", ["Liên tục toàn trường", "Mỗi khối đánh lại (tiền tố + khối + số)"],
-                                    horizontal=True, key="tl_sbd_theo")
-                thu_tu = st.radio("Thứ tự SBD", ["Theo lớp, trong lớp theo ABC", "Theo vần ABC cả khối"],
-                                  horizontal=True, key="tl_thu_tu")
             with nhom("📋 Kế hoạch thi theo khối", "môn cách nhau dấu phẩy; khối có môn thi chung thì SBD đánh theo "
                       "vần ABC cả khối để phòng chung liền số", ton="xanh", muc=1):
                 # kế hoạch thi theo khối: môn tại lớp / môn chung toàn khối
@@ -5183,19 +5187,19 @@ def module_thi_tai_lop():
                 if moi_kh is not kh_hien:
                     ss.tl_ke_hoach = moi_kh
             ke_hoach = {int(r["Khối"]): r for _, r in ss.tl_ke_hoach.iterrows() if str(r["Khối"]).strip().isdigit()}
-            if st.button("🏫 Xếp phòng thi tại lớp", type="primary", width="stretch", key="tl_xep",
-                         disabled=hs.empty or not khoi_chon):
-                ss.tl_kq = _xep_voi_cach_chia(
-                    cach_tl, el.xep_tai_lop, hs, khoi_chon, int(suc_chua), "khoi" if sbd_theo.startswith("Mỗi") else "truong",
-                    "lop" if thu_tu.startswith("Theo lớp") else "abc", tien_to, int(so_bd),
-                    {**el.phong_cua_lop(ss.get("ds_phong_truong")),
-                     **{str(r["Lớp"]): str(r["Phòng thi"]) for _, r in ss.tl_phong_lop.iterrows()
-                        if _chuoi_o(r["Phòng thi"])}},
-                    mon_chung={k: el.tach_ds_mon(r["Môn thi chung toàn khối"]) for k, r in ke_hoach.items()
-                               if k in khoi_chon},
-                    suc_chua_chung=int(suc_chua_chung), sbd_cho=sbd_chung_ky_thi())
-                ss.tl_kq_mon = {k: el.tach_ds_mon(r["Môn thi tại lớp"]) for k, r in ke_hoach.items()}
-                st.rerun()   # để tab Lịch kiểm tra (vẽ trước) đối chiếu ngay với phòng vừa xếp
+    if st.button("🏫 Xếp phòng thi tại lớp", type="primary", width="stretch", key="tl_xep",
+                 disabled=hs.empty or not khoi_chon):
+        ss.tl_kq = _xep_voi_cach_chia(
+            cach_tl, el.xep_tai_lop, hs, khoi_chon, int(suc_chua), "khoi" if sbd_theo.startswith("Mỗi") else "truong",
+            "lop" if thu_tu.startswith("Theo lớp") else "abc", tien_to, int(so_bd),
+            {**el.phong_cua_lop(ss.get("ds_phong_truong")),
+             **{str(r["Lớp"]): str(r["Phòng thi"]) for _, r in ss.tl_phong_lop.iterrows()
+                if _chuoi_o(r["Phòng thi"])}},
+            mon_chung={k: el.tach_ds_mon(r["Môn thi chung toàn khối"]) for k, r in ke_hoach.items()
+                       if k in khoi_chon},
+            suc_chua_chung=int(suc_chua_chung), sbd_cho=sbd_chung_ky_thi())
+        ss.tl_kq_mon = {k: el.tach_ds_mon(r["Môn thi tại lớp"]) for k, r in ke_hoach.items()}
+        st.rerun()   # để tab Lịch kiểm tra (vẽ trước) đối chiếu ngay với phòng vừa xếp
     kq = ss.get("tl_kq")
     if not kq or kq["phong"].empty:
         return
