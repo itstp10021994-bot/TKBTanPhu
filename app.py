@@ -3663,7 +3663,8 @@ def _buoc_thiet_lap():
     c1, c2 = st.columns(2)
     with c1:
         with the_khung():
-            section_header("2a", "Số báo danh", "Một SBD cho cả kỳ thi — Toán – Văn dùng lại đúng SBD của môn tự chọn.")
+            section_header("2a", "Số báo danh", "SBD RIÊNG của kỳ thi thử TN (không dùng chung, không ảnh hưởng SBD "
+                                                "các tab kiểm tra khác) — Toán – Văn dùng lại đúng SBD của môn tự chọn.")
             a, b = st.columns(2)
             with a:
                 st.text_input("Tiền tố SBD", key="tn_tien_to", help="VD 79000 → 79000001. Để trống: 001, 002…")
@@ -4302,7 +4303,7 @@ def module_lich_kiem_tra():
 
 def sbd_chung_ky_thi() -> dict:
     """SBD DUY NHẤT của mỗi học sinh cho cả kỳ thi, đánh theo thiết lập ở tab 🏫 trên TOÀN BỘ học sinh
-    (mọi khối) -> {(họ tên, lớp): SBD}. Tab 📚 và 🎓 dùng lại, không tự sinh số khác. Rỗng nếu tab 🏫 chưa có DS."""
+    (mọi khối) -> {(họ tên, lớp): SBD}. Tab 📚 dùng lại, không tự sinh số khác (thi thử TN có SBD riêng). Rỗng nếu tab 🏫 chưa có DS."""
     ss = st.session_state
     hs = ss.get("tl_hoc_sinh")
     if not isinstance(hs, pd.DataFrame) or hs.empty:
@@ -5226,12 +5227,8 @@ def module_thi_tot_nghiep():
     else:
         sbd_chung = tn.sbd_theo_abc(hs, str(ss.tn_tien_to or "").strip(), int(ss.tn_so_bat_dau)) \
             if ss.tn_sbd_chung else None
-        _sbd_ct = sbd_chung_ky_thi()   # SBD chung cả kỳ thi (tab 🏫) được ưu tiên: 1 học sinh 1 số ở mọi môn
-        if _sbd_ct:
-            _map = el.gan_sbd_theo_thu_tu([(i, el.khoa_hs(r[tn.COT_TEN], r[tn.COT_LOP])) for i, r in hs.iterrows()],
-                                          _sbd_ct)
-            if len(_map) == len(hs):
-                sbd_chung = _map
+        # Thi thử TN: SBD RIÊNG theo thiết lập ② của tab này (không lấy SBD của kỳ kiểm tra ở các tab khác,
+        # và không ảnh hưởng tới chúng)
         with tb3:
             kq_tc = _the_tu_chon(ds_phong, sbd_chung)
         with tb4:
