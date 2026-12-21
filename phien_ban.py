@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.44.0"
+PHIEN_BAN = "2.44.1"
 NGAY_PHAT_HANH = "21/12/2026"
 
 LICH_SU = [
+    ("2.44.1", "21/12/2026", ["🎓 Thi thử tốt nghiệp: số báo danh RIÊNG theo tiền tố / số bắt đầu ở bước ② của tab này — không còn lấy SBD của kỳ kiểm tra (tab 🏫) và không ảnh hưởng SBD các module khác."]),
     ("2.44.0", "21/12/2026", ["Sơ đồ chỗ ngồi: MỖI MÔN 1 sơ đồ riêng (phòng thi tại lớp / Toán – Văn / thi thử TN có nhiều môn được tách theo môn, mỗi trang chỉ học sinh thi môn đó; xáo trộn thì mỗi môn một cách ngồi khác nhau). Phòng gộp 2 môn thi cùng giờ giữ 1 sơ đồ chung.", "Khung 🪑 đầu trang Xếp phòng thi: tự chọn Số dãy bàn (cột) và Số hàng (0 = tự động) cho mọi tab — VD 4 × 6 = 24 chỗ, phòng 20 em vẫn vẽ đủ 24 chỗ (chỗ trống viền nét đứt)."]),
     ("2.43.1", "17/12/2026", ["Sơ đồ chỗ ngồi: chỗ của học sinh là ô chữ nhật viền đậm ghi số báo danh (bỏ hình bàn); vẫn giữ hình bàn giám thị góc trái trên và cửa ra vào góc phải."]),
     ("2.43.0", "17/12/2026", ["Danh sách phòng thi (mọi mẫu): bỏ cột tên riêng (An, Anh, Ân…) — Họ và tên học sinh ghi 1 ô.", "Sơ đồ chỗ ngồi (mọi tab): mỗi chỗ là HÌNH bàn + ghế, số báo danh ghi dưới bàn; BÀN GIÁM THỊ góc trái trên, CỬA RA VÀO góc phải, dải BẢNG phía trên; mỗi phòng phủ kín 1 trang A4 (bàn và lối đi giãn theo số hàng)."]),
