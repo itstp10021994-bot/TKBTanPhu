@@ -772,6 +772,48 @@ def xep_phong(df: pd.DataFrame, suc_chua: int = 24, si_so_toi_thieu: int = 0, ti
             "mon_ca": mon_ca}
 
 
+def xep_phong_tach_1_mon(df: pd.DataFrame, **kw) -> dict:
+    """Như xep_phong nhưng thí sinh CHỈ THI 1 MÔN tự chọn ngồi phòng riêng (cùng môn chung 1 phòng), xếp SAU nhóm
+    thi 2 môn — dùng các phòng còn lại, đánh số phòng / SBD nối tiếp."""
+    dem = df[COT_MON].map(lambda v: len(tach_mon(v))) if COT_MON in df.columns else pd.Series(0, index=df.index)
+    mot = df[dem == 1]
+    hai = df[dem != 1]
+    if mot.empty or hai.empty or not (dem >= 2).any():
+        return xep_phong(df, **kw)
+    r1 = xep_phong(hai, **kw)
+    kw2 = {**kw, "phong_thi": list(r1["phong_trong"]), "mon1_theo_cap": None, "ghep_mon1": False,
+           "so_bat_dau": int(kw.get("so_bat_dau", 1) or 1) + len(r1["hoc_sinh"]), "si_so_toi_thieu": 0}
+    r2 = xep_phong(mot, **kw2)
+    # phòng tự tạo của lần 2 đánh số tiếp sau lần 1 (Phòng 13, 14… / Phòng thêm 03…)
+    import re as _re
+    so_tu = sum(1 for t in r1["phong"]["Phòng"] if _re.fullmatch(r"Phòng (thêm )?\d+", str(t))) if not r1["phong"].empty else 0
+    doi = {}
+    for t in (r2["phong"]["Phòng"] if not r2["phong"].empty else []):
+        m = _re.fullmatch(r"(Phòng (?:thêm )?)(\d+)", str(t))
+        if m:
+            doi[t] = f"{m.group(1)}{int(m.group(2)) + so_tu:02d}"
+    if doi:
+        r2["phong"]["Phòng"] = r2["phong"]["Phòng"].map(lambda t: doi.get(t, t))
+        r2["hoc_sinh"]["Phòng"] = r2["hoc_sinh"]["Phòng"].map(lambda t: doi.get(t, t))
+    if not r2["phong"].empty:
+        r2["phong"]["Loại phòng"] = "Thi 1 môn"
+    tk = pd.concat([r1["thong_ke"], r2["thong_ke"]], ignore_index=True)
+    tk = tk.groupby("Môn", sort=False).agg(**{"Số HS thi": ("Số HS thi", "sum"), "Là môn 1 của": ("Là môn 1 của", "sum"),
+                                             "Là môn 2 của": ("Là môn 2 của", "sum")}).reset_index()
+    tk = tk.sort_values("Số HS thi", ascending=False).reset_index(drop=True)
+    tk.insert(0, "Thứ hạng", range(1, len(tk) + 1))
+    lan = ["Cả 2 lần" if a and b else ("Môn thi số 1" if a else "Môn thi số 2")
+           for a, b in zip(tk["Là môn 1 của"], tk["Là môn 2 của"])]
+    tk.insert(2, "Thi ở", lan)
+    return {"hoc_sinh": pd.concat([r1["hoc_sinh"], r2["hoc_sinh"]], ignore_index=True),
+            "phong": pd.concat([r1["phong"], r2["phong"]], ignore_index=True), "thong_ke": tk,
+            "canh_bao": r1["canh_bao"] + r2["canh_bao"], "phong_trong": r2["phong_trong"],
+            "so_doi_mon1": r1["so_doi_mon1"], "sbd_theo_dong": {**r1["sbd_theo_dong"], **r2["sbd_theo_dong"]},
+            "toi_uu": r1["toi_uu"], "mon_tach": r1["mon_tach"], "hs_lech": r1["hs_lech"],
+            "mon_ca": {1: list(dict.fromkeys(r1["mon_ca"][1] + r2["mon_ca"][1])), 2: r1["mon_ca"][2]},
+            "so_phong_1_mon": len(r2["phong"])}
+
+
 # ---------------------------------------------------------------------
 # TOÁN – NGỮ VĂN: xếp phòng theo vần ABC (tên, rồi họ đệm) — đúng thứ tự chữ cái tiếng Việt
 # ---------------------------------------------------------------------

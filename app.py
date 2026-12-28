@@ -3262,7 +3262,7 @@ CFG_DEFAULTS = dict(
     tn_suc_chua=24, tn_si_so_min=12, tn_tien_to="", tn_so_bat_dau=1, tn_ten_phong="", tn_toi_uu=True,
     tn_sbd_chung=True, tn_chia_deu=True, tn_ten_truong="TRƯỜNG TH, THCS VÀ THPT TÂN PHÚ",
     tn_ten_ky_thi="THI THỬ TỐT NGHIỆP THPT", tn_don_vi="SỞ GIÁO DỤC VÀ ĐÀO TẠO THÀNH PHỐ HỒ CHÍ MINH",
-    tn_mon_tieu_de=False, tn_so_cot=4, tn_so_hang=0, tn_so_do_ten=False, tn_uu_tien_mon="🚪 Ít phòng nhất, rồi gom môn chỉ thi 1 lần tối đa",
+    tn_mon_tieu_de=False, tn_so_cot=4, tn_so_hang=0, tn_tach_1_mon=True, tn_so_do_ten=False, tn_uu_tien_mon="🚪 Ít phòng nhất, rồi gom môn chỉ thi 1 lần tối đa",
     tn_cach_ca1="⚡ Tự động tối ưu", tn_ca1_cap="", tn_ghep_mon1=False, tn_max_mon2=2, tn_max_mon_ca=0, tn_max_cung_lop=0,
 )
 for key, default in CFG_DEFAULTS.items():
@@ -3555,6 +3555,8 @@ CACH_CA1 = ["⚡ Tự động tối ưu", "✍️ Tự chọn môn thi ca 1 theo
 def _xep_tc(df, mon1_theo_cap=None, **kw):
     """xep_phong có nhớ kết quả (bộ giải mất vài giây) — chỉ giải lại khi dữ liệu / tuỳ chọn đổi."""
     pa = {frozenset(k.split("|")): v for k, v in (mon1_theo_cap or {}).items()} or None
+    if kw.pop("tach_1_mon", False):   # thí sinh thi 1 môn: ngồi chung phòng riêng theo môn
+        return tn.xep_phong_tach_1_mon(df, mon1_theo_cap=pa, **kw)
     return tn.xep_phong(df, mon1_theo_cap=pa, **kw)
 
 
@@ -5396,6 +5398,12 @@ def _the_tu_chon(ds_phong, sbd_chung):
     section_header("3a", "Cách xếp phòng môn tự chọn",
                    "Mỗi em thi 2 môn trong <b>cùng 1 phòng</b>: môn thi số 1 (ca 1) rồi môn thi số 2 (ca 2). Mỗi phòng "
                    "1 môn thi số 1. App tự tìm cách xếp <b>ít phòng nhất</b>, mỗi môn gọn trong 1 ca, trộn đều các lớp.")
+    _n1 = int((ss.tn_hoc_sinh[tn.COT_MON].map(lambda v: len(tn.tach_mon(v))) == 1).sum()) \
+        if isinstance(ss.get("tn_hoc_sinh"), pd.DataFrame) and tn.COT_MON in ss.tn_hoc_sinh.columns else 0
+    st.toggle(f"🧩 Ưu tiên thí sinh thi 1 môn ngồi chung phòng riêng ({_n1} em)", key="tn_tach_1_mon",
+              help="Bật: các em chỉ thi 1 môn tự chọn được xếp vào phòng riêng theo môn (VD mọi em chỉ thi Lý chung "
+                   "1–2 phòng), sau các phòng thi 2 môn, SBD và số phòng nối tiếp. Tắt: các em ngồi xen với nhóm thi "
+                   "2 môn cùng môn thi số 1 (có thể ít phòng hơn).")
     st.toggle("⚡ Tối ưu tự động (khuyến nghị)", key="tn_toi_uu",
               help="Tắt: môn đông người hơn luôn là môn thi số 1 (vẫn giữ các ràng buộc phòng).")
     st.radio("Cách chọn môn thi số 1 (ca 1)", CACH_CA1, key="tn_cach_ca1", horizontal=True,
@@ -5439,7 +5447,7 @@ def _the_tu_chon(ds_phong, sbd_chung):
                     uu_tien=UU_TIEN_TC[ss.tn_uu_tien_mon], max_mon2=int(ss.tn_max_mon2),
                     max_mon_ca=int(ss.tn_max_mon_ca), max_cung_lop=int(ss.tn_max_cung_lop),
                     si_so_toi_thieu=int(ss.tn_si_so_min),
-                    ghep_mon1=bool(ss.tn_ghep_mon1))
+                    ghep_mon1=bool(ss.tn_ghep_mon1), tach_1_mon=bool(ss.get("tn_tach_1_mon", True)))
     pa = _phuong_an_tu_chon(_tham_so, sbd_chung) if tu_chon else None
     khung_cach.__exit__(None, None, None)
     kq = _xep_tc_pa(ss.tn_hoc_sinh, pa, toi_uu=bool(ss.tn_toi_uu), sbd_cho=sbd_chung, **_tham_so)
