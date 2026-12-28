@@ -5387,6 +5387,101 @@ def module_thi_tot_nghiep():
     ]), unsafe_allow_html=True)
 
 
+_KIEU_CA1 = {"auto": "⚡ Tự động tối ưu (khuyến nghị)", "dong": "📊 Môn đông người hơn thi ca 1",
+             "tay": "✍️ Tự chọn theo từng cặp môn"}
+_CACH_1_MON = {"ghep": "🔗 Phòng riêng · ghép phần lẻ 2 môn (khuyến nghị)", "rieng": "🧩 Phòng riêng · mỗi phòng 1 môn",
+               "xen": "🔀 Ngồi xen với nhóm thi 2 môn"}
+_RB_MAC_DINH = {"tn_kieu_ca1": "auto", "tn_uu_tien_mon": "🚪 Ít phòng nhất, rồi gom môn chỉ thi 1 lần tối đa",
+                "tn_cach_1_mon": "ghep", "tn_rb_mon2": True, "tn_max_mon2": 2, "tn_rb_mon_ca": False,
+                "tn_max_mon_ca": 5, "tn_rb_cung_lop": False, "tn_max_cung_lop": 8, "tn_rb_si_so": True,
+                "tn_si_so_min": 12, "tn_ghep_mon1": False}
+
+
+def _rb_mac_dinh():
+    """Khởi tạo khoá ràng buộc mới từ thiết lập cũ (bản lưu trước) — 1 lần."""
+    ss = st.session_state
+    if "tn_kieu_ca1" not in ss:
+        ss.tn_kieu_ca1 = "tay" if ss.get("tn_cach_ca1") == CACH_CA1[1] else ("auto" if ss.get("tn_toi_uu", True) else "dong")
+    if "tn_cach_1_mon" not in ss:
+        ss.tn_cach_1_mon = ("xen" if not ss.get("tn_tach_1_mon", True) else
+                            "ghep" if ss.get("tn_ghep_1_mon", True) else "rieng")
+    for k_, cu in (("tn_rb_mon2", True), ("tn_rb_mon_ca", int(ss.get("tn_max_mon_ca", 0) or 0) > 0),
+                   ("tn_rb_cung_lop", int(ss.get("tn_max_cung_lop", 0) or 0) > 0),
+                   ("tn_rb_si_so", int(ss.get("tn_si_so_min", 0) or 0) > 0)):
+        if k_ not in ss:
+            ss[k_] = cu
+    for k_, md in (("tn_max_mon_ca", 5), ("tn_max_cung_lop", 8), ("tn_si_so_min", 12)):
+        if not int(ss.get(k_, 0) or 0):
+            ss[k_] = md
+
+
+def _tom_tat_rang_buoc_html() -> str:
+    """Bảng tóm tắt các ràng buộc đang dùng (✓ bật · — tắt)."""
+    ss = st.session_state
+    dong = [
+        (True, "Môn thi số 1 (ca 1)", _KIEU_CA1[ss.tn_kieu_ca1]
+         + (f" · mục tiêu: {ss.tn_uu_tien_mon}" if ss.tn_kieu_ca1 == "auto" else "")),
+        (True, "Thí sinh thi 1 môn", _CACH_1_MON[ss.tn_cach_1_mon]),
+        (ss.tn_rb_mon2, "Tối đa môn thi số 2 / phòng", f"{int(ss.tn_max_mon2)} môn"),
+        (ss.tn_rb_mon_ca, "Tối đa số môn mỗi ca", f"{int(ss.tn_max_mon_ca)} môn"),
+        (ss.tn_rb_cung_lop, "Tối đa em cùng lớp / phòng", f"{int(ss.tn_max_cung_lop)} em"),
+        (ss.tn_rb_si_so, "Sĩ số tối thiểu 1 phòng", f"{int(ss.tn_si_so_min)} em"),
+        (ss.tn_ghep_mon1, "1 phòng có 2 môn thi số 1", "cho phép khi bớt được phòng"),
+    ]
+    o = "".join(f"<div class='rb-dong {'bat' if b else 'tat'}'><span class='rb-dau'>{'✓' if b else '—'}</span>"
+                f"<span class='rb-ten'>{html.escape(t)}</span><span class='rb-gt'>{html.escape(v) if b else 'không dùng'}"
+                "</span></div>" for b, t, v in dong)
+    return ("<style>.rb-bang{border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;margin:6px 0 4px 0}"
+            ".rb-dong{display:flex;gap:10px;align-items:center;padding:7px 12px;border-bottom:1px solid #EEF2F7;"
+            "font-size:.88rem}.rb-dong:last-child{border-bottom:none}.rb-dau{width:18px;font-weight:800;color:#1E3A5F}"
+            ".rb-dong.tat .rb-dau,.rb-dong.tat .rb-gt{color:#94A3B8}.rb-ten{min-width:230px;font-weight:600;color:#1E293B}"
+            ".rb-gt{color:#334155}.rb-dong.bat{background:#F7F9FC}</style><div class='rb-bang'>" + o + "</div>")
+
+
+@st.dialog("⚙️ Ràng buộc xếp phòng môn tự chọn", width="large")
+def _dlg_rang_buoc_tn():
+    ss = st.session_state
+    st.caption("Tick để BẬT ràng buộc · các lựa chọn trái ngược nhau gom trong 1 nhóm, chỉ chọn được 1 · bấm "
+               "🏠 Lưu & về trang chính để xếp lại.")
+    with nhom("① Chọn môn thi số 1 (ca 1)", "chỉ 1 trong 3 cách", ton="xanh", muc=1):
+        st.radio("Cách chọn", list(_KIEU_CA1), key="tn_kieu_ca1", format_func=lambda k: _KIEU_CA1[k],
+                 label_visibility="collapsed",
+                 captions=["App tự chọn môn ca 1 / ca 2 của từng em để ít phòng nhất.",
+                           "Môn có nhiều thí sinh hơn luôn thi ca 1 — nhanh, dễ hiểu, có thể tốn phòng hơn.",
+                           "Thầy/cô quyết định mỗi cặp môn (VD Anh – Lý: Anh ca 1) ở bảng bên ngoài."])
+        st.radio("Mục tiêu khi tự động tối ưu (chỉ 1)", list(UU_TIEN_TC), key="tn_uu_tien_mon",
+                 disabled=ss.tn_kieu_ca1 != "auto",
+                 captions=["Giữ số phòng ÍT NHẤT, trong đó cố để mỗi môn chỉ thi ở 1 ca.",
+                           "Ưu tiên mỗi môn chỉ thi ở 1 ca (ít đề phải chia 2 ca), chấp nhận thêm phòng."])
+    with nhom("② Thí sinh chỉ thi 1 môn tự chọn", "chỉ 1 trong 3 cách", ton="dong", muc=1):
+        st.radio("Cách xếp", list(_CACH_1_MON), key="tn_cach_1_mon", format_func=lambda k: _CACH_1_MON[k],
+                 label_visibility="collapsed",
+                 captions=["Mỗi môn lấp đầy phòng; số em lẻ của 2 môn (VD Lý 18 + Anh 6) ngồi chung 1 phòng nếu vừa.",
+                           "Mỗi phòng đúng 1 môn — dễ coi thi nhất, có thể thêm phòng.",
+                           "Không tách riêng: ngồi cùng nhóm thi 2 môn có cùng môn thi số 1 — ít phòng nhất."])
+    with nhom("③ Ràng buộc phòng thi", "tick để bật · nhập giới hạn", ton="xanh", muc=2):
+        for k_rb, k_so, ten, mo_ta, lo, hi in (
+                ("tn_rb_mon2", "tn_max_mon2", "Giới hạn số môn thi số 2 trong 1 phòng",
+                 "Mỗi phòng 1 môn thi số 1 và không quá N môn thi số 2 (ít đề ca 2 trong phòng).", 1, 4),
+                ("tn_rb_mon_ca", "tn_max_mon_ca", "Giới hạn số môn khác nhau mỗi ca",
+                 "Số đề phải phát trong 1 ca ≤ N. Không xếp được thì app báo và dùng số môn ít nhất có thể.", 1, 12),
+                ("tn_rb_cung_lop", "tn_max_cung_lop", "Giới hạn số em CÙNG LỚP trong 1 phòng",
+                 "Không dồn học sinh 1 lớp vào 1 phòng (có thể tốn thêm phòng). Tắt: app vẫn tự trộn lớp.", 1, 60),
+                ("tn_rb_si_so", "tn_si_so_min", "Sĩ số tối thiểu 1 phòng",
+                 "Không để phòng quá ít thí sinh; các em được ghép sang phòng khác. Không được thì app bỏ ràng buộc.",
+                 1, 60)):
+            c1, c2 = st.columns([3, 1], vertical_alignment="center")
+            c1.checkbox(ten, key=k_rb, help=mo_ta)
+            c1.caption(mo_ta)
+            c2.number_input("N", lo, hi, step=1, key=k_so, disabled=not ss[k_rb], label_visibility="collapsed")
+        st.checkbox("Cho phép 1 phòng có 2 môn thi số 1 (chỉ khi bớt được phòng)", key="tn_ghep_mon1")
+        st.caption("VD Lý 18 em + GDKTPL 7 em chung 1 phòng → bớt 1 phòng; phòng đó có 2 đề ở ca 1.")
+    if ss.tn_rb_si_so and ss.tn_ghep_mon1 is False and ss.tn_cach_1_mon == "rieng":
+        st.info("ℹ️ Sĩ số tối thiểu không áp cho phòng thí sinh thi 1 môn (các phòng này xếp riêng theo môn).")
+    if st.button("🏠 Lưu & về trang chính", type="primary", width="stretch", key="tn_rb_ve"):
+        st.rerun()
+
+
 def _the_tu_chon(ds_phong, sbd_chung):
     """Môn tự chọn: xếp phòng tối ưu + kết quả. -> kết quả xep_phong (SBD dùng lại cho Toán – Văn)."""
     ss = st.session_state
@@ -5394,66 +5489,35 @@ def _the_tu_chon(ds_phong, sbd_chung):
         ss.tn_uu_tien_mon = next(iter(UU_TIEN_TC))
     if ss.get("tn_cach_ca1") not in CACH_CA1:
         ss.tn_cach_ca1 = CACH_CA1[0]
+    _rb_mac_dinh()
     khung_cach = the_khung()
     khung_cach.__enter__()
-    section_header("3a", "Cách xếp phòng môn tự chọn",
-                   "Mỗi em thi 2 môn trong <b>cùng 1 phòng</b>: môn thi số 1 (ca 1) rồi môn thi số 2 (ca 2). Mỗi phòng "
-                   "1 môn thi số 1. App tự tìm cách xếp <b>ít phòng nhất</b>, mỗi môn gọn trong 1 ca, trộn đều các lớp.")
-    _n1 = int((ss.tn_hoc_sinh[tn.COT_MON].map(lambda v: len(tn.tach_mon(v))) == 1).sum()) \
-        if isinstance(ss.get("tn_hoc_sinh"), pd.DataFrame) and tn.COT_MON in ss.tn_hoc_sinh.columns else 0
-    st.toggle(f"🧩 Ưu tiên thí sinh thi 1 môn ngồi chung phòng riêng ({_n1} em)", key="tn_tach_1_mon",
-              help="Bật: các em chỉ thi 1 môn tự chọn được xếp vào phòng riêng theo môn (VD mọi em chỉ thi Lý chung "
-                   "1–2 phòng), sau các phòng thi 2 môn, SBD và số phòng nối tiếp. Tắt: các em ngồi xen với nhóm thi "
-                   "2 môn cùng môn thi số 1 (có thể ít phòng hơn).")
-    st.toggle("🔗 Phòng thi 1 môn: ghép phần lẻ của 2 môn vào 1 phòng (VD Lý + Anh)", key="tn_ghep_1_mon",
-              disabled=not ss.get("tn_tach_1_mon", True),
-              help="Mỗi môn lấp đầy phòng trước; số em lẻ của 2 môn (VD Lý 18 em + Anh 6 em) ngồi chung 1 phòng nếu "
-                   "vừa sức chứa — cùng ca 1, 2 đề trong 1 phòng. Tắt: mỗi phòng chỉ 1 môn.")
-    st.toggle("⚡ Tối ưu tự động (khuyến nghị)", key="tn_toi_uu",
-              help="Tắt: môn đông người hơn luôn là môn thi số 1 (vẫn giữ các ràng buộc phòng).")
-    st.radio("Cách chọn môn thi số 1 (ca 1)", CACH_CA1, key="tn_cach_ca1", horizontal=True,
-             help="Tự động: app tự chọn môn thi số 1 của từng em. Tự chọn: thầy/cô quyết định với mỗi cặp môn, "
-                  "môn nào thi ca 1 (VD Anh – Lí: Anh thi ca 1, Lí thi ca 2); app xếp phòng theo đó.")
-    tu_chon = ss.tn_cach_ca1 == CACH_CA1[1]
-    st.radio("Ưu tiên khi tối ưu", list(UU_TIEN_TC), key="tn_uu_tien_mon", horizontal=True,
-             disabled=not ss.tn_toi_uu or tu_chon,
-             help="Môn 1 = môn thi số 1 (thi lần 1), môn 2 = môn thi số 2; cả 2 môn thi cùng 1 phòng. "
-                  "Ít phòng nhất (khuyến nghị): giữ số phòng ÍT NHẤT, trong đó chọn môn số 1 / số 2 của từng em "
-                  "để nhiều môn chỉ thi 1 lần nhất (VD Sinh luôn thi lần 1), môn còn phải chia 2 lần thì ít "
-                  "học sinh lệch nhất. Gom môn trước: ưu tiên mỗi môn chỉ thi 1 lần, chấp nhận thêm phòng.")
-    khung_nc = st.expander("🔧 Ràng buộc nâng cao (số môn / phòng, số môn / ca, trộn lớp, sĩ số tối thiểu, ghép)")
-    khung_nc.__enter__()
-    r1, r3, r4, r5 = st.columns(4)
-    with r1:
-        st.number_input("Tối đa số môn thi số 2 trong 1 phòng", 1, 4, step=1, key="tn_max_mon2",
-                        help="Ràng buộc: mỗi phòng chỉ 1 môn thi số 1 và không quá N môn thi số 2 (mặc định 2).")
-    with r3:
-        st.number_input("Tối đa số môn mỗi ca (0 = tự tối ưu)", 0, 12, step=1, key="tn_max_mon_ca",
-                        help="Số môn khác nhau thi trong 1 ca (số đề phải phát). 0: app tự làm ÍT NHẤT và cân bằng "
-                             "2 ca (VD ca 1: 5 môn, ca 2: 5 môn). Đặt N: bắt buộc mỗi ca ≤ N môn; không được thì "
-                             "app báo và dùng số môn ít nhất có thể.")
-    with r4:
-        st.number_input("Tối đa số em CÙNG LỚP trong 1 phòng (0 = tự trộn)", 0, 60, step=1, key="tn_max_cung_lop",
-                        help="Học sinh 1 lớp không dồn vào 1 phòng. 0: app tự trộn lớp nhiều nhất có thể mà KHÔNG "
-                             "tăng số phòng / số môn mỗi ca. Đặt N: bắt buộc mỗi phòng ≤ N em cùng lớp (có thể "
-                             "tốn thêm phòng); không được thì app báo và tự trộn.")
-    with r5:
-        st.number_input("Sĩ số tối thiểu 1 phòng", 0, 60, step=1, key="tn_si_so_min",
-                        help="Không để phòng quá ít học sinh (VD phòng riêng Sinh – Hóa chỉ 9 em): các em được ghép "
-                             "vào phòng khác (VD thi Hóa ca 1 cùng nhóm Lí – Hóa). 0 = không giới hạn. Không xếp được "
-                             "thì app báo và bỏ ràng buộc này.")
-    st.toggle("🧩 Cho phép 1 phòng có 2 môn thi số 1 (chỉ khi bớt được phòng)", key="tn_ghep_mon1",
-              help="VD Lí 18 em + PL 7 em ngồi chung 1 phòng → bớt 1 phòng; phòng đó có 2 đề ở ca 1. "
-                   "App chỉ ghép khi nhờ đó dùng ít phòng hơn hoặc ít môn mỗi ca hơn.")
-    khung_nc.__exit__(None, None, None)
+    dm = dau_muc("3a", "Cách xếp phòng môn tự chọn",
+                 "Mỗi em thi 2 môn trong <b>cùng 1 phòng</b>: môn thi số 1 (ca 1) rồi môn thi số 2 (ca 2). App tự tìm "
+                 "cách xếp <b>ít phòng nhất</b> theo các ràng buộc đang bật bên dưới.", so_nut=2, khoa="tn_rb", hep=True)
+    if dm[0].button("⚙️ Chỉnh ràng buộc xếp phòng…", key="mo_tn_rb", type="primary", width="stretch"):
+        _dlg_rang_buoc_tn()
+    if dm[1].button("↩️ Khôi phục mặc định", key="tn_rb_md", width="stretch",
+                    help="Đưa mọi ràng buộc về mặc định khuyến nghị."):
+        for k_, v_ in _RB_MAC_DINH.items():
+            ss[k_] = v_
+        st.rerun()
+    st.markdown(_tom_tat_rang_buoc_html(), unsafe_allow_html=True)
+    tu_chon = ss.tn_kieu_ca1 == "tay"
+    ss.tn_cach_ca1 = CACH_CA1[1] if tu_chon else CACH_CA1[0]
+    ss.tn_toi_uu = ss.tn_kieu_ca1 == "auto"
+    ss.tn_tach_1_mon = ss.tn_cach_1_mon != "xen"
+    ss.tn_ghep_1_mon = ss.tn_cach_1_mon == "ghep"
     _tham_so = dict(suc_chua=int(ss.tn_suc_chua), tien_to_sbd=str(ss.tn_tien_to or "").strip(),
                     so_bat_dau=int(ss.tn_so_bat_dau), phong_thi=ds_phong, gioi_han_giay=12,
                     uu_tien_phong=tn.uu_tien_tu_bang(ss.tn_phong) or None,
-                    uu_tien=UU_TIEN_TC[ss.tn_uu_tien_mon], max_mon2=int(ss.tn_max_mon2),
-                    max_mon_ca=int(ss.tn_max_mon_ca), max_cung_lop=int(ss.tn_max_cung_lop),
-                    si_so_toi_thieu=int(ss.tn_si_so_min),
-                    ghep_mon1=bool(ss.tn_ghep_mon1), tach_1_mon=bool(ss.get("tn_tach_1_mon", True)),
-                    ghep_1_mon=bool(ss.get("tn_ghep_1_mon", True)))
+                    uu_tien=UU_TIEN_TC[ss.tn_uu_tien_mon],
+                    max_mon2=int(ss.tn_max_mon2) if ss.tn_rb_mon2 else 8,
+                    max_mon_ca=int(ss.tn_max_mon_ca) if ss.tn_rb_mon_ca else 0,
+                    max_cung_lop=int(ss.tn_max_cung_lop) if ss.tn_rb_cung_lop else 0,
+                    si_so_toi_thieu=int(ss.tn_si_so_min) if ss.tn_rb_si_so else 0,
+                    ghep_mon1=bool(ss.tn_ghep_mon1), tach_1_mon=bool(ss.tn_tach_1_mon),
+                    ghep_1_mon=bool(ss.tn_ghep_1_mon))
     pa = _phuong_an_tu_chon(_tham_so, sbd_chung) if tu_chon else None
     khung_cach.__exit__(None, None, None)
     kq = _xep_tc_pa(ss.tn_hoc_sinh, pa, toi_uu=bool(ss.tn_toi_uu), sbd_cho=sbd_chung, **_tham_so)
