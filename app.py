@@ -3753,6 +3753,26 @@ def _buoc_thiet_lap():
             st.text_input("Tên trường", key="tn_ten_truong")
             st.text_input("Tên kỳ thi", key="tn_ten_ky_thi", help="VD: KỲ KIỂM TRA GIỮA HỌC KÌ I - NĂM HỌC 2026-2027")
             st.checkbox("Ghi tên môn vào dòng tên kỳ thi (VD “… - MÔN LÝ - HÓA”)", key="tn_mon_tieu_de")
+        with the_khung():
+            section_header("2e", "Ngày thi (in trên danh sách phòng)",
+                           "Ô ký của cán bộ coi thi từng môn ghi sẵn ngày thi. Để trống = chừa chấm để ghi tay.")
+            n1, n2, n3 = st.columns(3)
+            n1.text_input("Ngữ văn", key="tn_ngay_van", placeholder="dd/mm/yyyy")
+            n2.text_input("Toán", key="tn_ngay_toan", placeholder="dd/mm/yyyy")
+            n3.text_input("Môn tự chọn / lựa chọn", key="tn_ngay_tc", placeholder="dd/mm/yyyy")
+
+
+def _tn_gan_ngay(trang: list[dict], ngay: dict) -> list[dict]:
+    """Thi thử TN: ngày thi từng môn (Ngữ văn / Toán / môn tự chọn) cho ô ký cán bộ coi thi."""
+    for t in trang:
+        t["ngay"] = {m: (ngay["van"] if tn.khoa(m) == tn.khoa("Ngữ văn") else ngay["toan"] if tn.khoa(m) == tn.khoa("Toán")
+                         else ngay["tc"]) for m in t["mon"]}
+    return trang
+
+
+def _tn_ngay() -> dict:
+    ss = st.session_state
+    return {k: str(ss.get(f"tn_ngay_{k}") or "").strip() for k in ("van", "toan", "tc")}
 
 
 def _buoc_xuat(kq_tc, kq_tv):
@@ -3760,22 +3780,23 @@ def _buoc_xuat(kq_tc, kq_tv):
     ss = st.session_state
     xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     with the_khung():
-        section_header("5a", "Danh sách phòng thi theo mẫu (in)",
-                       "Mỗi phòng 1 trang A4: tiêu ngữ, tên kỳ thi, phòng; mỗi môn 2 cột (M.đề, Ký tên); em không thi "
-                       "môn nào thì ô môn đó gạch chéo; chữ ký 2 giám thị. Sửa tiêu ngữ / tên kỳ thi ở bước ②.")
+        section_header("5a", "Danh sách thí sinh phòng thi (in)",
+                       "Mỗi phòng 1 trang A4: DANH SÁCH THÍ SINH DỰ THI, phòng thi; mỗi môn 2 cột (M.đề, Ký tên), môn "
+                       "không thi gạch chéo; cuối trang: số thí sinh dự thi / vắng / SBD vắng và ô ký 2 cán bộ coi thi "
+                       "từng môn (ghi ca, ngày thi ở bước ② · 2e).")
         x1, x2 = st.columns(2)
         with x1:
             ok = kq_tc is not None and not kq_tc["phong"].empty
             st.download_button(
                 f"🧪 Môn tự chọn — {len(kq_tc['phong']) if ok else 0} phòng", type="primary", width="stretch",
-                data=_luoi(tn.xuat_mau_phong, _hoan(tn.trang_tu_chon, kq_tc), *_tieu_de_mau(True), ngang=True) if ok else b"",
+                data=_luoi(tn.xuat_mau_phong, _hoan(_tn_gan_ngay, _hoan(tn.trang_tu_chon, kq_tc), _tn_ngay()), *_tieu_de_mau(True), ngang=True, tn_mau=True) if ok else b"",
                 disabled=not ok,
                 file_name="danh_sach_phong_thi_mon_tu_chon.xlsx", key="dl_tn_mau", mime=xlsx, on_click="ignore")
         with x2:
             ok_tv = kq_tv is not None and not kq_tv["phong"].empty
             st.download_button(
                 f"📘 Toán – Ngữ văn — {len(kq_tv['phong']) if ok_tv else 0} phòng", type="primary", width="stretch",
-                data=_luoi(tn.xuat_mau_phong, _hoan(tn.trang_toan_van, kq_tv), *_tieu_de_mau(True)) if ok_tv else b"",
+                data=_luoi(tn.xuat_mau_phong, _hoan(_tn_gan_ngay, _hoan(tn.trang_toan_van, kq_tv), _tn_ngay()), *_tieu_de_mau(True), tn_mau=True) if ok_tv else b"",
                 disabled=not ok_tv, file_name="danh_sach_phong_thi_toan_van.xlsx", key="dl_tn_tv_mau", mime=xlsx, on_click="ignore")
     with the_khung():
         section_header("5d", "Danh sách theo lớp: SBD & phòng thi cả 4 môn",
@@ -3797,8 +3818,8 @@ def _buoc_xuat(kq_tc, kq_tv):
                          hide_index=True, height=360)
     with the_khung():
         section_header("5c", "Sơ đồ chỗ ngồi (in)",
-                       "Mỗi phòng 1 trang A4: tiêu ngữ, phòng, môn, dải BẢNG · BÀN GIÁM THỊ và lưới chỗ ngồi theo SBD. "
-                       "Mỗi ô chỉ ghi số báo danh; số dãy bàn chỉnh ở bước ②.")
+                       "Mỗi MÔN 1 trang A4 (ghi ca 1 / ca 2): bảng, bàn giám thị, cửa, lưới chỗ ngồi theo SBD. "
+                       "Số dãy / số hàng chỉnh ở khung 🪑 đầu trang.")
         z1, z2 = st.columns(2)
         _sd = _sd_cfg()
         _td = _tieu_de_mau(True)
@@ -5274,7 +5295,7 @@ def _the_lc_rieng(sbd_chung):
             _td = _tieu_de_mau(True)
             xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             x1, x2 = st.columns(2)
-            x1.download_button("🧾 Danh sách phòng — môn lựa chọn thi riêng", _luoi(tn.xuat_mau_phong, _hoan(tn.trang_lc_rieng, kq), *_td),
+            x1.download_button("🧾 Danh sách phòng — môn lựa chọn thi riêng", _luoi(tn.xuat_mau_phong, _hoan(_tn_gan_ngay, _hoan(tn.trang_lc_rieng, kq), _tn_ngay()), *_td, tn_mau=True),
                                "danh_sach_phong_mon_lua_chon_rieng.xlsx", xlsx, type="primary", width="stretch",
                                key="dl_tn_lc_mau", on_click="ignore")
             x2.download_button("🪑 Sơ đồ chỗ ngồi — môn lựa chọn", _luoi(tn.xuat_so_do, _so_do_xao(_hoan(tn.trang_lc_rieng, kq)), **_sd_cfg(), ten_truong=_td[0], ten_ky_thi=_td[1], don_vi=_td[2]), "so_do_mon_lua_chon_rieng.xlsx", xlsx, width="stretch", key="dl_tn_lc_sd", on_click="ignore")

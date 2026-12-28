@@ -1187,7 +1187,7 @@ def _ngay_ky(ngay) -> str:
 
 def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = "", don_vi: str = "",
                    ghi_mon_tieu_de: bool = False, ngang: bool = False, a3: bool = False,
-                   vua_trang: bool = True) -> bytes:
+                   vua_trang: bool = True, tn_mau: bool = False) -> bytes:
     """Mẫu in danh sách phòng thi GIỐNG mẫu của trường: mỗi phòng 1 trang — tiêu ngữ (trái: đơn vị chủ quản +
     tên trường, phải: Quốc hiệu + "Độc lập - Tự do - Hạnh phúc", có đường kẻ ngắn bên dưới), tên kỳ thi
     (+ môn nếu ghi_mon_tieu_de), PHÒNG …; bảng STT | SBD | Họ và tên | tên | Lớp | mỗi môn 2 cột (M.đề, Ký tên),
@@ -1268,12 +1268,16 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
         tieu_de = ten_ky_thi + (" - MÔN " + " - ".join(_TEN_NGAN.get(m, m.upper()) for m in t["mon"])
                                 if ghi_mon_tieu_de else "")
         phong_ten = str(t["phong"]).upper()
-        for k, v in ((1, tieu_de), (2, phong_ten if phong_ten.startswith("PHÒNG") else f"PHÒNG {phong_ten}")):
+        ten_p = phong_ten if phong_ten.startswith("PHÒNG") else f"PHÒNG {phong_ten}"
+        if tn_mau:   # mẫu thi thử TN: DANH SÁCH THÍ SINH + kỳ thi trên 1 dòng, phòng thi
+            tieu_de = f"DANH SÁCH THÍ SINH DỰ THI — {tieu_de}"
+            ten_p = ten_p.replace("PHÒNG", "PHÒNG THI", 1)
+        for k, v in ((1, tieu_de), (2, ten_p)):
             ws.merge_cells(start_row=r + k, start_column=1, end_row=r + k, end_column=rong)
             _o(r + k, 1, v, tnr(12, True), giua)
         # --- tiêu đề bảng ---
         h1, h2 = r + 4, r + 5
-        for c1, c2, chu in ((1, 1, "STT"), (2, 2, "SBD"), (3, 4, "Họ và tên học sinh"), (5, 5, "Lớp")) + (
+        for c1, c2, chu in ((1, 1, "STT"), (2, 2, "SBD"), (3, 4, "Họ và tên thí sinh" if tn_mau else "Họ và tên học sinh"), (5, 5, "Lớp")) + (
                 ((6, 6, "Môn 1\n(ca 1)"), (7, 7, "Môn 2\n(ca 2)")) if co_ca else ()):
             ws.merge_cells(start_row=h1, start_column=c1, end_row=h2, end_column=c2)
             _o(h1, c1, chu)
@@ -1309,14 +1313,23 @@ def xuat_mau_phong(trang: list[dict], ten_truong: str = "", ten_ky_thi: str = ""
         ws.merge_cells(start_row=rr, start_column=3, end_row=rr, end_column=4)
         # --- cuối trang: ô "Danh sách này có N học sinh" + mỗi môn 1 ô cho 2 giám thị ghi ngày, số bài / số tờ, ký ---
         f0 = rr + 1
-        ws.row_dimensions[f0].height = 100
+        ws.row_dimensions[f0].height = 132 if tn_mau else 100
         ws.merge_cells(start_row=f0, start_column=1, end_row=f0, end_column=b0 - 1)
-        _o(f0, 1, f"Danh sách này có {len(t['hs'])} học sinh", tnr(12, True), giua)
+        if tn_mau:   # thi thử TN: số thí sinh + dòng ghi dự thi / vắng / SBD vắng (cán bộ coi thi ghi)
+            _o(f0, 1, f"Danh sách này có {len(t['hs'])} thí sinh\nSố thí sinh dự thi: ………  Vắng: ………\n"
+                      "SBD vắng: …………………………………", tnr(12, True), giua)
+        else:
+            _o(f0, 1, f"Danh sách này có {len(t['hs'])} học sinh", tnr(12, True), giua)
         tren = Alignment(horizontal="center", vertical="top", wrap_text=True)
         for k, m in enumerate(t["mon"]):
             c = b0 + 2 * k
             ws.merge_cells(start_row=f0, start_column=c, end_row=f0, end_column=c + 1)
-            _o(f0, c, f"{_ngay_ky((t.get('ngay') or {}).get(m))}\nSố bài:……\\Số tờ:……\nChữ ký giám thị", tnr(10, True), tren)
+            if tn_mau:
+                ca_m = (t.get("ca") or {}).get(m)
+                _o(f0, c, (f"{str(ca_m).upper()} · " if ca_m else "") + f"{_ngay_ky((t.get('ngay') or {}).get(m))}"
+                          "\nSố bài:……\\Số tờ:……\nCán bộ coi thi 1:\n\n\nCán bộ coi thi 2:", tnr(10, True), tren)
+            else:
+                _o(f0, c, f"{_ngay_ky((t.get('ngay') or {}).get(m))}\nSố bài:……\\Số tờ:……\nChữ ký giám thị", tnr(10, True), tren)
         for c in range(1, cuoi + 1):
             _o(f0, c, None, bien=vien)
         het = f0
@@ -1471,7 +1484,9 @@ def xuat_so_do(trang: list[dict], so_cot: int = 4, ten_truong: str = "", ten_ky_
         phong_ten = str(t["phong"]).upper()
         for k, (v, f) in enumerate((("SƠ ĐỒ CHỖ NGỒI", tnr(15, True)), (ten_ky_thi, tnr(12, True)),
                                     ((phong_ten if phong_ten.startswith("PHÒNG") else f"PHÒNG {phong_ten}")
-                                     + " · MÔN " + " - ".join(_TEN_NGAN.get(m, m.upper()) for m in t["mon"]),
+                                     + " · MÔN " + " - ".join(_TEN_NGAN.get(m, m.upper())
+                                                              + (f" ({str(t['ca'][m]).upper()})" if (t.get("ca") or {}).get(m) else "")
+                                                              for m in t["mon"]),
                                      tnr(12, True))), start=2):
             ws.merge_cells(start_row=r + k - 1, start_column=1, end_row=r + k - 1, end_column=cuoi)
             x = ws.cell(r + k - 1, 1, v)
