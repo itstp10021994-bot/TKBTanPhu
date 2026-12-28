@@ -940,6 +940,52 @@ def xep_phong_tach_1_mon(df: pd.DataFrame, ghep_2_mon: bool = True, lap_day: boo
             "hs_lech": r1["hs_lech"], "mon_ca": {1: mon_1, 2: r1["mon_ca"][2]}, "so_phong_1_mon": len(dong_p)}
 
 
+def goi_y_sau_1_mon(df: pd.DataFrame, kq: dict, suc_chua: int = 24) -> dict:
+    """Gợi ý: sau khi xếp thí sinh CHỈ THI 1 MÔN vào phòng riêng thì còn bao nhiêu em, thi tổ hợp / môn nào.
+    -> {mot: {môn: số em}, rieng: {môn: số em ngồi phòng riêng}, so_phong_rieng, du: {môn: số em sang phòng 2 môn},
+        con: tổng em xếp phòng 2 môn, hai: số em thi 2 môn, to_hop: DataFrame, theo_mon: DataFrame,
+        phong_2: số phòng 2 môn, cho_trong, toi_thieu}."""
+    cap = max(int(suc_chua or 24), 1)
+    dem = df[COT_MON].map(lambda v: len(tach_mon(v))) if COT_MON in df.columns else pd.Series(0, index=df.index)
+    mot = Counter(tach_mon(v)[0] for v in df.loc[dem == 1, COT_MON])
+    hai = int((dem >= 2).sum())
+    phong, hs = kq.get("phong", pd.DataFrame()), kq.get("hoc_sinh", pd.DataFrame())
+    if phong.empty or hs.empty:
+        return {}
+    la_rieng = phong["Loại phòng"].astype(str).str.startswith("Thi 1")
+    p_rieng = set(phong.loc[la_rieng, "Phòng"])
+    _c = lambda c: hs[c].fillna("").astype(str).str.strip()   # noqa: E731
+    m1, m2 = _c("Môn 1"), _c("Môn 2")
+    la_don = (m1 == "") | (m2 == "")
+    mon_don = m1.where(m1 != "", m2)
+    o_rieng = hs["Phòng"].isin(p_rieng)
+    rieng = Counter(mon_don[la_don & o_rieng])
+    du = Counter(mon_don[la_don & ~o_rieng])
+    giu = ~o_rieng
+    th: Counter = Counter()
+    mon: dict = defaultdict(lambda: [0, 0, 0])
+    for a, b in zip(m1[giu], m2[giu]):
+        if a and b:
+            th[" + ".join(sorted([a, b]))] += 1
+            mon[a][0] += 1
+            mon[b][1] += 1
+        elif a or b:
+            th[f"{a or b} (chỉ thi 1 môn)"] += 1
+            mon[a or b][0 if a else 1] += 1
+            mon[a or b][2] += 1
+    to_hop = pd.DataFrame([{"Tổ hợp môn": k, "Số em": v} for k, v in th.most_common()])
+    theo_mon = pd.DataFrame([{"Môn": m, "Tổng số em": v[0] + v[1], "Thi ca 1": v[0], "Thi ca 2": v[1],
+                              "Trong đó thi 1 môn": v[2]} for m, v in mon.items()])
+    if not theo_mon.empty:
+        theo_mon = theo_mon.sort_values("Tổng số em", ascending=False).reset_index(drop=True)
+    con = int(giu.sum())
+    ph2 = phong[~la_rieng]
+    return {"mot": dict(mot.most_common()), "rieng": dict(rieng), "so_phong_rieng": int(la_rieng.sum()),
+            "du": dict(du.most_common()), "con": con, "hai": hai, "to_hop": to_hop, "theo_mon": theo_mon,
+            "phong_2": len(ph2), "cho_trong": int(ph2["Còn trống"].sum()) if len(ph2) else 0,
+            "toi_thieu": -(-con // cap) if con else 0}
+
+
 # ---------------------------------------------------------------------
 # TOÁN – NGỮ VĂN: xếp phòng theo vần ABC (tên, rồi họ đệm) — đúng thứ tự chữ cái tiếng Việt
 # ---------------------------------------------------------------------
