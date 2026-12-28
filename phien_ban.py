@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.47.0"
+PHIEN_BAN = "2.47.1"
 NGAY_PHAT_HANH = "28/12/2026"
 
 LICH_SU = [
+    ("2.47.1", "28/12/2026", ["Thi thử TN — phòng thí sinh thi 1 môn: mỗi môn lấp đầy phòng (24/24) trước, phần lẻ của 2 môn ghép chung 1 phòng nếu vừa (VD Địa 13 + Sử 8 = 1 phòng, 2 đề cùng ca 1) — công tắc 🔗 bật sẵn, tắt thì mỗi phòng 1 môn. Sơ đồ chỗ ngồi các môn CÙNG CA trong 1 phòng gộp 1 trang (ca 1 / ca 2 vẫn tách)."]),
     ("2.47.0", "28/12/2026", ["🎓 Thi thử TN — môn tự chọn: công tắc 🧩 Ưu tiên thí sinh thi 1 môn ngồi chung phòng riêng (bật sẵn): các em chỉ thi 1 môn tự chọn được xếp phòng riêng theo môn (VD chỉ thi Lý chung 1–2 phòng), sau các phòng thi 2 môn; số phòng và SBD nối tiếp; cột Loại phòng ghi 'Thi 1 môn'. Tắt: ngồi xen với nhóm thi 2 môn (có thể ít phòng hơn)."]),
     ("2.46.2", "28/12/2026", ["Nút 📄 Tải file mẫu để upload đúng: ở ô 📥 DSHS + nhóm môn có 2 mẫu (DSHS toàn trường + nhóm môn · DS nhóm môn & thi TN khối 12), ở tab 🎓 bước ① có mẫu khối 12. File mẫu có dòng ví dụ và sheet Huong_dan ghi cách viết từng cột, tên môn viết tắt."]),
     ("2.46.1", "28/12/2026", ["Đọc được mẫu DS NHÓM MÔN HỌC TỰ CHỌN VÀ THI TỐT NGHIỆP (khối 12: STT · Lớp · Họ và tên · Mã Vnedu · Môn lựa chọn ghi tổ hợp như 'Lý - Anh'): cột này dùng làm môn thi TN tự chọn — upload ở ô 📥 DSHS + nhóm môn hoặc tab 🎓. File chỉ có khối 12 thì chỉ thay khối 12, giữ nguyên danh sách các khối khác và môn lựa chọn đã có; báo số em chỉ ghi 1 môn tự chọn (vẫn xếp phòng)."]),
