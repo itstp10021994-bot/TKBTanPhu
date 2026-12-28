@@ -106,6 +106,9 @@ def doc_danh_sach(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     c_lc = _tim_cot(cot, ["monluachon", "luachon", "monhocluachon"])
     if c_lc == c_mon:
         c_lc = None
+    if not c_mon and c_lc:   # mẫu khối 12 chỉ có 1 cột 'Môn lựa chọn' ghi tổ hợp (VD 'Lý - Anh') = môn thi TN tự chọn
+        c_mon, c_lc = c_lc, None
+        ghi_chu.append("Cột 'Môn lựa chọn' ghi tổ hợp môn (VD Lý - Anh) → dùng làm môn thi TN tự chọn.")
     if not c_mon or not c_lop:
         raise ValueError("Không tìm thấy cột 'Lớp' và cột 'Môn thi TN' (VD: Lý - Anh) trong file.")
     ra = pd.DataFrame({
@@ -119,6 +122,9 @@ def doc_danh_sach(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     ra = ra[(ra[COT_LOP] != "") | (ra[COT_TEN] != "")].reset_index(drop=True)
     ghi_chu.append(f"Cột dùng: Lớp = '{c_lop}', Họ tên = '{c_ten}', Mã = '{c_ma}', Môn thi = '{c_mon}'"
                    + (f", Môn lựa chọn = '{c_lc}'." if c_lc else "."))
+    mot = int((ra[COT_MON].map(lambda v: len(tach_mon(v))) == 1).sum())
+    if mot:
+        ghi_chu.append(f"⚠️ {mot} thí sinh chỉ ghi 1 môn tự chọn — vẫn xếp phòng cho môn đó.")
     thieu = int((ra[COT_MON] == "").sum())
     if thieu:
         ghi_chu.append(f"⚠️ {thieu} học sinh chưa có môn thi — sẽ không được xếp phòng.")

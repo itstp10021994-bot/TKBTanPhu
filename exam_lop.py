@@ -261,6 +261,13 @@ def doc_dshs_nhom_mon(raw: pd.DataFrame) -> dict:
     mon_biet = set(tn._TEN_MON.values())
     c_mon = {j: tn.chuan_mon(t) for j, t in enumerate(tieu)
              if t and j not in (c_ten, c_lop, c_tn, c_ma) and tn.chuan_mon(t) in mon_biet}
+    # mẫu khối 12 (VD 'DS NHÓM MÔN HỌC TỰ CHỌN VÀ THI TỐT NGHIỆP'): không có cột từng môn / cột thi TN riêng,
+    # chỉ 1 cột 'Môn lựa chọn' / 'Nhóm môn' ghi tổ hợp 'Lý - Anh' -> đó là môn thi TN tự chọn của em
+    tn_tu_cot_gop = False
+    if c_tn is None and not c_mon:
+        c_tn = next((j for j, h in enumerate(k) if j not in (c_ten, c_lop, c_ma)
+                     and any(x in h for x in ("monluachon", "montuchon", "nhommon", "tohop"))), None)
+        tn_tu_cot_gop = c_tn is not None
 
     def _lop(v):
         if tn._o_trong(v):
@@ -283,12 +290,14 @@ def doc_dshs_nhom_mon(raw: pd.DataFrame) -> dict:
             mon_tn = tn.tach_mon(r[c_tn]) if c_tn is not None else []
             tot_nghiep.append({tn.COT_MA: ma, tn.COT_TEN: ten, tn.COT_LOP: lop, tn.COT_MON: ", ".join(mon_tn),
                                tn.COT_LC: ", ".join(lc)})
+    mot_mon = sum(1 for t in tot_nghiep if len(tn.tach_mon(t[tn.COT_MON])) == 1)
     gc = [f"{len(tat_ca)} học sinh · {len(lua_chon)} em có môn lựa chọn ({', '.join(c_mon.values()) or 'không thấy cột môn'})"
           f" · {len(tot_nghiep)} em khối 12" + (f" (cột thi TN: '{tieu[c_tn]}')" if c_tn is not None else "") +
-          f" · cột lớp dùng: '{tieu[c_lop]}'."]
+          f" · cột lớp dùng: '{tieu[c_lop]}'." + (f" ⚠️ {mot_mon} em chỉ ghi 1 môn tự chọn thi TN." if mot_mon else "")]
     return {"tat_ca": pd.DataFrame(tat_ca, columns=COT_CHUAN),
             "lua_chon": pd.DataFrame(lua_chon, columns=["SBD", "Họ và tên (không bắt buộc)", "Lớp", "Môn thi"]),
-            "tot_nghiep": pd.DataFrame(tot_nghiep, columns=tn.COT_CHUAN + [tn.COT_LC]), "ghi_chu": gc}
+            "tot_nghiep": pd.DataFrame(tot_nghiep, columns=tn.COT_CHUAN + [tn.COT_LC]), "ghi_chu": gc,
+            "khoi": sorted({khoi_cua(t[COT_LOP]) for t in tat_ca}), "co_cot_lc": bool(c_mon), "tn_tu_cot_gop": tn_tu_cot_gop}
 
 
 def sbd_toan_truong(hs: pd.DataFrame, sbd_theo: str = "khoi", thu_tu: str = "lop", tien_to: str = "",
