@@ -847,8 +847,8 @@ def _xep_1_mon(mot: pd.DataFrame, phong_trong: list, suc_chua: int, so_bat_dau: 
     return dong_p, dong_h, sbd, hang_doi
 
 
-def _dien_cho_trong(r1: dict, mot: pd.DataFrame, so_bat_dau: int, tien_to_sbd: str, sbd_cho: dict | None
-                    ) -> pd.DataFrame:
+def _dien_cho_trong(r1: dict, mot: pd.DataFrame, so_bat_dau: int, tien_to_sbd: str, sbd_cho: dict | None,
+                    toi_da: int | None = None) -> pd.DataFrame:
     """Điền thí sinh thi 1 môn vào CHỖ TRỐNG của phòng thi 2 môn có môn đó (môn thi số 1 trước — thi ca 1, rồi môn
     thi số 2 — thi ca 2). Sửa r1 tại chỗ; -> các thí sinh 1 môn còn lại."""
     ph, hs = r1["phong"], r1["hoc_sinh"]
@@ -859,8 +859,9 @@ def _dien_cho_trong(r1: dict, mot: pd.DataFrame, so_bat_dau: int, tien_to_sbd: s
     so = int(so_bat_dau)
     rong = max(3, len(str(int(so_bat_dau) + len(mot))))
     moi = []
+    con_lai = len(mot) if toi_da is None else int(toi_da)   # tối đa số em được điền sang phòng thi 2 môn
     for i_p, p in ph.iterrows():
-        trong = int(p["Sức chứa"]) - int(p["Sĩ số"])
+        trong = min(int(p["Sức chứa"]) - int(p["Sĩ số"]), con_lai)
         if trong <= 0:
             continue
         m1 = [m for m in str(p["Môn 1"] or "").split(", ") if m]
@@ -869,6 +870,7 @@ def _dien_cho_trong(r1: dict, mot: pd.DataFrame, so_bat_dau: int, tien_to_sbd: s
         lay += [i for i in thu_tu if i in con and con[i] in m2 and i not in lay][:trong - len(lay)]
         if not lay:
             continue
+        con_lai -= len(lay)
         stt0 = int((hs["Phòng"] == p["Phòng"]).sum())
         sbd_dau = None
         for k, i in enumerate(lay, start=1):
@@ -892,7 +894,8 @@ def _dien_cho_trong(r1: dict, mot: pd.DataFrame, so_bat_dau: int, tien_to_sbd: s
     return mot.loc[[i for i in mot.index if i in con]]
 
 
-def xep_phong_tach_1_mon(df: pd.DataFrame, ghep_2_mon: bool = True, lap_day: bool = False, **kw) -> dict:
+def xep_phong_tach_1_mon(df: pd.DataFrame, ghep_2_mon: bool = True, lap_day: bool = False, dien_truoc: bool = False,
+                         **kw) -> dict:
     """Như xep_phong nhưng thí sinh CHỈ THI 1 MÔN tự chọn ngồi phòng riêng (cùng môn chung 1 phòng; phần lẻ của 2
     môn ghép chung 1 phòng nếu vừa — VD Lý + Anh), xếp SAU nhóm thi 2 môn — phòng còn lại, số phòng / SBD nối tiếp."""
     import re as _re
@@ -902,9 +905,15 @@ def xep_phong_tach_1_mon(df: pd.DataFrame, ghep_2_mon: bool = True, lap_day: boo
         return xep_phong(df, **kw)
     r1 = xep_phong(hai, **kw)
     mot_con = mot
-    if lap_day:   # điền chỗ trống phòng thi 2 môn trước -> ít phòng, phòng kín
-        mot_con = _dien_cho_trong(r1, mot, int(kw.get("so_bat_dau", 1) or 1) + len(r1["hoc_sinh"]),
-                                  str(kw.get("tien_to_sbd") or ""), kw.get("sbd_cho"))
+    if lap_day:
+        # LẤP ĐẦY: thí sinh 1 môn xếp kín phòng riêng (VD 100 em / 24 = 4 phòng × 24); chỉ SỐ DƯ (4 em) điền vào chỗ
+        # trống của phòng thi 2 môn có cùng môn. Không đủ chỗ trống thì số còn lại thêm 1 phòng riêng.
+        cap1 = int((kw.get("phong_thi") and r1["phong_trong"] and r1["phong_trong"][0][1])
+                   or max(int(kw.get("suc_chua", 24) or 24), 1))
+        du = None if dien_truoc else (len(mot) % cap1 if len(mot) >= cap1 else len(mot))
+        if du is None or du:   # dien_truoc: điền HẾT chỗ trống phòng 2 môn trước (ít phòng nhất)
+            mot_con = _dien_cho_trong(r1, mot, int(kw.get("so_bat_dau", 1) or 1) + len(r1["hoc_sinh"]),
+                                      str(kw.get("tien_to_sbd") or ""), kw.get("sbd_cho"), toi_da=du)
     so_tu = sum(1 for t in r1["phong"]["Phòng"] if _re.fullmatch(r"Phòng (thêm )?\d+", str(t))) if not r1["phong"].empty else 0
     dong_p, dong_h, sbd, con = _xep_1_mon(
         mot_con, list(r1["phong_trong"]), max(int(kw.get("suc_chua", 24) or 24), 1),
