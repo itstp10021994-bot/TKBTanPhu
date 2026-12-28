@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.48.0"
+PHIEN_BAN = "2.48.1"
 NGAY_PHAT_HANH = "28/12/2026"
 
 LICH_SU = [
+    ("2.48.1", "28/12/2026", ["Thi thử TN — thí sinh thi 1 môn: cách mới 📦 Lấp đầy phòng (mặc định): điền các em vào CHỖ TRỐNG của phòng thi 2 môn có cùng môn (môn ca 1 trước, rồi ca 2), số còn lại xếp kín từng phòng (ghép nhiều môn), phòng cuối quá ít thì chia đều với phòng trước — không còn phòng 12–13 em. File 28.12: 14 → 11 phòng, 9 phòng kín 24/24."]),
     ("2.48.0", "28/12/2026", ["🎓 Thi thử TN — bước ③ Cách xếp phòng gọn lại: bảng tóm tắt ràng buộc đang dùng (✓ bật / — tắt) + nút ⚙️ Chỉnh ràng buộc… mở cửa sổ riêng (nút 🏠 Lưu & về trang chính, ↩️ Khôi phục mặc định). Trong cửa sổ: ① chọn môn thi ca 1 (Tự động · Môn đông hơn · Tự chọn — chỉ 1), mục tiêu tối ưu (chỉ 1); ② thí sinh thi 1 môn (ghép phần lẻ · mỗi phòng 1 môn · ngồi xen — chỉ 1); ③ từng ràng buộc phòng có ô tick + giải thích + giới hạn N."]),
     ("2.47.1", "28/12/2026", ["Thi thử TN — phòng thí sinh thi 1 môn: mỗi môn lấp đầy phòng (24/24) trước, phần lẻ của 2 môn ghép chung 1 phòng nếu vừa (VD Địa 13 + Sử 8 = 1 phòng, 2 đề cùng ca 1) — công tắc 🔗 bật sẵn, tắt thì mỗi phòng 1 môn. Sơ đồ chỗ ngồi các môn CÙNG CA trong 1 phòng gộp 1 trang (ca 1 / ca 2 vẫn tách)."]),
     ("2.47.0", "28/12/2026", ["🎓 Thi thử TN — môn tự chọn: công tắc 🧩 Ưu tiên thí sinh thi 1 môn ngồi chung phòng riêng (bật sẵn): các em chỉ thi 1 môn tự chọn được xếp phòng riêng theo môn (VD chỉ thi Lý chung 1–2 phòng), sau các phòng thi 2 môn; số phòng và SBD nối tiếp; cột Loại phòng ghi 'Thi 1 môn'. Tắt: ngồi xen với nhóm thi 2 môn (có thể ít phòng hơn)."]),

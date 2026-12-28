@@ -3556,8 +3556,9 @@ def _xep_tc(df, mon1_theo_cap=None, **kw):
     """xep_phong có nhớ kết quả (bộ giải mất vài giây) — chỉ giải lại khi dữ liệu / tuỳ chọn đổi."""
     pa = {frozenset(k.split("|")): v for k, v in (mon1_theo_cap or {}).items()} or None
     ghep_1 = kw.pop("ghep_1_mon", True)
-    if kw.pop("tach_1_mon", False):   # thí sinh thi 1 môn: ngồi chung phòng riêng theo môn
-        return tn.xep_phong_tach_1_mon(df, ghep_2_mon=ghep_1, mon1_theo_cap=pa, **kw)
+    lap_1 = kw.pop("lap_day_1_mon", False)
+    if kw.pop("tach_1_mon", False):   # thí sinh thi 1 môn: ngồi chung phòng riêng theo môn / lấp đầy chỗ trống
+        return tn.xep_phong_tach_1_mon(df, ghep_2_mon=ghep_1, lap_day=lap_1, mon1_theo_cap=pa, **kw)
     return tn.xep_phong(df, mon1_theo_cap=pa, **kw)
 
 
@@ -5389,10 +5390,10 @@ def module_thi_tot_nghiep():
 
 _KIEU_CA1 = {"auto": "⚡ Tự động tối ưu (khuyến nghị)", "dong": "📊 Môn đông người hơn thi ca 1",
              "tay": "✍️ Tự chọn theo từng cặp môn"}
-_CACH_1_MON = {"ghep": "🔗 Phòng riêng · ghép phần lẻ 2 môn (khuyến nghị)", "rieng": "🧩 Phòng riêng · mỗi phòng 1 môn",
+_CACH_1_MON = {"lapday": "📦 Lấp đầy phòng (khuyến nghị)", "ghep": "🔗 Phòng riêng · ghép phần lẻ 2 môn", "rieng": "🧩 Phòng riêng · mỗi phòng 1 môn",
                "xen": "🔀 Ngồi xen với nhóm thi 2 môn"}
 _RB_MAC_DINH = {"tn_kieu_ca1": "auto", "tn_uu_tien_mon": "🚪 Ít phòng nhất, rồi gom môn chỉ thi 1 lần tối đa",
-                "tn_cach_1_mon": "ghep", "tn_rb_mon2": True, "tn_max_mon2": 2, "tn_rb_mon_ca": False,
+                "tn_cach_1_mon": "lapday", "tn_rb_mon2": True, "tn_max_mon2": 2, "tn_rb_mon_ca": False,
                 "tn_max_mon_ca": 5, "tn_rb_cung_lop": False, "tn_max_cung_lop": 8, "tn_rb_si_so": True,
                 "tn_si_so_min": 12, "tn_ghep_mon1": False}
 
@@ -5405,6 +5406,8 @@ def _rb_mac_dinh():
     if "tn_cach_1_mon" not in ss:
         ss.tn_cach_1_mon = ("xen" if not ss.get("tn_tach_1_mon", True) else
                             "ghep" if ss.get("tn_ghep_1_mon", True) else "rieng")
+    if int(ss.get("tn_rb_phien", 0) or 0) < 2:   # bản 2.48.1: mặc định chuyển sang Lấp đầy phòng
+        ss.tn_cach_1_mon, ss.tn_rb_phien = "lapday", 2
     for k_, cu in (("tn_rb_mon2", True), ("tn_rb_mon_ca", int(ss.get("tn_max_mon_ca", 0) or 0) > 0),
                    ("tn_rb_cung_lop", int(ss.get("tn_max_cung_lop", 0) or 0) > 0),
                    ("tn_rb_si_so", int(ss.get("tn_si_so_min", 0) or 0) > 0)):
@@ -5453,10 +5456,11 @@ def _dlg_rang_buoc_tn():
                  disabled=ss.tn_kieu_ca1 != "auto",
                  captions=["Giữ số phòng ÍT NHẤT, trong đó cố để mỗi môn chỉ thi ở 1 ca.",
                            "Ưu tiên mỗi môn chỉ thi ở 1 ca (ít đề phải chia 2 ca), chấp nhận thêm phòng."])
-    with nhom("② Thí sinh chỉ thi 1 môn tự chọn", "chỉ 1 trong 3 cách", ton="dong", muc=1):
+    with nhom("② Thí sinh chỉ thi 1 môn tự chọn", "chỉ 1 trong 4 cách", ton="dong", muc=1):
         st.radio("Cách xếp", list(_CACH_1_MON), key="tn_cach_1_mon", format_func=lambda k: _CACH_1_MON[k],
                  label_visibility="collapsed",
-                 captions=["Mỗi môn lấp đầy phòng; số em lẻ của 2 môn (VD Lý 18 + Anh 6) ngồi chung 1 phòng nếu vừa.",
+                 captions=["Điền các em vào CHỖ TRỐNG của phòng thi 2 môn có cùng môn trước, số còn lại xếp KÍN từng phòng "
+                           "(có thể ghép nhiều môn) — ít phòng nhất, không phòng nào lẻ ít người.","Mỗi môn lấp đầy phòng; số em lẻ của 2 môn (VD Lý 18 + Anh 6) ngồi chung 1 phòng nếu vừa.",
                            "Mỗi phòng đúng 1 môn — dễ coi thi nhất, có thể thêm phòng.",
                            "Không tách riêng: ngồi cùng nhóm thi 2 môn có cùng môn thi số 1 — ít phòng nhất."])
     with nhom("③ Ràng buộc phòng thi", "tick để bật · nhập giới hạn", ton="xanh", muc=2):
@@ -5507,7 +5511,7 @@ def _the_tu_chon(ds_phong, sbd_chung):
     ss.tn_cach_ca1 = CACH_CA1[1] if tu_chon else CACH_CA1[0]
     ss.tn_toi_uu = ss.tn_kieu_ca1 == "auto"
     ss.tn_tach_1_mon = ss.tn_cach_1_mon != "xen"
-    ss.tn_ghep_1_mon = ss.tn_cach_1_mon == "ghep"
+    ss.tn_ghep_1_mon = ss.tn_cach_1_mon in ("ghep", "lapday")
     _tham_so = dict(suc_chua=int(ss.tn_suc_chua), tien_to_sbd=str(ss.tn_tien_to or "").strip(),
                     so_bat_dau=int(ss.tn_so_bat_dau), phong_thi=ds_phong, gioi_han_giay=12,
                     uu_tien_phong=tn.uu_tien_tu_bang(ss.tn_phong) or None,
@@ -5517,7 +5521,7 @@ def _the_tu_chon(ds_phong, sbd_chung):
                     max_cung_lop=int(ss.tn_max_cung_lop) if ss.tn_rb_cung_lop else 0,
                     si_so_toi_thieu=int(ss.tn_si_so_min) if ss.tn_rb_si_so else 0,
                     ghep_mon1=bool(ss.tn_ghep_mon1), tach_1_mon=bool(ss.tn_tach_1_mon),
-                    ghep_1_mon=bool(ss.tn_ghep_1_mon))
+                    ghep_1_mon=bool(ss.tn_ghep_1_mon), lap_day_1_mon=ss.tn_cach_1_mon == "lapday")
     pa = _phuong_an_tu_chon(_tham_so, sbd_chung) if tu_chon else None
     khung_cach.__exit__(None, None, None)
     kq = _xep_tc_pa(ss.tn_hoc_sinh, pa, toi_uu=bool(ss.tn_toi_uu), sbd_cho=sbd_chung, **_tham_so)
