@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.45.3"
-NGAY_PHAT_HANH = "21/12/2026"
+PHIEN_BAN = "2.46.0"
+NGAY_PHAT_HANH = "28/12/2026"
 
 LICH_SU = [
+    ("2.46.0", "28/12/2026", ["🎓 Thi thử tốt nghiệp — mẫu in riêng: tiêu đề DANH SÁCH THÍ SINH DỰ THI · PHÒNG THI; cột Họ và tên thí sinh; cuối trang ghi Số thí sinh dự thi / Vắng / SBD vắng và mỗi môn 1 ô ký cho Cán bộ coi thi 1, 2 (ghi CA 1 / CA 2 + ngày thi). Bước ② thêm ô 2e Ngày thi (Ngữ văn · Toán · môn tự chọn). Sơ đồ chỗ ngồi ghi rõ môn và ca (VD MÔN ANH (CA 1))."]),
     ("2.45.3", "21/12/2026", ["Thi tại lớp: ô 🔢 Số báo danh chuyển sang cột trái dưới Học sinh dự thi (2 cột cân nhau, hết khoảng trắng), nút Xếp phòng rộng cả trang. Toán – Văn: bảng danh sách phòng chỉ còn Phòng · Sĩ số · SBD từ · SBD đến, rộng hơn — đọc đủ chữ."]),
     ("2.45.2", "21/12/2026", ["Tab 📅 Lịch kiểm tra: gộp 2 ô lệch nhau (Lịch theo khối · Đối chiếu số phòng) thành 1 ô rộng cả trang với 2 tab con; chọn khối bằng nút ngang, nút xuất Excel cạnh bên; tab Đối chiếu ghi sẵn số dòng ⚠️ lệch lịch. Các mục đánh số lại 1–4."]),
     ("2.45.1", "21/12/2026", ["Xếp phòng thi — màu sang trọng hơn: chỉ 2 tông xanh than và vàng đồng; module cạnh nhau khác tông (VD Toán – Văn khối 9 xanh than, khối 12 vàng đồng; môn lựa chọn khối 10 · 11 · 12 xen kẽ), trong 1 module các ô cùng tông đậm dần: thiết lập nhạt → kết quả đậm nhất."]),
