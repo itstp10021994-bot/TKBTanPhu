@@ -3263,7 +3263,7 @@ CFG_DEFAULTS = dict(
     tn_sbd_chung=True, tn_chia_deu=True, tn_ten_truong="TRƯỜNG TH, THCS VÀ THPT TÂN PHÚ",
     tn_ten_ky_thi="THI THỬ TỐT NGHIỆP THPT", tn_don_vi="SỞ GIÁO DỤC VÀ ĐÀO TẠO THÀNH PHỐ HỒ CHÍ MINH",
     tn_mon_tieu_de=False, tn_so_cot=4, tn_so_hang=0, tn_tach_1_mon=True, tn_ghep_1_mon=True, tn_so_do_ten=False, tn_uu_tien_mon="🚪 Ít phòng nhất, rồi gom môn chỉ thi 1 lần tối đa",
-    tn_cach_ca1="⚡ Tự động tối ưu", tn_ca1_cap="", tn_ghep_mon1=False, tn_max_mon2=2, tn_max_mon_ca=0, tn_max_cung_lop=0,
+    tn_cach_ca1="⚡ Tự động tối ưu", tn_ca1_cap="", tn_ghep_mon1=True, tn_max_mon2=2, tn_max_mon_ca=0, tn_max_cung_lop=0,
 )
 for key, default in CFG_DEFAULTS.items():
     st.session_state[key] = st.session_state.get(key, default)
@@ -5397,7 +5397,7 @@ _CACH_1_MON = {"lapday": "📦 Phòng riêng kín chỗ, số dư sang phòng 2 
 _RB_MAC_DINH = {"tn_kieu_ca1": "auto", "tn_uu_tien_mon": "🚪 Ít phòng nhất, rồi gom môn chỉ thi 1 lần tối đa",
                 "tn_cach_1_mon": "lapday", "tn_rb_mon2": True, "tn_max_mon2": 2, "tn_rb_mon_ca": False,
                 "tn_max_mon_ca": 5, "tn_rb_cung_lop": False, "tn_max_cung_lop": 8, "tn_rb_si_so": True,
-                "tn_si_so_min": 12, "tn_ghep_mon1": False}
+                "tn_si_so_min": 12, "tn_ghep_mon1": True}
 
 
 def _rb_mac_dinh():
@@ -5408,8 +5408,13 @@ def _rb_mac_dinh():
     if "tn_cach_1_mon" not in ss:
         ss.tn_cach_1_mon = ("xen" if not ss.get("tn_tach_1_mon", True) else
                             "ghep" if ss.get("tn_ghep_1_mon", True) else "rieng")
-    if int(ss.get("tn_rb_phien", 0) or 0) < 2:   # bản 2.48.1: mặc định chuyển sang Lấp đầy phòng
-        ss.tn_cach_1_mon, ss.tn_rb_phien = "lapday", 2
+    if int(ss.get("tn_rb_phien", 0) or 0) < 3:
+        # bản 2.48.3 — Phương án A (tối ưu nhất cho phương án phòng riêng kín chỗ): thí sinh 1 môn phòng riêng kín
+        # chỗ, dư sang phòng 2 môn · cho phép 1 phòng 2 môn thi số 1 · ≤ 2 môn thi số 2 · sĩ số ≥ 12 · ít phòng nhất
+        ss.tn_cach_1_mon, ss.tn_ghep_mon1 = "lapday", True
+        ss.tn_rb_mon2, ss.tn_max_mon2, ss.tn_rb_si_so, ss.tn_si_so_min = True, 2, True, 12
+        ss.tn_kieu_ca1, ss.tn_uu_tien_mon = "auto", next(iter(UU_TIEN_TC))
+        ss.tn_rb_phien = 3
     for k_, cu in (("tn_rb_mon2", True), ("tn_rb_mon_ca", int(ss.get("tn_max_mon_ca", 0) or 0) > 0),
                    ("tn_rb_cung_lop", int(ss.get("tn_max_cung_lop", 0) or 0) > 0),
                    ("tn_rb_si_so", int(ss.get("tn_si_so_min", 0) or 0) > 0)):
