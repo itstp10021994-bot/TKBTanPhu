@@ -3627,6 +3627,10 @@ def _buoc_du_lieu():
                        "(2 môn tự chọn, VD <i>Lý - Anh</i>); thêm cột <b>Môn lựa chọn</b> (VD <i>Lý, Hóa</i>) nếu "
                        "muốn xếp môn lựa chọn không thi TN (bước ⑤). App tự tìm dòng tiêu đề, hiểu cách viết tắt (Lý, "
                        "Anh, Địa, Sử, Hóa, Sinh, GDKTPL, Tin…).")
+        st.download_button("📄 Tải file mẫu — DS nhóm môn & thi TN khối 12", _luoi(el.file_mau_dshs, "khoi12"),
+                           "mau_DS_nhom_mon_thi_TN_khoi_12.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           key="dl_mau_tn_hs", on_click="ignore",
+                           help="STT · Lớp · Họ và tên · Mã Vnedu · Môn lựa chọn (tổ hợp thi TN, VD Lý - Anh).")
         up = st.file_uploader("📤 Upload danh sách học sinh (thay bảng hiện tại)", type=["xlsx", "xls", "csv"],
                               key="up_tn")
         if up is not None and ss.get("_imported_tn") != f"{up.name}:{up.size}":
@@ -3974,6 +3978,16 @@ def khung_nhap_dshs_nhom_mon(boc: bool = True):
                     "Hóa, Sinh…** — ô có chữ = học môn đó), **Môn thi TN** (khối 12).\n"
                     "- Điền: tab 🏫 *tất cả học sinh* · tab 📚 *học sinh có môn lựa chọn* · tab 🎓 *khối 12 + môn TN + "
                     "môn lựa chọn*. *Thay danh sách hiện có ở các tab đó.*")
+        m1, m2 = st.columns(2)
+        m1.download_button("📄 Tải file mẫu — DSHS toàn trường + nhóm môn", _luoi(el.file_mau_dshs, "toan_truong"),
+                           "mau_DSHS_toan_truong_nhom_mon.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
+                           key="dl_mau_dshs_tt", on_click="ignore",
+                           help="Lớp · Họ và tên · Mã Vnedu · các cột môn học lựa chọn · Môn thi TN (khối 12).")
+        m2.download_button("📄 Tải file mẫu — DS nhóm môn & thi TN khối 12", _luoi(el.file_mau_dshs, "khoi12"),
+                           "mau_DS_nhom_mon_thi_TN_khoi_12.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
+                           key="dl_mau_dshs_12", on_click="ignore",
+                           help="Lớp · Họ và tên · Mã Vnedu · Môn lựa chọn (tổ hợp thi TN, VD Lý - Anh). File chỉ khối 12 "
+                                "thì chỉ thay khối 12, giữ các khối khác.")
         up = st.file_uploader("File DSHS nhóm môn", type=["xlsx", "xls", "csv"], key="up_dshs_nm",
                               label_visibility="collapsed")
         if up is not None and ss.get("_dshs_nm_da") != f"{up.name}:{up.size}":
