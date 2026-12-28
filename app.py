@@ -5495,6 +5495,42 @@ def _dlg_rang_buoc_tn():
         st.rerun()
 
 
+@st.dialog("💡 Gợi ý: sau khi xếp thí sinh thi 1 môn", width="large")
+def _dlg_goi_y_1_mon(g: dict, cap: int):
+    st.markdown("<style>div[data-testid='stDialog']{backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}"
+                "</style>", unsafe_allow_html=True)
+    n1, nr, nd = sum(g["mot"].values()), sum(g["rieng"].values()), sum(g["du"].values())
+    with nhom("① Thí sinh chỉ thi 1 môn", f"{n1} em · sức chứa {cap} chỗ / phòng", ton="dong", muc=1):
+        st.markdown(" ".join(f"<span class='chip-ca'><b>{html.escape(m)}</b>: {v} em</span>"
+                             for m, v in g["mot"].items()), unsafe_allow_html=True)
+        st.markdown(f"→ **{nr} em** ngồi kín **{g['so_phong_rieng']} phòng riêng**"
+                    + (f" · còn **{nd} em dư** chuyển sang phòng thi 2 môn: "
+                       + ", ".join(f"{m} {v} em" for m, v in g["du"].items()) if nd else " · không còn em dư."))
+    with nhom("② Còn lại xếp vào phòng thi 2 môn", f"{g['con']} em = {g['hai']} em thi 2 môn + {nd} em thi 1 môn dư",
+              ton="xanh", muc=1):
+        c1, c2 = st.columns([1, 1.25])
+        with c1:
+            st.caption("Theo tổ hợp môn")
+            st.dataframe(g["to_hop"], hide_index=True, width="stretch",
+                         height=min(35 * (len(g["to_hop"]) + 1) + 3, 460))
+        with c2:
+            st.caption("Theo từng môn (ca 1 = môn thi số 1, ca 2 = môn thi số 2)")
+            st.dataframe(g["theo_mon"], hide_index=True, width="stretch",
+                         height=min(35 * (len(g["theo_mon"]) + 1) + 3, 460))
+    with nhom("③ Số phòng thi 2 môn", "so với mức tối thiểu", ton="xanh", muc=2):
+        a, b, c = st.columns(3)
+        a.metric("Tối thiểu cần", f"{g['toi_thieu']} phòng", help=f"{g['con']} em ÷ {cap} chỗ, làm tròn lên.")
+        b.metric("Đang xếp", f"{g['phong_2']} phòng",
+                 delta=(f"+{g['phong_2'] - g['toi_thieu']} so với tối thiểu" if g["phong_2"] > g["toi_thieu"]
+                        else "đạt tối thiểu"), delta_color="inverse" if g["phong_2"] > g["toi_thieu"] else "normal")
+        c.metric("Chỗ còn trống", f"{g['cho_trong']} chỗ")
+        if g["phong_2"] > g["toi_thieu"]:
+            st.info("Muốn bớt phòng: ⚙️ Chỉnh ràng buộc → tick **Cho phép 1 phòng có 2 môn thi số 1**, hoặc tăng "
+                    "*Giới hạn số môn thi số 2 trong 1 phòng*.")
+    if st.button("🏠 Đóng", width="stretch", key="tn_gy_dong"):
+        st.rerun()
+
+
 def _the_tu_chon(ds_phong, sbd_chung):
     """Môn tự chọn: xếp phòng tối ưu + kết quả. -> kết quả xep_phong (SBD dùng lại cho Toán – Văn)."""
     ss = st.session_state
@@ -5557,6 +5593,10 @@ def _the_tu_chon(ds_phong, sbd_chung):
          f"{int((phong['Loại phòng'] == 'Cùng môn 1').sum())} phòng cùng môn 1"),
         ("yellow", "🥇", tk.iloc[0]["Môn"], "Môn 1 đông nhất", f"{int(tk.iloc[0]['Số HS thi'])} học sinh"),
     ])
+    if kq.get("so_phong_1_mon"):
+        if st.button("💡 Gợi ý: sau khi xếp thí sinh thi 1 môn còn bao nhiêu em, thi tổ hợp / môn nào?",
+                     key="mo_tn_goi_y", width="stretch"):
+            _dlg_goi_y_1_mon(tn.goi_y_sau_1_mon(ss.tn_hoc_sinh, kq, int(ss.tn_suc_chua)), int(ss.tn_suc_chua))
     if kq["toi_uu"]:
         st.success(f"⚡ Phương án tối ưu: **{len(phong)} phòng**"
                    + (f" — {kq['so_doi_mon1']} học sinh thi môn ít người hơn trong 2 môn của em ở ca 1."
