@@ -3979,9 +3979,31 @@ def khung_nhap_dshs_nhom_mon(boc: bool = True):
         if up is not None and ss.get("_dshs_nm_da") != f"{up.name}:{up.size}":
             try:
                 kq = _doc_file_bang(up, el.doc_dshs_nhom_mon)
-                ss.tl_hoc_sinh = kq["tat_ca"]
-                ss.exam_students = kq["lua_chon"]
-                ss.tn_hoc_sinh = kq["tot_nghiep"]
+                khoi_f = set(kq.get("khoi") or [])
+                cu_tl = ss.get("tl_hoc_sinh")
+                if (khoi_f and isinstance(cu_tl, pd.DataFrame) and not cu_tl.empty
+                        and set(cu_tl[el.COT_LOP].map(el.khoi_cua).dropna().astype(int)) - khoi_f):
+                    # file chỉ có 1 phần khối (VD DS nhóm môn khối 12): thay các khối đó, GIỮ các khối khác
+                    giu = ~cu_tl[el.COT_LOP].map(el.khoi_cua).isin(khoi_f)
+                    ss.tl_hoc_sinh = pd.concat([cu_tl[giu], kq["tat_ca"]], ignore_index=True)
+                    cu_lc = ss.get("exam_students")
+                    if kq.get("co_cot_lc") or not isinstance(cu_lc, pd.DataFrame):
+                        giu_lc = (~cu_lc["Lớp"].map(el.khoi_cua).isin(khoi_f)) if isinstance(cu_lc, pd.DataFrame) \
+                            and "Lớp" in cu_lc.columns else None
+                        ss.exam_students = pd.concat(([cu_lc[giu_lc]] if giu_lc is not None else []) + [kq["lua_chon"]],
+                                                     ignore_index=True)
+                    kq["ghi_chu"][0] += f" Đã thay khối {', '.join(map(str, sorted(khoi_f)))}, giữ nguyên các khối khác."
+                else:
+                    ss.tl_hoc_sinh = kq["tat_ca"]
+                    ss.exam_students = kq["lua_chon"]
+                tn_moi = kq["tot_nghiep"]
+                cu_tn = ss.get("tn_hoc_sinh")
+                if not kq.get("co_cot_lc") and isinstance(cu_tn, pd.DataFrame) and tn.COT_LC in cu_tn.columns:
+                    # file không có cột môn học lựa chọn: giữ môn lựa chọn đã có của từng em (theo họ tên + lớp)
+                    lc_cu = {el.khoa_hs(r[tn.COT_TEN], r[tn.COT_LOP]): r[tn.COT_LC] for _, r in cu_tn.iterrows()}
+                    tn_moi[tn.COT_LC] = [lc_cu.get(el.khoa_hs(r[tn.COT_TEN], r[tn.COT_LOP]), "") or ""
+                                         for _, r in tn_moi.iterrows()]
+                ss.tn_hoc_sinh = tn_moi
                 for k_ in ("editor_tn_hoc_sinh", "editor_exam_students", "tl_kq"):
                     ss.pop(k_, None)
                 ss["_dshs_nm_da"] = f"{up.name}:{up.size}"
