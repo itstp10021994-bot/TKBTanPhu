@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.48.2"
+PHIEN_BAN = "2.48.3"
 NGAY_PHAT_HANH = "28/12/2026"
 
 LICH_SU = [
+    ("2.48.3", "28/12/2026", ["Thi thử TN — mặc định Phương án A (ít phòng nhất khi các em thi 1 môn ngồi phòng riêng kín chỗ): ☑ cho phép 1 phòng có 2 môn thi số 1 · ≤ 2 môn thi số 2 / phòng · sĩ số tối thiểu 12 · mục tiêu ít phòng nhất. File 28.12: 12 → 11 phòng (4 phòng thi 1 môn × 24 em). Thiết lập cũ được chuyển sang phương án này 1 lần; ↩️ Khôi phục mặc định cũng về phương án A."]),
     ("2.48.2", "28/12/2026", ["Thi thử TN — thí sinh thi 1 môn: mặc định 📦 Phòng riêng kín chỗ, số dư sang phòng 2 môn (VD 100 em, sức chứa 24 → 4 phòng × 24 em; 4 em dư ngồi chỗ trống phòng thi 2 môn có cùng môn). Vẫn có cách 🧲 Điền chỗ trống phòng 2 môn trước. Phòng thi 2 môn còn ít người thì app nhắc cách gom (cho phép 1 phòng 2 môn thi số 1 / tăng số môn thi số 2)."]),
     ("2.48.1", "28/12/2026", ["Thi thử TN — thí sinh thi 1 môn: cách mới 📦 Lấp đầy phòng (mặc định): điền các em vào CHỖ TRỐNG của phòng thi 2 môn có cùng môn (môn ca 1 trước, rồi ca 2), số còn lại xếp kín từng phòng (ghép nhiều môn), phòng cuối quá ít thì chia đều với phòng trước — không còn phòng 12–13 em. File 28.12: 14 → 11 phòng, 9 phòng kín 24/24."]),
     ("2.48.0", "28/12/2026", ["🎓 Thi thử TN — bước ③ Cách xếp phòng gọn lại: bảng tóm tắt ràng buộc đang dùng (✓ bật / — tắt) + nút ⚙️ Chỉnh ràng buộc… mở cửa sổ riêng (nút 🏠 Lưu & về trang chính, ↩️ Khôi phục mặc định). Trong cửa sổ: ① chọn môn thi ca 1 (Tự động · Môn đông hơn · Tự chọn — chỉ 1), mục tiêu tối ưu (chỉ 1); ② thí sinh thi 1 môn (ghép phần lẻ · mỗi phòng 1 môn · ngồi xen — chỉ 1); ③ từng ràng buộc phòng có ô tick + giải thích + giới hạn N."]),
