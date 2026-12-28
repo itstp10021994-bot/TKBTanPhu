@@ -728,6 +728,15 @@ def tach_so_do_theo_mon(trang: list[dict]) -> list[dict]:
         if len(mons) <= 1 or t.get("cung_gio"):
             ra.append(t)
             continue
+        ca = t.get("ca") or {}
+        if ca and len(set(ca.get(m, "") for m in mons)) < len(mons):
+            # thi thử TN: các môn CÙNG CA (VD phòng ghép Địa + Sử thi 1 môn) ngồi cùng lúc -> 1 sơ đồ / ca
+            for c_ in dict.fromkeys(ca.get(m, "") for m in mons):
+                ms = [m for m in mons if ca.get(m, "") == c_]
+                hs = [h for h in t.get("hs", []) if not h[3] or set(ms) & set(h[3])]
+                if hs:
+                    ra.append({**t, "mon": ms, "hs": hs, "ngay": {m: (t.get("ngay") or {}).get(m) for m in ms}})
+            continue
         for m in mons:
             hs = [h for h in t.get("hs", []) if not h[3] or m in h[3]]
             if hs:
