@@ -860,3 +860,95 @@ def phong_cua_lop(ds_phong: pd.DataFrame | None) -> dict:
             if l and l.lower() != "nan":
                 ra.setdefault(l, str(r["Tên phòng"]).strip())
     return ra
+
+
+def file_mau_dshs(loai: str = "toan_truong") -> bytes:
+    """File mẫu để upload đúng:
+    - 'toan_truong': DSHS toàn trường + nhóm môn — STT · Lớp · Họ và tên · Mã Vnedu · các cột môn học lựa chọn
+      (ô có chữ = học môn đó) · Môn thi TN (khối 12, VD 'Lý - Anh').
+    - 'khoi12': DS nhóm môn học tự chọn và thi tốt nghiệp khối 12 — STT · Lớp · Họ và tên · Mã Vnedu · Môn lựa chọn
+      (tổ hợp môn thi TN tự chọn, VD 'Lý - Anh'; 1 môn thì ghi 1 môn).
+    Có sheet 'Huong_dan' ghi cách viết tên môn."""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter as cot
+
+    wb = Workbook()
+    ws = wb.active
+    mong = Side(style="thin", color="FF94A3B8")
+    vien = Border(left=mong, right=mong, top=mong, bottom=mong)
+    dam = Font(name="Times New Roman", size=12, bold=True)
+    thuong = Font(name="Times New Roman", size=12)
+    giua = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    if loai == "khoi12":
+        ws.title = "Khối 12"
+        tieu = "DANH SÁCH NHÓM MÔN HỌC TỰ CHỌN VÀ THI TỐT NGHIỆP - KHỐI 12"
+        cot_ = ["STT", "Lớp \n2026-2027", "Họ và tên", "Mã Vnedu", "Môn lựa chọn"]
+        rong = [6, 12, 30, 16, 22]
+        mau = [("12C1", "Nguyễn Văn An", "2302215001", "Lý - Anh"),
+               ("12C1", "Trần Thị Bình", "2302215002", "Sử - GDKTPL"),
+               ("12C2", "Lê Minh Châu", "2302215003", "Lý - Hóa"),
+               ("12C2", "Phạm Gia Huy", "2302215004", "Địa")]
+        dong = [[i + 1, *r] for i, r in enumerate(mau)]
+    else:
+        ws.title = "DSHS"
+        tieu = "DSHS TOÀN TRƯỜNG NĂM HỌC 2026-2027"
+        cot_ = ["STT", "Lớp \n2026-2027", "Họ và tên", "Mã Vnedu", "Địa", "GDKTPL", "Hóa", "Sinh", "Lý", "Tin",
+                "Môn thi TN"]
+        rong = [6, 12, 30, 16, 8, 10, 8, 8, 8, 8, 16]
+        mau = [("6.1", "Nguyễn Thiên Ân", "2502500001", "", "", "", "", "", "", ""),
+               ("10A1", "Trần Bảo Ngọc", "2502500002", "Địa", "GDKTPL", "", "", "", "", ""),
+               ("11B1", "Lê Gia Hân", "2502500003", "", "", "Hóa", "Sinh", "Lý", "", ""),
+               ("12C1", "Phạm Minh Khôi", "2502500004", "Địa", "GDKTPL", "", "", "", "", "Sử - Anh"),
+               ("12C2", "Võ Thảo My", "2502500005", "", "", "Hóa", "", "Lý", "", "Lý - Hóa")]
+        dong = [[i + 1, *r] for i, r in enumerate(mau)]
+    n = len(cot_)
+    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=n)
+    ws.cell(1, 1, tieu).font = Font(name="Times New Roman", size=13, bold=True)
+    ws.cell(1, 1).alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 26
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=n)
+    ws.cell(2, 1, "Giữ nguyên dòng tiêu đề cột (dòng 4); nhập từ dòng 5. Xoá các dòng ví dụ trước khi upload."
+            ).font = Font(name="Times New Roman", size=10, italic=True, color="FF64748B")
+    hd = 4
+    for j, (c, w) in enumerate(zip(cot_, rong), start=1):
+        x = ws.cell(hd, j, c)
+        x.font, x.alignment, x.border = dam, giua, vien
+        x.fill = PatternFill("solid", fgColor="FFE4EAF3")
+        ws.column_dimensions[cot(j)].width = w
+    ws.row_dimensions[hd].height = 32
+    for i, r in enumerate(dong, start=hd + 1):
+        for j, v in enumerate(r, start=1):
+            x = ws.cell(i, j, v if v != "" else None)
+            x.font, x.border = thuong, vien
+            x.alignment = Alignment(horizontal="left" if j == 3 else "center", vertical="center")
+            if j in (2, 4):
+                x.number_format = "@"   # lớp '6.1', mã Vnedu giữ dạng chữ
+    ws.freeze_panes = ws.cell(hd + 1, 1)
+    from openpyxl.worksheet.properties import PageSetupProperties
+    ws.page_setup.orientation = "landscape" if n > 6 else "portrait"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    h = wb.create_sheet("Huong_dan")
+    huong = [
+        ("Cột", "Cách ghi"),
+        ("Lớp", "Tên lớp năm học mới, VD 6.1, 10A1, 12C3 (định dạng chữ để 6.1 không thành 6,1)."),
+        ("Họ và tên", "Đầy đủ họ tên học sinh."),
+        ("Mã Vnedu", "Mã định danh / mã Vnedu (không bắt buộc) — dùng làm Mã HS."),
+    ] + ([("Môn lựa chọn", "Tổ hợp môn thi TN tự chọn, cách nhau dấu '-' hoặc ',' — VD: Lý - Anh · Sử - GDKTPL · "
+                           "Lý - Hóa. Em thi 1 môn thì ghi 1 môn (VD Địa).")] if loai == "khoi12" else [
+          ("Các cột môn (Địa, GDKTPL, Hóa, Sinh, Lý, Tin…)", "Ô có chữ (VD ghi lại tên môn hoặc x) = học môn lựa chọn "
+           "đó; để trống = không học. Thêm / bớt cột môn tuỳ trường."),
+          ("Môn thi TN", "Chỉ khối 12: 2 môn tự chọn thi tốt nghiệp, VD Lý - Anh.")]) + [
+        ("Tên môn viết tắt app hiểu", "Lý, Hóa, Sinh, Sử, Địa, Anh, GDKTPL (GDKT&PL), Tin, Công nghệ… (viết đủ cũng được)."),
+    ]
+    for i, (a, b) in enumerate(huong, start=1):
+        h.cell(i, 1, a).font = dam if i == 1 else Font(name="Times New Roman", size=12, bold=True)
+        h.cell(i, 2, b).font = dam if i == 1 else thuong
+        h.cell(i, 2).alignment = Alignment(wrap_text=True, vertical="top")
+    h.column_dimensions["A"].width, h.column_dimensions["B"].width = 34, 90
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
