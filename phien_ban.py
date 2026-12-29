@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.54.6"
+PHIEN_BAN = "2.55.0"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("2.55.0", "29/12/2026", ["🔐 Ghép điểm mã phách — 3 FILE CHUẨN: ① DS phòng thi (Môn · Khối · Phòng · STT · SBD · Mã HS · Họ và tên · Lớp), ② Mã phách (Khối · Phòng · mỗi môn 1 cột), ③ Điểm theo mã phách (mỗi môn 1 sheet). Khung 📦 Quy trình rải điểm + 3 mẫu trống ở đầu module; bước ⑤ thêm 3 nút xuất file chuẩn từ dữ liệu đang tải (file tổng hợp, mã phách Word, file điểm cũ…). Đọc lại 3 file chuẩn cho kết quả giống hệt; dòng 'STT suy ra' vẫn được kiểm tra chặt."]),
     ("2.54.6", "29/12/2026", ["🔐 Ghép điểm mã phách: lỗi 'em có tên ở 2 phòng' ghi rõ từng điểm lấy ở phòng nào, STT nào, mã phách nào, nguồn danh sách nào (VD Phạm Thiên Khải 10A5 GDKT&PL: phòng 106 STT 7 theo file tổng hợp và phòng 107 theo Môn lựa chọn) để đối chiếu biên bản."]),
     ("2.54.5", "29/12/2026", ["🔐 Ghép điểm mã phách: cùng (khối, phòng, môn) có ở nhiều nguồn → chọn nguồn KHỚP file điểm trước rồi mới xét ưu tiên. Lỗi 'bài thừa' gộp 1 dòng / môn, ghi rõ nguồn; điểm bắt đầu từ STT > 1 thì gợi ý môn thi chung phòng (VD Địa phòng 201 bắt đầu từ STT 10 ← Sinh mã S9 STT 1–9)."]),
     ("2.54.4", "29/12/2026", ["🔐 Ghép điểm mã phách: 2 môn thi chung 1 phòng → mặc định STT THEO PHÒNG (1 danh sách liền nhau). Chỉ khi file điểm không khớp (VD mỗi môn bắt đầu từ STT 1) mới ghép theo STT riêng từng môn và báo ⚠️ cảnh báo để kiểm tra."]),

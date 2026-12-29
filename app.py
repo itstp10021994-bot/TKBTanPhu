@@ -5760,7 +5760,9 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
             except Exception as e:  # noqa: BLE001
                 st.error(f"Không đọc được file danh sách phòng: {e}")
         if isinstance(ss.get("gd_ds_file"), pd.DataFrame):
-            phan.append(ss.gd_ds_file.reindex(columns=cot).assign(Nguồn="File danh sách phòng"))
+            d_f = ss.gd_ds_file.reindex(columns=cot)
+            d_f["Nguồn"] = d_f["Nguồn"].map(lambda x: gd._gon(x) or "File danh sách phòng")   # giữ 'STT suy ra' nếu có
+            phan.append(d_f)
     if not phan:
         return pd.DataFrame(columns=cot), ""
     ds = pd.concat(phan, ignore_index=True)
@@ -5774,6 +5776,26 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
 def module_ghep_diem():
     ss = st.session_state
     xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    with st.expander("📦 Quy trình rải điểm về lớp & 3 file chuẩn (mẫu trống)", expanded=False):
+        st.markdown(
+            "**3 file đầu vào** (mẫu cố định — app đọc chắc chắn):\n"
+            "1. **① DS_phong_thi.xlsx** — mỗi dòng 1 học sinh thi 1 môn: *Môn · Khối · Phòng · STT · SBD · Mã HS · Họ và "
+            "tên · Lớp*. **STT = thứ tự trong danh sách phòng ĐÃ IN** (2 môn thi chung phòng: STT theo phòng).\n"
+            "2. **② Ma_phach.xlsx** — mỗi dòng 1 phòng của 1 khối: *Khối · Phòng · mỗi môn 1 cột mã phách*.\n"
+            "3. **③ Diem_theo_ma_phach.xlsx** — mỗi môn 1 sheet: dòng mã phách, cột STT; giáo viên nhập điểm (dấu chấm), "
+            "vắng = bỏ trống / *Vắng*.\n\n"
+            "**Rải điểm:** bước ① chọn 📤 *Tải file danh sách phòng* → tải file ① · tải **DSHS vnEdu** (thứ tự lớp + mã "
+            "học sinh) · bước ② tải file ② và ③ · xem **④ Kiểm tra** (hết ❌) · **⑤ 📥 Tải bảng điểm theo lớp** (mỗi lớp 1 "
+            "sheet, đúng thứ tự vnEdu) → nhập vnEdu.\n\n"
+            "Đã có file cũ (tổng hợp SBD, mã phách Word, file điểm…): tải lên như bình thường rồi bấm **⑤ 📦 Xuất 3 file "
+            "chuẩn** để chuyển sang mẫu chuẩn.")
+        m1, m2, m3 = st.columns(3)
+        m1.download_button("① Mẫu DS phòng thi", _luoi(gd.xuat_ds_phong_chuan, None), "1_DS_phong_thi_mau.xlsx", xlsx,
+                           key="gd_mau1", width="stretch", on_click="ignore")
+        m2.download_button("② Mẫu mã phách", _luoi(gd.xuat_ma_phach_chuan, None), "2_Ma_phach_mau.xlsx", xlsx,
+                           key="gd_mau2", width="stretch", on_click="ignore")
+        m3.download_button("③ Mẫu điểm theo mã phách", _luoi(gd.xuat_diem_chuan, None), "3_Diem_theo_ma_phach_mau.xlsx",
+                           xlsx, key="gd_mau3", width="stretch", on_click="ignore")
     with the_khung():
         section_header("1", "Danh sách phòng thi",
                        "Số thứ tự (STT) của học sinh trong phòng phải đúng như <b>danh sách phòng đã in</b> cho giám thị. "
@@ -5913,6 +5935,16 @@ def module_ghep_diem():
         c2.download_button("📥 Tải bảng điểm theo lớp", _luoi(gd.xuat_excel, kq, td[0], td[1]),
                            "Diem_theo_lop_ma_phach.xlsx", xlsx, key="gd_tai", type="primary", width="stretch",
                            disabled=not cho_tai, on_click="ignore")
+        st.caption("📦 Xuất 3 file chuẩn từ dữ liệu đang tải (để lưu / chỉnh rồi dùng lại — dòng tô đỏ ở file ① là phòng chưa "
+                   "khớp file điểm):")
+        x1, x2, x3 = st.columns(3)
+        dshs_ = ss.gd_dshs if isinstance(ss.get("gd_dshs"), pd.DataFrame) else _gd_dshs_app()
+        x1.download_button("① DS phòng thi (chuẩn)", _luoi(gd.xuat_ds_phong_chuan, kq["ds"], dshs_), "1_DS_phong_thi.xlsx",
+                           xlsx, key="gd_x1", width="stretch", on_click="ignore")
+        x2.download_button("② Mã phách (chuẩn)", _luoi(gd.xuat_ma_phach_chuan, mp), "2_Ma_phach.xlsx", xlsx,
+                           key="gd_x2", width="stretch", on_click="ignore")
+        x3.download_button("③ Điểm theo mã phách (chuẩn)", _luoi(gd.xuat_diem_chuan, mp, diem),
+                           "3_Diem_theo_ma_phach.xlsx", xlsx, key="gd_x3", width="stretch", on_click="ignore")
         xem = (hs if chon == "Tất cả" else hs[hs["Lớp"] == chon]).reset_index(drop=True).drop(
             columns=["_nghi"], errors="ignore").copy()
         for m_ in mon:
