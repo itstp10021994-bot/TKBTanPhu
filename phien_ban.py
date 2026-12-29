@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.54.1"
+PHIEN_BAN = "2.54.2"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("2.54.2", "29/12/2026", ["🔐 Ghép điểm mã phách — Môn lựa chọn: mọi môn thi cùng phòng, cùng ngày, cùng ca (app in chung hay riêng trang) đều tự chọn cách đánh STT khớp file điểm (riêng từng môn / chung 1 trang). VD phòng 201 khối 11: Sinh STT 1–9, Địa STT 10–38 — hết lỗi 'có điểm ở STT 30 nhưng danh sách chỉ có STT 1…29'."]),
     ("2.54.1", "29/12/2026", ["🔐 Ghép điểm mã phách — nguồn 📚 Môn lựa chọn: 2 môn thi cùng giờ chung phòng (VD phòng 107: Sinh + Địa) app in chung 1 trang, nhưng giáo viên có thể đánh STT riêng từng môn trong file điểm → app tự chọn cách khớp file điểm (riêng / chung) như với file tổng hợp, ghi rõ ở bảng kiểm tra; hết lỗi 'có điểm ở STT 1 nhưng danh sách chỉ có STT 17…'."]),
     ("2.54.0", "29/12/2026", ["🔐 Ghép điểm mã phách: nguồn mới 📋 File tổng hợp SBD & phòng thi (file xuất từ tab 📋) — STT trong phòng suy ra như danh sách in (theo SBD); 2 môn cùng giờ cùng phòng: app tự chọn in riêng / in chung trang theo STT trong file điểm. Phòng có sĩ số suy ra khác file điểm (VD xếp lại phòng sau khi in, thêm học sinh) báo ❌ Lệch sĩ số; điểm các phòng ❌ được TÔ ĐỎ trong Excel và ghi '⚠ CHƯA CHẮC'.", "Tên phòng tự khớp NT1 = Nghệ Thuật 1, Tin 1 = Tin học 1."]),
     ("2.53.0", "29/12/2026", ["🔐 Ghép điểm mã phách: thêm lựa chọn nguồn 🏫 Thi tại lớp (mặc định không chọn) — bấm chọn để ghép điểm cả phòng thi tại lớp (phòng = phòng của lớp, các môn thi tại lớp theo kế hoạch, STT như danh sách in). Cùng phòng + môn có cả danh sách môn lựa chọn thì ưu tiên danh sách môn lựa chọn và báo rõ."]),
