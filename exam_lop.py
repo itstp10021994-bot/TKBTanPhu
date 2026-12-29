@@ -386,7 +386,8 @@ def xep_chung_khoi(hs: pd.DataFrame, sbd_map: dict, ds_khoi: list[int], so_phong
                            "SBD đến": gan.get(phan[-1], "") if phan else ""})
             for stt, i in enumerate(phan, 1):
                 dong_h.append({"SBD": gan.get(i, ""), "Họ và tên": hs.at[i, COT_TEN], "Lớp": hs.at[i, COT_LOP],
-                               "Khối": k, "Phòng": ten, "STT": stt})
+                               "Khối": k, "Phòng": ten, "STT": stt,
+                               COT_MA: (str(hs.at[i, COT_MA] or "").strip() if COT_MA in hs.columns else "")})
     return {"phong": pd.DataFrame(dong_p), "hoc_sinh": pd.DataFrame(dong_h)}
 
 

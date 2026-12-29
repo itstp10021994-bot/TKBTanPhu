@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.50.0"
+PHIEN_BAN = "2.51.0"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("2.51.0", "29/12/2026", ["🔐 Ghép điểm mã phách: thêm ô 📋 DSHS toàn trường (VD file xuất từ vnEdu, mỗi lớp 1 sheet) — bảng điểm xuất ĐÚNG THỨ TỰ file này, có cột Mã học sinh; em có trong DSHS mà không có trong danh sách phòng vẫn có dòng (ghi chú chưa có điểm); em trùng tên trong lớp được báo lỗi nếu không có mã. Không tải thì dùng DSHS đã nạp trong app.", "Ô 📥 DSHS + nhóm môn đọc được file nhiều sheet (mỗi lớp 1 sheet, VD vnEdu); file không có cột môn thi TN thì giữ nguyên môn thi TN đã có của khối 12. Kết quả xếp phòng Toán – Văn mang theo Mã HS (ghép điểm chính xác cả khi trùng tên)."]),
     ("2.50.0", "29/12/2026", ["Module mới 🔐 Ghép điểm mã phách: tải file mã phách (Word / Excel: mỗi phòng 1 mã mỗi môn, dòng KHỐI 9 / KHỐI 12) + file điểm theo mã phách (mỗi cột 1 mã, mỗi dòng = STT trong phòng) + danh sách phòng thi (kết quả 🔀 Toán – Văn trong app hoặc file Excel) → điểm từng học sinh về lớp. Kiểm tra sai sót: mã trùng / mã lạ / thiếu cột mã, sai môn so với tiêu đề, phòng chưa ghép, sai khối, điểm ngoài 0 – 10 hoặc không phải số, điểm ở STT vượt sĩ số phòng, ô bỏ trống / ghi Vắng (đối chiếu biên bản). Còn ❌ Lỗi thì khoá nút tải; Excel có sheet tổng hợp, mỗi lớp 1 sheet, đối soát phòng & môn, kiểm tra."]),
     ("2.49.0", "28/12/2026", ["Thi thử TN — nút 💡 Gợi ý: sau khi xếp thí sinh thi 1 môn còn bao nhiêu em, thi tổ hợp / môn nào? (dưới các ô số liệu bước ③) mở cửa sổ nổi, nền mờ: ① số em thi 1 môn theo môn, bao nhiêu em ngồi kín phòng riêng, bao nhiêu em dư và môn gì; ② số em còn lại xếp phòng 2 môn — bảng theo tổ hợp môn và theo từng môn (thi ca 1 / ca 2); ③ số phòng 2 môn tối thiểu so với đang xếp, số chỗ còn trống."]),
     ("2.48.3", "28/12/2026", ["Thi thử TN — mặc định Phương án A (ít phòng nhất khi các em thi 1 môn ngồi phòng riêng kín chỗ): ☑ cho phép 1 phòng có 2 môn thi số 1 · ≤ 2 môn thi số 2 / phòng · sĩ số tối thiểu 12 · mục tiêu ít phòng nhất. File 28.12: 12 → 11 phòng (4 phòng thi 1 môn × 24 em). Thiết lập cũ được chuyển sang phương án này 1 lần; ↩️ Khôi phục mặc định cũng về phương án A."]),
