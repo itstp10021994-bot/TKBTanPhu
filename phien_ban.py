@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.54.3"
+PHIEN_BAN = "2.54.4"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("2.54.4", "29/12/2026", ["🔐 Ghép điểm mã phách: 2 môn thi chung 1 phòng → mặc định STT THEO PHÒNG (1 danh sách liền nhau). Chỉ khi file điểm không khớp (VD mỗi môn bắt đầu từ STT 1) mới ghép theo STT riêng từng môn và báo ⚠️ cảnh báo để kiểm tra."]),
     ("2.54.3", "29/12/2026", ["Sửa lỗi bản 2.54.2: nguồn 📋 File tổng hợp SBD & phòng thi trong 🔐 Ghép điểm mã phách bị lỗi khi đọc file (thiếu hàm đọc) — đã khôi phục."]),
     ("2.54.2", "29/12/2026", ["🔐 Ghép điểm mã phách — Môn lựa chọn: mọi môn thi cùng phòng, cùng ngày, cùng ca (app in chung hay riêng trang) đều tự chọn cách đánh STT khớp file điểm (riêng từng môn / chung 1 trang). VD phòng 201 khối 11: Sinh STT 1–9, Địa STT 10–38 — hết lỗi 'có điểm ở STT 30 nhưng danh sách chỉ có STT 1…29'."]),
     ("2.54.1", "29/12/2026", ["🔐 Ghép điểm mã phách — nguồn 📚 Môn lựa chọn: 2 môn thi cùng giờ chung phòng (VD phòng 107: Sinh + Địa) app in chung 1 trang, nhưng giáo viên có thể đánh STT riêng từng môn trong file điểm → app tự chọn cách khớp file điểm (riêng / chung) như với file tổng hợp, ghi rõ ở bảng kiểm tra; hết lỗi 'có điểm ở STT 1 nhưng danh sách chỉ có STT 17…'."]),
