@@ -1415,7 +1415,7 @@ def excel_io_row(state_key: str, label: str, transform=None, sau_nhap=None, cot=
             marker = f"{uploaded.name}:{uploaded.size}"
             if st.session_state.get(f"_imported_{state_key}") != marker:
                 try:
-                    new_df = lam_sach_bang_nhap(pd.read_excel(uploaded))
+                    new_df = lam_sach_bang_nhap(gd.doc_excel(uploaded))
                     if transform is not None:
                         new_df = transform(new_df)
                     st.session_state[state_key] = new_df
@@ -3639,7 +3639,7 @@ def _doc_file_bang(up, ham_doc):
     if up.name.lower().endswith(".csv"):
         raw = pd.read_csv(up, header=None, dtype=str, encoding="utf-8-sig", sep=None, engine="python")
     else:
-        raw = _gop_cac_sheet(pd.read_excel(up, header=None, dtype=str, sheet_name=None))
+        raw = _gop_cac_sheet(gd.doc_excel(up, header=None, dtype=str, sheet_name=None))
     return ham_doc(raw)
 
 
@@ -4240,7 +4240,7 @@ def module_lich_kiem_tra():
         up = st.file_uploader("Upload lịch kiểm tra", type=["xls", "xlsx"], key="up_lich_kt", label_visibility="collapsed")
         if up is not None and ss.get("_lich_kt_da") != f"{up.name}:{up.size}":
             try:
-                bang = pd.read_excel(up, sheet_name=None, header=None, dtype=object)
+                bang = gd.doc_excel(up, sheet_name=None, header=None, dtype=object)
                 tot = None
                 for ten_sh, raw in bang.items():   # sheet đầu tiên có dòng tiêu đề lịch
                     try:
@@ -4387,7 +4387,7 @@ def module_lich_kiem_tra():
                                     label_visibility="collapsed")
             if up_p is not None and ss.get("_lkl_phu_da") != f"{up_p.name}:{up_p.size}":
                 try:
-                    bang_p = pd.read_excel(up_p, sheet_name=None, header=None, dtype=object)
+                    bang_p = gd.doc_excel(up_p, sheet_name=None, header=None, dtype=object)
                     kq_p, loi_p = None, ""
                     for raw_p in bang_p.values():
                         try:
@@ -5723,7 +5723,7 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
                            key="gd_mau_ds", width="stretch", on_click="ignore")
         if f is not None:
             try:
-                raw = pd.read_excel(f, header=None, dtype=object, engine="xlrd" if f.name.lower().endswith(".xls") else None)
+                raw = gd.doc_excel(f, header=None, dtype=object)
                 d_, loi = gd.doc_ds_phong(raw)
                 if loi:
                     st.error("File danh sách phòng: " + " ".join(loi))
