@@ -5699,7 +5699,7 @@ def _gd_dshs_app() -> pd.DataFrame | None:
 
 def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
     """Danh sách phòng thi DẠNG DÀI (Môn · Phòng · STT · Họ và tên · Lớp · SBD · Mã HS) để ghép điểm: kết quả xếp
-    phòng trong app (Toán – Văn, môn lựa chọn — KHÔNG gồm thi tại lớp) hoặc file tải lên."""
+    phòng trong app (Toán – Văn, môn lựa chọn, thi tại lớp — tuỳ chọn) hoặc file tải lên."""
     ss = st.session_state
     cot = ["Môn", "Phòng", "STT", "Họ và tên", "Lớp", "SBD", "Mã HS", "Nguồn", "Buổi"]
     nguon: dict = {}
@@ -5709,7 +5709,13 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
             nguon[f"tv:{k}"] = (f"🔀 Toán – Văn khối {k} ({len(v['kq']['phong'])} phòng)",
                                 pd.concat([h.assign(Môn=m) for m in v["mon"]], ignore_index=True)
                                 .assign(Nguồn=f"Toán – Văn khối {k}"))
-    # thi tại lớp KHÔNG ghép điểm theo mã phách (không lấy nguồn này)
+    tl, mon_tl = ss.get("tl_kq"), {int(k): v for k, v in (ss.get("tl_kq_mon") or {}).items()}
+    if isinstance(tl, dict) and not tl["hoc_sinh"].empty and mon_tl:   # thi tại lớp (tuỳ chọn, mặc định không chọn)
+        h = tl["hoc_sinh"]
+        h = pd.concat([h[h["Khối"] == k].assign(Môn=m) for k, ms in mon_tl.items() for m in ms if m] or [h.iloc[:0]],
+                      ignore_index=True)
+        if not h.empty:   # STT như trang in thi tại lớp (theo thứ tự danh sách từng phòng)
+            nguon["tl"] = (f"🏫 Thi tại lớp ({h['Phòng'].nunique()} phòng)", h.assign(Nguồn="Thi tại lớp"))
     lc = ss.get("lcl_kq")
     if isinstance(lc, dict) and not lc["hoc_sinh"].empty:   # môn lựa chọn: mỗi (môn, phòng) 1 danh sách
         nguon["lc"] = (f"📚 Môn lựa chọn ({lc['phong']['Phòng'].nunique()} phòng)", gd.ds_tu_mon_lua_chon(lc))   # STT như trang in
@@ -5718,7 +5724,7 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
     if ss.get("gd_nguon") and not set(ss.gd_nguon) <= set(lua):
         ss.gd_nguon = [x for x in ss.gd_nguon if x in lua]
     if "gd_nguon" not in ss:
-        ss.gd_nguon = [x for x in lua if x != "file"] or ["file"]
+        ss.gd_nguon = [x for x in lua if x not in ("file", "tl")] or ["file"]   # thi tại lớp: chỉ khi tự chọn
     chon = st.pills("Lấy danh sách phòng thi từ (chọn được nhiều)", lua, key="gd_nguon", selection_mode="multi",
                     format_func=lambda x: ten[x])
     phan = [nguon[x][1].reindex(columns=cot) for x in chon or [] if x in nguon]
@@ -5757,7 +5763,8 @@ def module_ghep_diem():
     with the_khung():
         section_header("1", "Danh sách phòng thi",
                        "Số thứ tự (STT) của học sinh trong phòng phải đúng như <b>danh sách phòng đã in</b> cho giám thị. "
-                       "Dùng kết quả xếp phòng trong app (tab 🔀 Toán – Văn) hoặc tải file danh sách phòng.")
+                       "Dùng kết quả xếp phòng trong app (🔀 Toán – Văn · 📚 Môn lựa chọn · 🏫 Thi tại lớp — bấm chọn nếu cần "
+                       "ghép cả phòng thi tại lớp) hoặc tải file danh sách phòng.")
         ds, ten_nguon = _gd_nguon_phong()
         if ds.empty:
             st.info("Chưa có danh sách phòng: xếp phòng ở 🪑 Xếp Phòng Thi → 🔀 Toán – Văn, hoặc chọn 📤 Tải file.")

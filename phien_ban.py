@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.52.2"
+PHIEN_BAN = "2.53.0"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("2.53.0", "29/12/2026", ["🔐 Ghép điểm mã phách: thêm lựa chọn nguồn 🏫 Thi tại lớp (mặc định không chọn) — bấm chọn để ghép điểm cả phòng thi tại lớp (phòng = phòng của lớp, các môn thi tại lớp theo kế hoạch, STT như danh sách in). Cùng phòng + môn có cả danh sách môn lựa chọn thì ưu tiên danh sách môn lựa chọn và báo rõ."]),
     ("2.52.2", "29/12/2026", ["🔐 Ghép điểm mã phách: phòng trong file mã phách không có trong danh sách phòng đã chọn (VD phòng thi tại lớp) được BỎ QUA — gộp 1 dòng ⚠️ cảnh báo liệt kê các phòng, không còn báo ❌ lỗi từng phòng và không khoá nút tải. Môn có điểm nhưng không có danh sách phòng môn đó (VD phòng 202: Địa là môn lựa chọn, Toán / Văn thi tại lớp) cũng bỏ qua, gộp 1 dòng cảnh báo; danh sách có môn đó nhưng khác khối vẫn báo ❌."]),
     ("2.52.1", "29/12/2026", ["🔐 Ghép điểm mã phách: không lấy danh sách Thi tại lớp nữa (chỉ Môn lựa chọn, Toán – Văn, file). Môn lựa chọn: STT tính ĐÚNG NHƯ TRANG IN (các nhóm / ca cùng phòng, cùng ngày in chung 1 trang, STT liên tục) — hết lỗi 'STT có 2 học sinh'. Cùng (khối, phòng, môn) có ở nhiều nguồn: dùng danh sách riêng của môn và báo rõ; nhiều buổi cùng phòng cùng môn mà chỉ 1 mã phách: báo lỗi kèm buổi."]),
     ("2.52.0", "29/12/2026", ["🔐 Ghép điểm mã phách cho MỌI MÔN: file mã phách nhiều môn (Toán · Lí · Hóa · … · GDCD/GDKTPL), nhiều sheet, tiêu đề 2 dòng, dòng KHỐI THCS / KHỐI 10…; tải được nhiều file mã phách cùng lúc (gộp, báo mã trùng / mâu thuẫn). Cùng 1 phòng khác khối (khác buổi) có mã riêng. File điểm nhiều sheet (mỗi môn 1 sheet).", "Danh sách phòng lấy theo từng môn từ kết quả xếp phòng trong app: 🏫 Thi tại lớp (phòng = lớp, các môn theo kế hoạch), 📚 Môn lựa chọn (mỗi môn 1 phòng riêng), 🔀 Toán – Văn; hoặc file Excel (thêm cột Môn tuỳ chọn). Chỉ ghép học sinh đúng khối của dòng mã phách.", "Bảng điểm theo lớp: mỗi môn 1 cột (tên môn chuẩn), cột Phòng / STT theo môn khi các môn thi ở phòng khác nhau."]),
