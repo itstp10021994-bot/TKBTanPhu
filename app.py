@@ -5698,26 +5698,38 @@ def _gd_dshs_app() -> pd.DataFrame | None:
 
 
 def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
-    """Danh sách phòng thi để ghép điểm: kết quả xếp phòng Toán – Văn trong app, hoặc file tải lên."""
+    """Danh sách phòng thi DẠNG DÀI (Môn · Phòng · STT · Họ và tên · Lớp · SBD · Mã HS) để ghép điểm: kết quả xếp
+    phòng trong app (Toán – Văn, thi tại lớp, môn lựa chọn) hoặc file tải lên."""
     ss = st.session_state
-    nhom_tv = {k: v for k, v in (ss.get("tv_kq") or {}).items() if v and not v["kq"]["hoc_sinh"].empty}
-    lua = [f"tv:{k}" for k in nhom_tv] + ["file"]
-    ten = {**{f"tv:{k}": f"🔀 Toán – Văn khối {k} ({len(v['kq']['phong'])} phòng · {len(v['kq']['hoc_sinh'])} em)"
-              for k, v in nhom_tv.items()}, "file": "📤 Tải file danh sách phòng thi (Excel)"}
+    cot = ["Môn", "Phòng", "STT", "Họ và tên", "Lớp", "SBD", "Mã HS"]
+    nguon: dict = {}
+    for k, v in (ss.get("tv_kq") or {}).items():   # Toán – Văn thi chung khối: mỗi em thi mọi môn của nhóm
+        if v and not v["kq"]["hoc_sinh"].empty:
+            h = v["kq"]["hoc_sinh"]
+            nguon[f"tv:{k}"] = (f"🔀 Toán – Văn khối {k} ({len(v['kq']['phong'])} phòng)",
+                                pd.concat([h.assign(Môn=m) for m in v["mon"]], ignore_index=True))
+    tl, mon_tl = ss.get("tl_kq"), {int(k): v for k, v in (ss.get("tl_kq_mon") or {}).items()}
+    if isinstance(tl, dict) and not tl["hoc_sinh"].empty and mon_tl:   # thi tại lớp: mỗi khối các môn theo kế hoạch
+        h = tl["hoc_sinh"]
+        h = pd.concat([h[h["Khối"] == k].assign(Môn=m) for k, ms in mon_tl.items() for m in ms], ignore_index=True)
+        if not h.empty:
+            nguon["tl"] = (f"🏫 Thi tại lớp ({h['Phòng'].nunique()} phòng)", h)
+    lc = ss.get("lcl_kq")
+    if isinstance(lc, dict) and not lc["hoc_sinh"].empty:   # môn lựa chọn: mỗi (môn, phòng) 1 danh sách
+        nguon["lc"] = (f"📚 Môn lựa chọn ({lc['phong'].shape[0]} phòng)", lc["hoc_sinh"])
+    lua = list(nguon) + ["file"]
+    ten = {**{k: v[0] for k, v in nguon.items()}, "file": "📤 Tải file danh sách phòng thi (Excel)"}
     if ss.get("gd_nguon") and not set(ss.gd_nguon) <= set(lua):
         ss.gd_nguon = [x for x in ss.gd_nguon if x in lua]
     if "gd_nguon" not in ss:
         ss.gd_nguon = [x for x in lua if x != "file"] or ["file"]
-    chon = st.pills("Lấy danh sách phòng thi từ", lua, key="gd_nguon", selection_mode="multi",
+    chon = st.pills("Lấy danh sách phòng thi từ (chọn được nhiều)", lua, key="gd_nguon", selection_mode="multi",
                     format_func=lambda x: ten[x])
-    phan = []
-    for x in chon or []:
-        if x.startswith("tv:"):
-            h = nhom_tv[x[3:]]["kq"]["hoc_sinh"]
-            phan.append(h[[c for c in ("Phòng", "STT", "Họ và tên", "Lớp", "SBD", "Mã HS") if c in h.columns]])
+    phan = [nguon[x][1].reindex(columns=cot) for x in chon or [] if x in nguon]
     if "file" in (chon or []):
         c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
-        f = c1.file_uploader("File danh sách phòng: cột Phòng · STT · Họ và tên · Lớp (· SBD · Mã HS)",
+        f = c1.file_uploader("File danh sách phòng: cột Phòng · STT · Họ và tên · Lớp (· Môn · SBD · Mã HS) — không có "
+                             "cột Môn = dùng cho mọi môn của phòng",
                              type=["xlsx", "xls"], key="gd_up_ds")
         c2.download_button("📄 Tải file mẫu", _luoi(gd.file_mau_ds_phong), "mau_DS_phong_thi.xlsx",
                            key="gd_mau_ds", width="stretch", on_click="ignore")
@@ -5732,11 +5744,14 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
             except Exception as e:  # noqa: BLE001
                 st.error(f"Không đọc được file danh sách phòng: {e}")
         if isinstance(ss.get("gd_ds_file"), pd.DataFrame):
-            phan.append(ss.gd_ds_file)
+            phan.append(ss.gd_ds_file.reindex(columns=cot))
     if not phan:
-        return pd.DataFrame(columns=["Phòng", "STT", "Họ và tên", "Lớp"]), ""
+        return pd.DataFrame(columns=cot), ""
     ds = pd.concat(phan, ignore_index=True)
     ds["Phòng"] = ds["Phòng"].map(gd._gon)
+    for c in ("Môn", "SBD", "Mã HS", "Họ và tên", "Lớp"):
+        ds[c] = ds[c].map(gd._gon)
+    ds["STT"] = pd.to_numeric(ds["STT"], errors="coerce").astype("Int64")
     return ds, " + ".join(ten[x].split(" (")[0] for x in chon)
 
 
@@ -5751,7 +5766,8 @@ def module_ghep_diem():
         if ds.empty:
             st.info("Chưa có danh sách phòng: xếp phòng ở 🪑 Xếp Phòng Thi → 🔀 Toán – Văn, hoặc chọn 📤 Tải file.")
         else:
-            st.caption(f"✅ {ds['Phòng'].nunique()} phòng · {len(ds)} học sinh — nguồn: {ten_nguon}.")
+            st.caption(f"✅ {ds['Phòng'].nunique()} phòng · {ds.drop_duplicates(['Lớp', 'Họ và tên', 'SBD']).shape[0]} học "
+                       f"sinh · {len(ds)} lượt thi — nguồn: {ten_nguon}.")
         with nhom("📋 DSHS toàn trường — thứ tự & mã học sinh", "bảng điểm xuất đúng thứ tự file này, có cột Mã học sinh",
                   ton="dong", muc=1):
             f_hs = st.file_uploader("DSHS theo lớp (VD file xuất từ vnEdu, mỗi lớp 1 sheet) — .xls / .xlsx",
@@ -5776,11 +5792,18 @@ def module_ghep_diem():
         c1, c2 = st.columns(2)
         with c1:
             with nhom("🔐 File mã phách", "bảng Phòng · Toán · Văn (có dòng KHỐI 9 / KHỐI 12)", ton="dong", muc=1):
-                f_mp = st.file_uploader("Mã phách (.docx / .xlsx / .xls)", type=["docx", "xlsx", "xls"], key="gd_up_mp")
-                if f_mp is not None and ss.get("gd_mp_ten") != (f_mp.name, f_mp.size):
+                f_mp = st.file_uploader("Mã phách (.docx / .xlsx / .xls) — chọn được nhiều file (VD Toán – Văn + các môn "
+                                        "còn lại)", type=["docx", "xlsx", "xls"], key="gd_up_mp", accept_multiple_files=True)
+                sig_mp = tuple((f_.name, f_.size) for f_ in f_mp or [])
+                if sig_mp and ss.get("gd_mp_ten") != sig_mp:
                     try:
-                        mp, cb = gd.doc_ma_phach(f_mp.getvalue(), f_mp.name)
-                        ss.gd_mp, ss.gd_mp_cb, ss.gd_mp_ten = mp, cb, (f_mp.name, f_mp.size)
+                        cac, cb = [], []
+                        for f_ in f_mp:
+                            m_, c_ = gd.doc_ma_phach(f_.getvalue(), f_.name)
+                            cac.append(m_)
+                            cb += [(x, f"{f_.name}: {y}") for x, y in c_]
+                        mp, c_ = gd.gop_ma_phach(cac) if len(cac) > 1 else (cac[0], [])
+                        ss.gd_mp, ss.gd_mp_cb, ss.gd_mp_ten = mp, cb + c_, sig_mp
                         ss.pop("gd_ghep", None)
                     except Exception as e:  # noqa: BLE001
                         st.error(f"Không đọc được file mã phách: {e}")
@@ -5815,10 +5838,11 @@ def module_ghep_diem():
     with the_khung():
         section_header("3", "Ghép phòng mã phách ↔ danh sách phòng",
                        "App tự ghép theo tên phòng; ô trống / sai thì chọn lại cho đúng.")
-        tu_dong = gd.tu_dong_ghep_phong(mp["Phòng"].tolist(), phong_ds)
-        bang = pd.DataFrame([{"Khối": r["Khối"], "Phòng (mã phách)": r["Phòng"],
-                              "Phòng trong danh sách": tu_dong.get(r["Phòng"]) or ""} for _, r in mp.iterrows()])
-        sig = abs(hash((tuple(mp["Phòng"]), tuple(phong_ds)))) % 10 ** 8
+        ten_mp = list(dict.fromkeys(mp["Phòng"]))
+        tu_dong = gd.tu_dong_ghep_phong(ten_mp, phong_ds)
+        bang = pd.DataFrame([{"Khối": ", ".join(dict.fromkeys(gd._gon(k) for k in mp.loc[mp["Phòng"] == p_, "Khối"])),
+                              "Phòng (mã phách)": p_, "Phòng trong danh sách": tu_dong.get(p_) or ""} for p_ in ten_mp])
+        sig = abs(hash((tuple(ten_mp), tuple(phong_ds)))) % 10 ** 8
         sua = st.data_editor(
             bang, hide_index=True, width="stretch", key=f"gd_ghep_ed_{sig}", disabled=["Khối", "Phòng (mã phách)"],
             column_config={"Phòng trong danh sách": st.column_config.SelectboxColumn(options=[""] + phong_ds)},
@@ -5829,6 +5853,7 @@ def module_ghep_diem():
             st.warning("Chưa ghép: " + ", ".join(chua))
     kq = gd.ghep(mp, diem, ds, ss.gd_ghep,
                  ss.gd_dshs if isinstance(ss.get("gd_dshs"), pd.DataFrame) else _gd_dshs_app())
+    mon = kq["mon"]   # tên môn chuẩn (VD Vật lí, Tiếng Anh) — khác tên cột trong file mã phách
     kt = cb_d + kq["kiem_tra"]
     kt = sorted(dict.fromkeys(kt), key=lambda x: {gd.LOI: 0, gd.CANH_BAO: 1, gd.LUU_Y: 2}[x[0]])
     kq["kiem_tra"] = kt
@@ -5837,7 +5862,8 @@ def module_ghep_diem():
     hs = kq["hoc_sinh"]
     with the_khung():
         section_header("4", "Kiểm tra sai sót", "Phải hết ❌ Lỗi mới tải bảng điểm; ⚠️ Cảnh báo cần đối chiếu biên bản.")
-        co_diem = int(hs[mon].apply(lambda c: c.map(lambda v: isinstance(v, float))).sum().sum()) if not hs.empty else 0
+        co_diem = int(hs[mon].apply(lambda c: c.map(lambda v: isinstance(v, float) and not pd.isna(v))).sum().sum()) \
+            if not hs.empty else 0
         hien_o_so_lieu([
             ("sky", "🧑‍🎓", len(hs), "Học sinh đã ghép", f"{hs['Lớp'].nunique() if not hs.empty else 0} lớp"),
             ("mint", "📝", co_diem, "Bài có điểm", f"{len(mon)} môn"),
@@ -5871,7 +5897,8 @@ def module_ghep_diem():
                            disabled=not cho_tai, on_click="ignore")
         xem = (hs if chon == "Tất cả" else hs[hs["Lớp"] == chon]).reset_index(drop=True).copy()
         for m_ in mon:
-            xem[m_] = xem[m_].map(lambda v: f"{v:g}" if isinstance(v, float) else (v or ""))
+            xem[m_] = xem[m_].map(lambda v: "" if v is None or (isinstance(v, float) and pd.isna(v))
+                                  else f"{v:g}" if isinstance(v, float) else str(v))
         st.dataframe(xem, hide_index=True, width="stretch", height=min(35 * (len(xem) + 1) + 3, 560))
 
 

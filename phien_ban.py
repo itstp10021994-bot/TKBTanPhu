@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.51.2"
+PHIEN_BAN = "2.52.0"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("2.52.0", "29/12/2026", ["🔐 Ghép điểm mã phách cho MỌI MÔN: file mã phách nhiều môn (Toán · Lí · Hóa · … · GDCD/GDKTPL), nhiều sheet, tiêu đề 2 dòng, dòng KHỐI THCS / KHỐI 10…; tải được nhiều file mã phách cùng lúc (gộp, báo mã trùng / mâu thuẫn). Cùng 1 phòng khác khối (khác buổi) có mã riêng. File điểm nhiều sheet (mỗi môn 1 sheet).", "Danh sách phòng lấy theo từng môn từ kết quả xếp phòng trong app: 🏫 Thi tại lớp (phòng = lớp, các môn theo kế hoạch), 📚 Môn lựa chọn (mỗi môn 1 phòng riêng), 🔀 Toán – Văn; hoặc file Excel (thêm cột Môn tuỳ chọn). Chỉ ghép học sinh đúng khối của dòng mã phách.", "Bảng điểm theo lớp: mỗi môn 1 cột (tên môn chuẩn), cột Phòng / STT theo môn khi các môn thi ở phòng khác nhau."]),
     ("2.51.2", "29/12/2026", ["🔐 Ghép điểm mã phách: bảng điểm (màn hình + Excel) thêm cột Ngày sinh lấy từ DSHS để phân biệt học sinh trùng tên; lỗi trùng tên ghi rõ mã và ngày sinh của từng em trong DSHS."]),
     ("2.51.1", "29/12/2026", ["Sửa lỗi không đọc được file .xls xuất từ vnEdu ('Workbook corruption: seen[2] == 4'): app tự đọc lại bỏ qua lỗi cấu trúc này — áp cho mọi ô tải file Excel (DSHS, danh sách phòng, mã phách, file điểm…)."]),
     ("2.51.0", "29/12/2026", ["🔐 Ghép điểm mã phách: thêm ô 📋 DSHS toàn trường (VD file xuất từ vnEdu, mỗi lớp 1 sheet) — bảng điểm xuất ĐÚNG THỨ TỰ file này, có cột Mã học sinh; em có trong DSHS mà không có trong danh sách phòng vẫn có dòng (ghi chú chưa có điểm); em trùng tên trong lớp được báo lỗi nếu không có mã. Không tải thì dùng DSHS đã nạp trong app.", "Ô 📥 DSHS + nhóm môn đọc được file nhiều sheet (mỗi lớp 1 sheet, VD vnEdu); file không có cột môn thi TN thì giữ nguyên môn thi TN đã có của khối 12. Kết quả xếp phòng Toán – Văn mang theo Mã HS (ghép điểm chính xác cả khi trùng tên)."]),
