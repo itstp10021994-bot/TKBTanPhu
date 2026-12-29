@@ -533,6 +533,7 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     bo_qua_mon: dict = {}
     nghi: dict = {}   # khoá học sinh -> {môn: lý do} — điểm thuộc phòng ❌ (có thể lệch dòng)
     nguon_diem: dict = {}   # (học sinh, môn) -> (điểm, phòng, STT, nguồn, mã) lần ghép đầu
+    thieu: list = []   # (học sinh, môn, phòng, khối, STT, mã, lý do, ô) — có tên dự thi nhưng chưa có điểm
     for _, r in ma_phach.iterrows():
         pm, nhan = _gon(r["Phòng"]), _gon(r.get("Khối"))
         pd_ = ghep_phong.get(pm)
@@ -598,6 +599,9 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
             if kd is None:
                 kt.append((LOI, f"File điểm: chưa có cột mã {v} (phòng {pm} khối {nhan}, môn {c}, {len(g)} em) — cả phòng "
                                 "chưa có điểm môn này."))
+                for _, h in g.iterrows():
+                    mh = ten_mon_hien(h["_km"], c) if h["_km"] != "*" else ten_mon_hien(alt[0] if len(alt) == 1 else "", c)
+                    thieu.append((h["_hs"], mh, pm, nhan, int(h["STT"]), v, "File điểm CHƯA CÓ cột mã này", ""))
                 dong["Trạng thái"] = "❌ Chưa có điểm"
                 doi_soat.append(dong)
                 continue
@@ -615,17 +619,21 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
                 if o is None:
                     gt_ = VANG
                     trong.append(stt)
+                    thieu.append((h["_hs"], mh, pm, nhan, stt, kd["ma"], "Ô điểm BỎ TRỐNG", ""))
                 else:
                     loai, gt, o_ten, goc = o
                     if loai == "vang":
                         gt_ = VANG
                         vang.append(stt)
+                        thieu.append((h["_hs"], mh, pm, nhan, stt, kd["ma"], "Ghi Vắng", f"{kd['sheet']} {o_ten}"))
                     elif loai == "loi" or not 0 <= gt <= 10:
                         kt.append((LOI, f"Sheet {kd['sheet']} ô {o_ten} (mã {kd['ma']}, phòng {pm}, STT {stt} – "
                                         f"{ten_stt.get(stt)}): '{goc}' " + ("không phải điểm." if loai == "loi" else
                                                                            "ngoài thang 0 – 10.")))
                         gt_ = None
                         dong["Lỗi ô"] += 1
+                        thieu.append((h["_hs"], mh, pm, nhan, stt, kd["ma"],
+                                      "Điểm KHÔNG HỢP LỆ: " + str(goc), f"{kd['sheet']} {o_ten}"))
                     else:
                         if abs(gt * 100 - round(gt * 100)) > 1e-6:
                             kt.append((CANH_BAO, f"Sheet {kd['sheet']} ô {o_ten} (mã {kd['ma']}): điểm {gt} có hơn 2 chữ số "
@@ -741,7 +749,28 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     hs = hs[cot + ["_nghi"]].rename(columns={"Mã HS": "Mã học sinh", "STT": "STT phòng" if mot_cho else "Phòng / STT theo môn"})
     if mot_cho:
         hs["STT phòng"] = pd.to_numeric(hs["STT phòng"], errors="coerce").astype("Int64")
-    return {"hoc_sinh": hs, "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": _sap_kt(kt), "mon": mon, "ds": ds}
+    thong_tin = {k: ds[ds["_hs"] == k].iloc[0] for k in {x[0] for x in thieu}}
+    ma_dshs: dict = {}
+    if dshs is not None and not dshs.empty:
+        for l_, t_, m_, ns_ in zip(dshs["Lớp"], dshs["Họ và tên"], dshs["Mã HS"],
+                                   dshs.get("Ngày sinh", pd.Series([""] * len(dshs)))):
+            ma_dshs.setdefault((_k_lop(l_), _k_ten(t_)), []).append((m_, ns_))
+    dong_t = []
+    for k, mh, pm, nhan, stt, ma, ly, o_ in thieu:
+        r = thong_tin[k]
+        m_ = _gon(r.get("Mã HS"))
+        ung = ma_dshs.get((_k_lop(r["Lớp"]), _k_ten(r["Họ và tên"])), [])
+        ma_, ns_ = (m_, "") if m_ else (ung[0] if len(ung) == 1 else ("", ""))
+        dong_t.append({"Lớp": r["Lớp"], "Mã học sinh": ma_, "Họ và tên": r["Họ và tên"], "Ngày sinh": ns_,
+                       "SBD": _gon(r.get("SBD")), "Môn": mh, "Khối": nhan, "Phòng": pm, "STT": stt, "Mã phách": ma,
+                       "Lý do": ly, "Ô trong file điểm": o_})
+    thieu_df = pd.DataFrame(dong_t, columns=["Lớp", "Mã học sinh", "Họ và tên", "Ngày sinh", "SBD", "Môn", "Khối", "Phòng",
+                                             "STT", "Mã phách", "Lý do", "Ô trong file điểm"])
+    if not thieu_df.empty:
+        thieu_df = thieu_df.sort_values(["Lớp", "Họ và tên", "Môn"], key=lambda x: x.map(_khoa_lop) if x.name == "Lớp"
+                                        else x.map(str)).reset_index(drop=True)
+    return {"hoc_sinh": hs, "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": _sap_kt(kt), "mon": mon, "ds": ds,
+            "thieu": thieu_df}
 
 
 def ds_tu_mon_lua_chon(kq: dict) -> pd.DataFrame:
@@ -970,6 +999,8 @@ def doc_danh_sach_in(data: bytes, ten: str = "") -> tuple[pd.DataFrame, list[tup
     for b_, g in out.groupby("Buổi", sort=False):
         if g["Môn"].nunique() < 2:
             continue
+        if (g.groupby("STT")["Môn"].nunique() == g["Môn"].nunique()).all():
+            continue   # mọi em thi đủ các môn trên trang (VD thi tại lớp) -> STT các môn như nhau, không phải trang gộp
         k = _khoi(g["Lớp"].iloc[0])
         out.loc[g.index, "_nhom"] = f"{k}|{g['Phòng'].iloc[0]}|{b_}|in"
         out.loc[g.index, "_stt_chung"] = g["STT"].astype(int).values
@@ -1200,6 +1231,27 @@ def _sheet_hd(wb, them: list[str] = ()):
     ws.column_dimensions["A"].width = 130
 
 
+def xuat_thieu_diem(kq: dict, ten_truong: str = "", ky_thi: str = "") -> bytes:
+    """Danh sách học sinh CÓ TÊN DỰ THI nhưng THIẾU ĐIỂM: 1 sheet tổng + mỗi lớp 1 sheet."""
+    from openpyxl import Workbook
+    t = kq.get("thieu") if isinstance(kq.get("thieu"), pd.DataFrame) else pd.DataFrame()
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Thieu diem"
+    _ghi_sheet(ws, t if not t.empty else pd.DataFrame([{"Kết quả": "Không có học sinh nào thiếu điểm."}]),
+               f"HỌC SINH CÓ THI NHƯNG THIẾU ĐIỂM — {ky_thi}".strip(" —"),
+               f"{ten_truong} · {len(t)} lượt thi · Lý do: ô điểm bỏ trống / ghi Vắng / điểm không hợp lệ / chưa có cột mã")
+    if not t.empty:
+        tk = t.groupby(["Môn", "Lý do"]).size().reset_index(name="Số lượt")
+        _ghi_sheet(wb.create_sheet("Theo mon"), tk, "THỐNG KÊ THEO MÔN")
+        for lop, g in t.groupby("Lớp", sort=False):
+            _ghi_sheet(wb.create_sheet(re.sub(r"[\\/*?:\[\]]", "_", str(lop))[:31] or "Lop"),
+                       g.drop(columns=["Lớp"]).reset_index(drop=True), f"LỚP {lop} — THIẾU ĐIỂM ({len(g)} lượt)")
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
 def xuat_ds_phong_chuan(ds: pd.DataFrame | None, dshs: pd.DataFrame | None = None) -> bytes:
     """① Danh sách phòng thi chuẩn (dạng dài). ds: danh sách đã ghép (kq['ds']) hoặc None = mẫu trống."""
     from openpyxl import Workbook
@@ -1365,6 +1417,9 @@ def xuat_excel(kq: dict, ten_truong: str = "", ky_thi: str = "") -> bytes:
         g = g.drop(columns=["Lớp"]).reset_index(drop=True)
         g.insert(0, "TT", range(1, len(g) + 1))
         bang(w, g, f"BẢNG ĐIỂM LỚP {lop} {('— ' + ky_thi) if ky_thi else ''}".strip())
+    if isinstance(kq.get("thieu"), pd.DataFrame) and not kq["thieu"].empty:
+        w = wb.create_sheet("Thieu diem")
+        bang(w, kq["thieu"], f"HỌC SINH CÓ THI NHƯNG THIẾU ĐIỂM ({len(kq['thieu'])} lượt)")
     w = wb.create_sheet("Doi soat phong")
     bang(w, kq["doi_soat"], "ĐỐI SOÁT THEO PHÒNG & MÔN")
     w = wb.create_sheet("Kiem tra")
