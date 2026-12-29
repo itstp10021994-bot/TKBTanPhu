@@ -43,7 +43,10 @@ def chuan_phong(ten) -> str:
     s = _gon(ten).lower()
     s = re.sub(r"^(phòng|phong|p\.|p)\s*", "", s).strip(" .:-")
     s = re.sub(r"\b0+(\d)", r"\1", s)
-    return s
+    s = re.sub(r"^(nghệ thuật|nghe thuat)\s*", "nt", s)     # 'Nghệ Thuật 1' = 'NT1'
+    s = re.sub(r"^(tin học|tin hoc|tin)\s*", "tin", s)        # 'Tin học 1' = 'Tin 1'
+    s = re.sub(r"^(thư viện|thu vien)\s*", "tv", s)
+    return re.sub(r"\s+", "", s) if re.match(r"^(nt|tin|tv)", s) else s
 
 
 def chuan_mon(ten) -> str:
@@ -478,6 +481,8 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     ds["_p"] = ds["Phòng"].map(_gon)
     ds["_km"] = ds["Môn"].map(lambda m: khoa_mon(m) if _gon(m) and _gon(m) != "*" else "*")
     ds["_k"] = ds["Lớp"].map(_khoi)
+    if "_nhom" in ds.columns and ds["_nhom"].fillna("").ne("").any():
+        ds = _chon_cach_in(ds, ma_phach, cot_mon, khoa_cot, diem, ghep_phong, kt)
     ds = ds.drop_duplicates(subset=["_p", "_km", "STT", "Họ và tên", "Lớp"]).reset_index(drop=True)
     for c in ("Nguồn", "Buổi"):
         if c not in ds.columns:
@@ -511,6 +516,7 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     doi_soat = []
     bo_qua: dict = {}
     bo_qua_mon: dict = {}
+    nghi: dict = {}   # khoá học sinh -> {môn: lý do} — điểm thuộc phòng ❌ (có thể lệch dòng)
     for _, r in ma_phach.iterrows():
         pm, nhan = _gon(r["Phòng"]), _gon(r.get("Khối"))
         pd_ = ghep_phong.get(pm)
@@ -576,13 +582,14 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
                 continue
             stt_co = set(g["STT"].astype(int))
             ten_stt = dict(zip(g["STT"].astype(int), g["Họ và tên"]))
-            vang, trong = [], []
+            vang, trong, luot = [], [], []
             for _, h in g.iterrows():
                 stt = int(h["STT"])
                 mh = ten_mon_hien(h["_km"], c) if h["_km"] != "*" else ten_mon_hien(alt[0] if len(alt) == 1 else "", c)
                 if mh not in thu_tu_mon:
                     thu_tu_mon.append(mh)
                 noi_thi.setdefault(h["_hs"], []).append((mh, pm, stt))
+                luot.append((h["_hs"], mh))
                 o = kd["diem"].get(stt)
                 if o is None:
                     gt_ = VANG
@@ -617,6 +624,14 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
                                 f"điểm ở STT {s_} nhưng danh sách chỉ có STT {', '.join(map(str, sorted(stt_co)[:3]))}…"
                                 f"{max(stt_co)} ({len(stt_co)} em) — bài thừa / sai STT / sai phòng."))
             dong["Điểm thừa"], dong["Vắng"] = len(thua), len(vang) + len(trong)
+            if "suy ra" in str(g["Nguồn"].iloc[0]) and (thua or (trong and max(trong) > max(kd["diem"], default=0))):
+                cuoi = [s_ for s_ in trong if s_ > max(kd["diem"], default=0)]
+                kt.append((LOI, f"Phòng {pm} khối {nhan} – {c} (mã {kd['ma']}): STT suy ra từ file tổng hợp có {len(g)} em "
+                                f"nhưng file điểm có bài đến STT {max(kd['diem'], default=0)}"
+                                + (f" (thiếu bài STT {', '.join(map(str, cuoi))} ở cuối)" if cuoi else "")
+                                + " — file tổng hợp KHÁC danh sách đã in (xếp lại phòng / thêm bớt học sinh?) → điểm phòng "
+                                  "này có thể lệch dòng. Dùng danh sách phòng đã in (có STT)."))
+                dong["Trạng thái"] = "❌ Lệch sĩ số"
             for ds_, cach in ((trong, "ô điểm BỎ TRỐNG (theo quy ước = vắng)"), (vang, "ghi Vắng")):
                 if ds_:
                     kt.append((CANH_BAO, f"Phòng {pm} – {c} (mã {kd['ma']}): {len(ds_)} em {cach}: "
@@ -624,8 +639,12 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
                                          + " — đối chiếu biên bản coi thi" + (", tránh sót điểm." if ds_ is trong else ".")))
             if dong["Có điểm"] == 0:
                 kt.append((LOI, f"Phòng {pm} – {c} (mã {kd['ma']}): không có điểm nào — có thể ghép nhầm mã."))
-            dong["Trạng thái"] = ("❌ Lỗi" if thua or dong["Lỗi ô"] or not dong["Có điểm"] else
-                                  "⚠️ Có vắng" if dong["Vắng"] else "✅ Đủ điểm")
+            if not dong["Trạng thái"]:
+                dong["Trạng thái"] = ("❌ Lỗi" if thua or dong["Lỗi ô"] or not dong["Có điểm"] else
+                                      "⚠️ Có vắng" if dong["Vắng"] else "✅ Đủ điểm")
+            if dong["Trạng thái"].startswith("❌") and (thua or dong["Trạng thái"] != "❌ Lỗi"):
+                for x in luot:   # cả phòng có thể lệch dòng -> đánh dấu điểm CHƯA CHẮC
+                    nghi.setdefault(x[0], {})[x[1]] = f"{pm}: {dong['Trạng thái'][2:].lower()}"
             doi_soat.append(dong)
     for nhan_, ps in bo_qua.items():
         kt.append((CANH_BAO, f"Bỏ qua {len(ps)} phòng khối {nhan_} trong file mã phách vì KHÔNG có trong danh sách phòng thi "
@@ -647,7 +666,7 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
         nt = noi_thi.get(k, [])
         dong_hs.append({"Lớp": g["Lớp"], "Họ và tên": g["Họ và tên"], "Mã HS": _gon(g["Mã HS"]) if not k.startswith("t:")
                         else "", "SBD": next((_gon(x) for x in ds.loc[ds["_hs"] == k, "SBD"] if _gon(x)), ""),
-                        "_nt": nt, **ds_mon})
+                        "_nt": nt, "_nghi": nghi.get(k, {}), **ds_mon})
     hs = pd.DataFrame(dong_hs)
     if hs.empty:
         return {"hoc_sinh": pd.DataFrame(columns=["Lớp", "Họ và tên"] + thu_tu_mon + ["Ghi chú"]),
@@ -657,8 +676,10 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     mot_cho = all(len({(p, s_) for _, p, s_ in nt}) <= 1 for nt in hs["_nt"])
     hs["Phòng"] = [" · ".join(dict.fromkeys(p for _, p, _ in nt)) for nt in hs["_nt"]]
     hs["STT"] = [(str(nt[0][2]) if mot_cho and nt else "; ".join(f"{m}: {p}/{s_}" for m, p, s_ in nt)) for nt in hs["_nt"]]
-    hs["Ghi chú"] = [("Vắng " + ", ".join(m for m in mon if r.get(m) == VANG)) if any(r.get(m) == VANG for m in mon) else ""
-                     for _, r in hs.iterrows()]
+    hs["Ghi chú"] = [" · ".join(x for x in (
+        ("Vắng " + ", ".join(m for m in mon if r.get(m) == VANG)) if any(r.get(m) == VANG for m in mon) else "",
+        ("⚠ CHƯA CHẮC " + "; ".join(f"{m} ({ly})" for m, ly in r["_nghi"].items())) if r["_nghi"] else "") if x)
+        for _, r in hs.iterrows()]
     hs = hs.drop(columns="_nt")
     if dshs is not None and not dshs.empty:   # thứ tự & mã học sinh theo DSHS (VD vnEdu)
         hs = _theo_dshs(hs, dshs, mon, kt)
@@ -674,7 +695,8 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
         hs = hs.drop(columns="SBD")
     cot = ["Lớp"] + [c for c in ("Mã HS",) if c in hs.columns] + ["Họ và tên"] \
         + [c for c in ("Ngày sinh", "SBD") if c in hs.columns] + ["Phòng", "STT"] + mon + ["Ghi chú"]
-    hs = hs[cot].rename(columns={"Mã HS": "Mã học sinh", "STT": "STT phòng" if mot_cho else "Phòng / STT theo môn"})
+    hs["_nghi"] = hs["_nghi"].map(lambda x: x if isinstance(x, dict) else {})
+    hs = hs[cot + ["_nghi"]].rename(columns={"Mã HS": "Mã học sinh", "STT": "STT phòng" if mot_cho else "Phòng / STT theo môn"})
     if mot_cho:
         hs["STT phòng"] = pd.to_numeric(hs["STT phòng"], errors="coerce").astype("Int64")
     return {"hoc_sinh": hs, "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": _sap_kt(kt), "mon": mon}
@@ -701,9 +723,132 @@ def ds_tu_mon_lua_chon(kq: dict) -> pd.DataFrame:
     return pd.DataFrame(dong)
 
 
+def doc_tong_hop_phong(data: bytes, ten: str = "") -> tuple[pd.DataFrame, list[tuple]]:
+    """File 📋 Tổng hợp SBD & phòng thi (xuất từ app): mỗi em 1 dòng, mỗi cột = 1 buổi thi ('Môn\nngày\ngiờ'), ô = phòng.
+    KHÔNG có STT trong phòng -> suy ra như danh sách in của app: mỗi (khối, phòng, ngày, giờ) 1 danh sách; 2 môn thi
+    cùng giờ chung phòng in chung 1 trang (từng môn liền nhau theo tên môn); trong mỗi môn theo SBD.
+    -> (danh sách dạng dài Môn · Phòng · STT · Họ và tên · Lớp · SBD · Nguồn · Buổi, cảnh báo)."""
+    cb: list[tuple] = []
+    xl = doc_excel(data, header=None, sheet_name=None, dtype=object)
+    sh = next((k for k in xl if _bo_dau(str(k)).lower().startswith("toan")), next(iter(xl)))
+    raw = xl[sh]
+    dau = next((i for i in range(min(15, len(raw))) if any(_bo_dau(_gon(v)).lower() == "sbd" for v in raw.iloc[i])), None)
+    if dau is None:
+        raise ValueError("Không thấy dòng tiêu đề có cột SBD trong file tổng hợp.")
+    tieu = [str(v) if not (isinstance(v, float) and pd.isna(v)) else "" for v in raw.iloc[dau]]
+    k_ = [_bo_dau(_gon(t)).lower() for t in tieu]
+    c_sbd = k_.index("sbd")
+    c_ten = next(j for j, t in enumerate(k_) if t in ("ho va ten", "ho ten"))
+    c_lop = next(j for j, t in enumerate(k_) if t.startswith("lop"))
+    cot = []
+    for j, t in enumerate(tieu):
+        if j in (c_sbd, c_ten, c_lop) or not t.strip() or k_[j] in ("stt", "khoi", "tt"):
+            continue
+        p_ = [x.strip() for x in re.split(r"\n", t) if x.strip()]
+        cot.append((j, p_[0], p_[1] if len(p_) > 1 else "", p_[2] if len(p_) > 2 else ""))
+    dong = []
+    for _, r in raw.iloc[dau + 1:].iterrows():
+        t, lop, sbd = _gon(r.iloc[c_ten]), _gon(r.iloc[c_lop]), _gon(r.iloc[c_sbd])
+        if not t or _khoi(lop) is None:
+            continue
+        for j, m, ng, gio in cot:
+            ph = _gon(r.iloc[j])
+            if ph and not re.fullmatch(r"[/\-—–\s]+", ph):
+                dong.append({"Môn": m, "Phòng": ph, "Họ và tên": t, "Lớp": lop, "SBD": sbd, "Ngày": ng, "Giờ": gio,
+                             "_k": _khoi(lop)})
+    L = pd.DataFrame(dong)
+    if L.empty:
+        raise ValueError("File tổng hợp không có học sinh nào có phòng thi.")
+    out = []
+    for (k, ph, ng, gio), g in L.groupby(["_k", "Phòng", "Ngày", "Giờ"], sort=False):
+        mons = sorted(g["Môn"].unique(), key=str)
+        nhom = f"{k}|{ph}|{ng}|{gio}" if len(mons) > 1 else ""
+        # 2+ môn cùng giờ cùng phòng: app có thể in RIÊNG từng môn hoặc CHUNG 1 trang -> lưu cả 3 cách, ghép() chọn
+        # cách khớp với file điểm
+        rieng, chung, nguoc = {}, {}, {}
+        for m in mons:
+            for stt, i in enumerate(g[g["Môn"] == m].sort_values("SBD", key=lambda x: x.map(str)).index, 1):
+                rieng[i] = stt
+        for thu_tu, dich in ((mons, chung), (mons[::-1], nguoc)):
+            n_ = 0
+            for m in thu_tu:
+                for i in g[g["Môn"] == m].sort_values("SBD", key=lambda x: x.map(str)).index:
+                    n_ += 1
+                    dich[i] = n_
+        for i, h in g.iterrows():
+            out.append({"Môn": h["Môn"], "Phòng": ph, "STT": rieng[i], "Họ và tên": h["Họ và tên"], "Lớp": h["Lớp"],
+                        "SBD": h["SBD"], "Mã HS": "", "Nguồn": "File tổng hợp (STT suy ra)", "Buổi": f"{ng} {gio}",
+                        "_nhom": nhom, "_stt_chung": chung.get(i), "_stt_nguoc": nguoc.get(i)})
+    out = pd.DataFrame(out)
+    # 1 môn cùng phòng cùng khối ở 2 giờ khác nhau trong 1 ngày -> app in chung 1 trang, không suy được STT
+    x = L.groupby(["_k", "Phòng", "Ngày", "Môn"])["Giờ"].nunique()
+    for (k, ph, ng, m), n in x[x > 1].items():
+        cb.append((LOI, f"File tổng hợp: phòng {ph} khối {k} môn {m} ngày {ng} có {n} giờ thi — không suy ra được STT "
+                        "như danh sách in; dùng danh sách phòng có STT."))
+    cb.append((LUU_Y, f"File tổng hợp: {L['SBD'].nunique()} học sinh · {len(out)} lượt thi · STT trong phòng do app SUY "
+                      "RA theo SBD (như danh sách in) — phòng nào sĩ số khác số bài trong file điểm sẽ báo ❌."))
+    return out, cb
+
+
+def _chon_cach_in(ds, ma_phach, cot_mon, khoa_cot, diem, ghep_phong, kt) -> pd.DataFrame:
+    """Nhóm 2+ môn cùng giờ cùng phòng (file tổng hợp): thử in RIÊNG / CHUNG (2 thứ tự môn), giữ cách mà mọi STT có điểm
+    trong file điểm đều có học sinh (và STT cuối khớp nhất)."""
+    ds = ds.copy()
+    nguoc_phong: dict = {}
+    for pm, pd_ in ghep_phong.items():
+        if pd_:
+            nguoc_phong.setdefault(pd_, []).append(pm)
+    for nh, g in ds[ds["_nhom"].fillna("") != ""].groupby("_nhom"):
+        k = int(g["_k"].iloc[0]) if pd.notna(g["_k"].iloc[0]) else None
+        p_ds = g["_p"].iloc[0]
+        ma_mon: dict = {}
+        for _, r in ma_phach[ma_phach["Phòng"].map(_gon).isin(nguoc_phong.get(p_ds, []))].iterrows():
+            if not khoi_hop_le(r.get("Khối"), k):
+                continue
+            for c in cot_mon:
+                v = _gon(r.get(c))
+                if v and chuan_ma(v) in diem:
+                    for km in khoa_cot[c]:
+                        ma_mon[km] = diem[chuan_ma(v)]
+        diem_cach = {}
+        for cach, cot in (("in riêng từng môn", "STT"), ("in chung 1 trang", "_stt_chung"), ("in chung (thứ tự ngược)", "_stt_nguoc")):
+            hop, khop_cuoi = True, 0
+            for km, x in g.groupby("_km"):
+                kd = ma_mon.get(km)
+                if kd is None or not kd["diem"]:
+                    continue
+                co = set(x[cot].astype(int))
+                if not set(kd["diem"]) <= co:
+                    hop = False
+                    break
+                khop_cuoi += int(max(kd["diem"]) == max(co))
+            if hop:
+                diem_cach[cach] = (khop_cuoi, cot)
+        ten = f"phòng {p_ds} khối {k} ngày {nh.split('|')[2]} {nh.split('|')[3]} ({', '.join(dict.fromkeys(g['Môn']))})"
+        if not diem_cach:
+            kt.append((LOI, f"File tổng hợp — {ten}: không cách in nào (riêng / chung) khớp STT trong file điểm → danh sách "
+                            "khác bản đã in."))
+            continue
+        tot = max(diem_cach.values())[0]
+        chon = [c for c, v in diem_cach.items() if v[0] == tot]
+        cac_stt = {tuple(g[diem_cach[c][1]].astype(int)) for c in chon}
+        if len(cac_stt) > 1:
+            kt.append((LOI, f"File tổng hợp — {ten}: không xác định được danh sách in riêng hay chung trang ("
+                            + " / ".join(chon) + " đều khớp file điểm) → dùng danh sách phòng đã in (có STT)."))
+            continue
+        cot = diem_cach[chon[0]][1]
+        ds.loc[g.index, "STT"] = g[cot].astype(int).values
+        ds.loc[g.index, "Buổi"] = g["Buổi"] + f" · {chon[0]}"
+        if cot != "STT":
+            kt.append((LUU_Y, f"File tổng hợp — {ten}: {chon[0]} (theo STT trong file điểm)."))
+    return ds
+
+
 def _hang_nguon(nguon: str, km: str) -> int:
     """Thứ tự ưu tiên khi 1 (khối, phòng, môn) có ở nhiều nguồn: danh sách riêng của môn trước."""
     n = _bo_dau(nguon).lower()
+    if "tong hop" in n:   # STT suy ra -> ưu tiên thấp nhất
+        return 6
     if n.startswith("file"):
         return 0 if km != "*" else 5
     if "lua chon" in n:
@@ -858,7 +1003,11 @@ def xuat_excel(kq: dict, ten_truong: str = "", ky_thi: str = "") -> bytes:
     vang_nen = PatternFill("solid", fgColor="FEF3C7")
     mon = kq["mon"]
 
+    do_nen = PatternFill("solid", fgColor="FECACA")
+
     def bang(ws, df, tieu, dong_dau=4, rong=None):
+        nghi_ = df["_nghi"].tolist() if "_nghi" in df.columns else None
+        df = df.drop(columns=["_nghi"], errors="ignore")
         ws["A1"] = ten_truong
         ws["A1"].font = Font(bold=True, size=11)
         ws["A2"] = tieu
@@ -877,6 +1026,8 @@ def xuat_excel(kq: dict, ten_truong: str = "", ky_thi: str = "") -> bytes:
                         o.number_format = "0.0#"
                     elif v == VANG:
                         o.fill = vang_nen
+                    if nghi_ and df.columns[j - 1] in (nghi_[i - dong_dau - 1] or {}):
+                        o.fill = do_nen
         for j, c in enumerate(df.columns, 1):
             w = (rong or {}).get(c) or max([len(str(c))] + [len(str(x)) for x in df[c].head(300)]) + 2
             ws.column_dimensions[get_column_letter(j)].width = min(max(w, 6), 70)
