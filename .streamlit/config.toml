@@ -1,10 +1,31 @@
+# Giao diện kiểu Apple — 2 chế độ Sáng / Tối (người dùng chọn ở ⋮ → Settings → Choose app theme)
 [theme]
-base = "light"
-primaryColor = "#0EA5E9"
-backgroundColor = "#F3F8FD"
-secondaryBackgroundColor = "#EEF5FB"
-textColor = "#0F2537"
 font = "sans serif"
+baseRadius = "12px"
+buttonRadius = "12px"
+showWidgetBorder = true
+
+[theme.light]
+primaryColor = "#0071E3"
+backgroundColor = "#F5F5F7"
+secondaryBackgroundColor = "#EDEDF2"
+textColor = "#1D1D1F"
+borderColor = "#D9D9DE"
+dataframeHeaderBackgroundColor = "#F2F2F7"
+
+[theme.dark]
+primaryColor = "#0A84FF"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#1C1C1E"
+textColor = "#F5F5F7"
+borderColor = "#3A3A3C"
+dataframeHeaderBackgroundColor = "#2C2C2E"
+
+[theme.light.sidebar]
+backgroundColor = "#FBFBFD"
+
+[theme.dark.sidebar]
+backgroundColor = "#0E0E10"
 
 [browser]
 gatherUsageStats = false
