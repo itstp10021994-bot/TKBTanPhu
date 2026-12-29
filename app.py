@@ -34,7 +34,7 @@ import sys
 # Streamlit Cloud cập nhật code mới nhưng có thể giữ module cũ trong bộ nhớ (app.py mới gọi hàm
 # chưa có trong module cũ -> AttributeError). Nạp lại module nội bộ khi file nguồn đã đổi.
 _MODULE_NOI_BO = ("storage", "phien_ban", "auth", "teams", "scheduler", "exports", "phan_cong", "chan_doan",
-                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "ghep_diem", "vnedu_ck", "sample_data")
+                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "ghep_diem", "vnedu_ck")
 for _ten in _MODULE_NOI_BO:
     _m = sys.modules.get(_ten)
     try:
@@ -49,14 +49,13 @@ from models import (
 )
 from scheduler import solve_timetable, SchedulerError
 from exports import (
-    df_to_excel_bytes, timetable_to_pdf_bytes, exam_rooms_to_excel_bytes,
-    exam_rooms_to_pdf_bytes, substitution_to_pdf_bytes,
+    df_to_excel_bytes, timetable_to_pdf_bytes, substitution_to_pdf_bytes,
 )
 import auth
 import phien_ban
 import phan_cong as pcg
 import chan_doan as cdg
-from phan_cong import MON_CHUAN, ten_mon_chuan  # noqa: F401
+from phan_cong import ten_mon_chuan  # noqa: F401
 import exam_rooms as er
 import exam_tn as tn
 import exam_lop as el
@@ -2138,32 +2137,6 @@ def tao_bang_gio_tu_dong(
     return out
 
 
-def ve_so_do_cho_ngoi_html(hang_ghe: list[list]) -> str:
-    """hang_ghe: list các hàng ghế, mỗi hàng là list ô (dict hs hoặc None).
-    Trả về chuỗi HTML vẽ sơ đồ lớp học — bảng/bục giảng ở trên cùng, các
-    hàng bàn xếp dần xuống dưới."""
-    hang_html = []
-    for hang in hang_ghe:
-        o_html = []
-        for o in hang:
-            if o is None:
-                o_html.append('<div class="seat empty"></div>')
-            else:
-                # Sơ đồ chỗ ngồi chỉ hiện SỐ BÁO DANH (không hiện tên học sinh)
-                o_html.append(
-                    f'<div class="seat filled">'
-                    f'<div class="seat-sbd">{html.escape(str(o["sbd"]))}</div>'
-                    f'</div>'
-                )
-        hang_html.append(f'<div class="seat-row">{"".join(o_html)}</div>')
-    return (
-        '<div class="seating-chart">'
-        '<div class="board-label">BẢNG / BỤC GIẢNG</div>'
-        + "".join(hang_html) +
-        '</div>'
-    )
-
-
 def ve_so_do_tn_html(trang_phong: dict, so_cot: int, hien_ten: bool = False) -> str:
     """Sơ đồ chỗ ngồi 1 phòng thi tốt nghiệp (theo SBD) — mỗi ô CHỈ ghi số báo danh."""
     hang_html = []
@@ -3085,7 +3058,6 @@ def quan_ly_tai_khoan():
                     ss["_tk_thong_bao"] = [f"✅ Đã lưu phân quyền cho {len(moi)} email."]
                     ss.pop("editor_email_quyen", None)
                     st.rerun()
-
 
 
 # ---- Ghi nhớ đăng nhập (cookie có chữ ký) — không phải nhập mã lại khi tải lại trang ----
@@ -4135,26 +4107,6 @@ def hinh_thuc_buoi_thi(r) -> str:
     if n_lop and pd.notna(so) and int(so) < n_lop:
         return "Môn lựa chọn"
     return "Tại lớp"
-
-
-def mon_thi_tu_lich(lich: pd.DataFrame, ds_lop: list[str]) -> pd.DataFrame:
-    """Các buổi thi MÔN LỰA CHỌN trong lịch -> bảng Môn thi của tab 📚 (môn chuẩn, lớp áp dụng theo khối, ngày, ca =
-    buổi + giờ có mặt để 2 buổi khác giờ không bị báo trùng)."""
-    dong = []
-    for _, r in lich.iterrows():
-        if hinh_thuc_buoi_thi(r) != "Môn lựa chọn":
-            continue
-        ds_k = lk.tach_khoi(str(r["Khối thi"]).replace("Toàn trường", "T.Tr").replace("THCS (6–9)", "THCS")
-                            .replace("THPT (10–12)", "THPT"))
-        m = re.search(r"\d{1,2}/\d{1,2}/\d{4}", str(r["Ngày"]))
-        for k in ds_k:   # môn lựa chọn thi CHUNG TRONG TỪNG KHỐI: mỗi khối 1 dòng (phòng, danh sách riêng)
-            lop_k = [l for l in pcg.thu_tu_lop(ds_lop) if el.khoi_cua(l) == k]
-            if not lop_k:
-                continue
-            dong.append({"Môn thi": str(r["Môn"]).strip(), "Lớp áp dụng (không bắt buộc)": ", ".join(lop_k),
-                         "Ngày thi": m.group(0) if m else str(r["Ngày"]), "Ca thi": f"{r['Buổi']} {r['Có mặt']}".strip(),
-                         "Chế độ xếp": "Trộn theo khối (xáo giữa các lớp)"})
-    return pd.DataFrame(dong, columns=EXAM_SUBJECT_COLUMNS)
 
 
 def ke_hoach_tu_lich(lich: pd.DataFrame) -> pd.DataFrame:
@@ -6533,7 +6485,6 @@ def _gd_tab_vnedu(kq: dict | None, n_loi: int):
             st.dataframe(xem, hide_index=True, width="stretch", height=min(35 * (len(xem) + 1) + 3, 520))
         st.download_button("📥 Tải báo cáo điền điểm (Excel)", _luoi(excel_nhieu_sheet, {"Bao cao": bc}),
                            "Bao_cao_dien_diem_CK.xlsx", xlsx, key="ck_tai_bc", on_click="ignore")
-
 
 
 if module == "📅 Xếp Thời Khoá Biểu":

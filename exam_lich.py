@@ -129,11 +129,6 @@ def lich_theo_khoi(lich: pd.DataFrame, khoi: int) -> pd.DataFrame:
     return lich[m].reset_index(drop=True)
 
 
-def ca_thi(r) -> str:
-    """Khoá 'ca' để phân công coi thi: ngày + giờ có mặt (2 buổi thi khác giờ trong cùng buổi là 2 ca)."""
-    return f"{_o(r.get('Buổi'))} {_o(r.get('Có mặt')) or _o(r.get('Bắt đầu'))}".strip()
-
-
 def chong_gio(a, b) -> bool:
     """2 buổi thi cùng ngày có chồng giờ (từ có mặt đến kết thúc) không."""
     if _o(a.get("Ngày")) != _o(b.get("Ngày")):
@@ -506,36 +501,6 @@ def khoang_ngay(v) -> list:
         return [d] if d else []
     a, b, th, nam = map(int, m.groups())
     return [_dt.date(nam, th, x) for x in range(a, b + 1)]
-
-
-def tach_ghi_chu(text: str) -> list[tuple[str, list[int], str]]:
-    """'K.10+lớp 12C1 tiết 3.4.5 học bình thường' -> [(phạm vi, [3, 4, 5], 'học bình thường')]."""
-    s = _o(text)
-    ms = list(re.finditer(r"[Tt]iết\s*((?:\d\s*[,.]?\s*)+)", s))
-    ra = []
-    for i, m in enumerate(ms):
-        pham_vi = s[(ms[i - 1].end() if i else 0):m.start()]
-        if i:   # phạm vi là phần sau câu trước (sau dấu chấm / phẩy cuối)
-            pham_vi = re.split(r"[.;]\s", pham_vi)[-1] if re.search(r"[.;]\s", pham_vi) else ""
-        viec = s[m.end():(ms[i + 1].start() if i + 1 < len(ms) else len(s))].strip(" .;:,")
-        viec = re.split(r"\.\s", viec)[0].strip(" .")
-        tiet = [int(x) for x in re.findall(r"\d+", m.group(1)) if 1 <= int(x) <= 10]
-        ra.append((pham_vi.strip(" .;:,"), tiet, viec))
-    return ra
-
-
-def ap_dung_cho(pham_vi: str, lop: str, khoi: int, khoi_buoi: list[int]) -> bool:
-    """Phạm vi ghi chú ('K.10+lớp 12C1', 'K.THCS, K11 và lớp 10A5', '') có áp cho lớp này không."""
-    pv = _o(pham_vi)
-    if not pv:
-        return khoi in khoi_buoi
-    lop_ds = re.findall(r"(\d{1,2}[A-Za-z]\d{1,2}|\d{1,2}\.\d{1,2})", pv)
-    if any(tn.khoa(l) == tn.khoa(lop) for l in lop_ds):
-        return True
-    con = pv
-    for l in lop_ds:
-        con = con.replace(l, " ")
-    return khoi in tach_khoi(con)
 
 
 def anh_tu_pdf(pdf: bytes, ten_lop: list[str], dinh_dang: str = "PNG", dpi: int = 150) -> tuple[bytes, str, str]:

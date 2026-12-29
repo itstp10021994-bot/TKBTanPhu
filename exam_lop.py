@@ -210,19 +210,6 @@ def trang_in(kq: dict, mon_tai_lop: dict | list, khoi: int | None = None) -> lis
     return trang
 
 
-def trang_in_chung(kq: dict) -> list[dict]:
-    """Trang in phòng thi CHUNG toàn khối (VD Toán, Ngữ văn khối 9)."""
-    hs, ph = kq["hoc_sinh"], kq.get("phong_chung")
-    if ph is None or ph.empty:
-        return []
-    trang = []
-    for _, p_ in ph.iterrows():
-        mon = [m for m in str(p_["Môn"]).split(", ") if m]
-        dong = [(h["SBD"], h["Họ và tên"], h["Lớp"], set(mon)) for _, h in hs[hs["Phòng chung"] == p_["Phòng"]].iterrows()]
-        trang.append({"phong": p_["Phòng"], "mon": mon, "hs": dong, "khoi": int(p_["Khối"])})
-    return trang
-
-
 def xuat_excel(kq: dict) -> bytes:
     """Excel tổng hợp: sheet Phòng (danh sách phòng), sheet Học sinh (SBD, phòng)."""
     import io

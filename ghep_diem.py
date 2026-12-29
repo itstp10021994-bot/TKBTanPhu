@@ -63,10 +63,6 @@ def chuan_mon(ten) -> str:
     return s
 
 
-def _khoa_mon(ten) -> str:
-    return _bo_dau(chuan_mon(ten)).lower()
-
-
 def _khoi(lop) -> int | None:
     m = re.match(r"\s*(\d{1,2})", str(lop or ""))
     return int(m.group(1)) if m else None
@@ -1391,7 +1387,6 @@ def xuat_diem_chuan(mp: pd.DataFrame | None, diem: dict | None = None, so_dong: 
 def tu_kiem_tra(kq: dict, diem: dict, ma_phach: pd.DataFrame) -> dict:
     """-> {"tong": {chỉ số}, "hang_muc": DataFrame(Hạng mục · Kết quả · Chi tiết · Trạng thái), "bat_thuong": DataFrame,
            "phong_mon": DataFrame (sĩ số, số bài, TB…), "diem_dai": DataFrame (Môn · Khối · Phòng · Điểm) cho biểu đồ}."""
-    import statistics as tk_
     hs = kq["hoc_sinh"]
     mon = kq["mon"]
     cot_ma = "Mã học sinh" if "Mã học sinh" in hs.columns else None
