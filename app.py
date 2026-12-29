@@ -5699,24 +5699,20 @@ def _gd_dshs_app() -> pd.DataFrame | None:
 
 def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
     """Danh sách phòng thi DẠNG DÀI (Môn · Phòng · STT · Họ và tên · Lớp · SBD · Mã HS) để ghép điểm: kết quả xếp
-    phòng trong app (Toán – Văn, thi tại lớp, môn lựa chọn) hoặc file tải lên."""
+    phòng trong app (Toán – Văn, môn lựa chọn — KHÔNG gồm thi tại lớp) hoặc file tải lên."""
     ss = st.session_state
-    cot = ["Môn", "Phòng", "STT", "Họ và tên", "Lớp", "SBD", "Mã HS"]
+    cot = ["Môn", "Phòng", "STT", "Họ và tên", "Lớp", "SBD", "Mã HS", "Nguồn", "Buổi"]
     nguon: dict = {}
     for k, v in (ss.get("tv_kq") or {}).items():   # Toán – Văn thi chung khối: mỗi em thi mọi môn của nhóm
         if v and not v["kq"]["hoc_sinh"].empty:
             h = v["kq"]["hoc_sinh"]
             nguon[f"tv:{k}"] = (f"🔀 Toán – Văn khối {k} ({len(v['kq']['phong'])} phòng)",
-                                pd.concat([h.assign(Môn=m) for m in v["mon"]], ignore_index=True))
-    tl, mon_tl = ss.get("tl_kq"), {int(k): v for k, v in (ss.get("tl_kq_mon") or {}).items()}
-    if isinstance(tl, dict) and not tl["hoc_sinh"].empty and mon_tl:   # thi tại lớp: mỗi khối các môn theo kế hoạch
-        h = tl["hoc_sinh"]
-        h = pd.concat([h[h["Khối"] == k].assign(Môn=m) for k, ms in mon_tl.items() for m in ms], ignore_index=True)
-        if not h.empty:
-            nguon["tl"] = (f"🏫 Thi tại lớp ({h['Phòng'].nunique()} phòng)", h)
+                                pd.concat([h.assign(Môn=m) for m in v["mon"]], ignore_index=True)
+                                .assign(Nguồn=f"Toán – Văn khối {k}"))
+    # thi tại lớp KHÔNG ghép điểm theo mã phách (không lấy nguồn này)
     lc = ss.get("lcl_kq")
     if isinstance(lc, dict) and not lc["hoc_sinh"].empty:   # môn lựa chọn: mỗi (môn, phòng) 1 danh sách
-        nguon["lc"] = (f"📚 Môn lựa chọn ({lc['phong'].shape[0]} phòng)", lc["hoc_sinh"])
+        nguon["lc"] = (f"📚 Môn lựa chọn ({lc['phong']['Phòng'].nunique()} phòng)", gd.ds_tu_mon_lua_chon(lc))   # STT như trang in
     lua = list(nguon) + ["file"]
     ten = {**{k: v[0] for k, v in nguon.items()}, "file": "📤 Tải file danh sách phòng thi (Excel)"}
     if ss.get("gd_nguon") and not set(ss.gd_nguon) <= set(lua):
@@ -5744,12 +5740,12 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
             except Exception as e:  # noqa: BLE001
                 st.error(f"Không đọc được file danh sách phòng: {e}")
         if isinstance(ss.get("gd_ds_file"), pd.DataFrame):
-            phan.append(ss.gd_ds_file.reindex(columns=cot))
+            phan.append(ss.gd_ds_file.reindex(columns=cot).assign(Nguồn="File danh sách phòng"))
     if not phan:
         return pd.DataFrame(columns=cot), ""
     ds = pd.concat(phan, ignore_index=True)
     ds["Phòng"] = ds["Phòng"].map(gd._gon)
-    for c in ("Môn", "SBD", "Mã HS", "Họ và tên", "Lớp"):
+    for c in ("Môn", "SBD", "Mã HS", "Họ và tên", "Lớp", "Nguồn", "Buổi"):
         ds[c] = ds[c].map(gd._gon)
     ds["STT"] = pd.to_numeric(ds["STT"], errors="coerce").astype("Int64")
     return ds, " + ".join(ten[x].split(" (")[0] for x in chon)
