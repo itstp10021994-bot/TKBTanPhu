@@ -487,7 +487,10 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
             ["Lớp", "_k"], key=lambda s: s if s.name == "_k" else s.map(_khoa_lop)).drop(columns="_k").reset_index(drop=True)
     if "Mã HS" in hs.columns and not hs["Mã HS"].map(_gon).ne("").any():
         hs = hs.drop(columns="Mã HS")
-    cot = ["Lớp"] + [c for c in ("Mã HS",) if c in hs.columns] + ["Họ và tên"] + [c for c in ("SBD",) if c in hs.columns] \
+    if "Ngày sinh" in hs.columns and not hs["Ngày sinh"].map(_gon).ne("").any():
+        hs = hs.drop(columns="Ngày sinh")
+    cot = ["Lớp"] + [c for c in ("Mã HS",) if c in hs.columns] + ["Họ và tên"] \
+        + [c for c in ("Ngày sinh", "SBD") if c in hs.columns] \
         + ["Phòng", "STT"] + mon + ["Ghi chú"]
     hs = hs[cot].rename(columns={"Mã HS": "Mã học sinh", "STT": "STT phòng"})
     hs["STT phòng"] = pd.to_numeric(hs["STT phòng"], errors="coerce").astype("Int64")
@@ -541,6 +544,9 @@ def doc_dshs(data: bytes, ten: str) -> tuple[pd.DataFrame, list[str]]:
             ns = r.iloc[c_ns] if c_ns is not None else ""
             if hasattr(ns, "strftime"):
                 ns = ns.strftime("%d/%m/%Y")
+            elif re.fullmatch(r"\d{4}-\d{2}-\d{2}( 00:00:00)?", _gon(ns)):
+                y_, m_, d_ = _gon(ns)[:10].split("-")
+                ns = f"{d_}/{m_}/{y_}"
             dong.append({"Lớp": lop, "Mã HS": _gon(r.iloc[c_ma]) if c_ma is not None else "", "Họ và tên": t,
                          "Ngày sinh": _gon(ns)})
         if len(dong) == n0:
@@ -578,8 +584,11 @@ def _theo_dshs(hs: pd.DataFrame, dshs: pd.DataFrame, mon: list[str], kt: list) -
                 mo_ho.update(ung)
                 hs.at[j, "Ghi chú"] = ((_gon(hs.at[j, "Ghi chú"]) + " · ") if _gon(hs.at[j, "Ghi chú"]) else "") \
                     + "Trùng tên trong lớp — chưa xác định mã"
+                ai = "; ".join(f"mã {d.at[u, 'Mã HS'] or '?'}"
+                               + (f", sinh {d.at[u, 'Ngày sinh']}" if "Ngày sinh" in d.columns and d.at[u, "Ngày sinh"] else "")
+                               for u in ung)
                 kt.append((LOI, f"{r['Họ và tên']} ({r['Lớp']}, phòng {r['Phòng']}, STT {r['STT']}): DSHS có {len(ung)} em "
-                                "cùng tên trong lớp — không xác định được mã học sinh (dùng danh sách phòng có cột Mã HS)."))
+                                f"cùng tên trong lớp ({ai}) — không xác định được em nào (dùng danh sách phòng có cột Mã HS)."))
             else:
                 kt.append((LOI, f"{r['Họ và tên']} ({r['Lớp']}, phòng {r['Phòng']}, STT {r['STT']}): KHÔNG có trong DSHS "
                                 "— kiểm tra họ tên / lớp."))
@@ -595,10 +604,13 @@ def _theo_dshs(hs: pd.DataFrame, dshs: pd.DataFrame, mon: list[str], kt: list) -
     hs["Mã HS"] = [d.at[i, "Mã HS"] if i is not None else (_gon(hs.at[j, "Mã HS"]) if "Mã HS" in hs.columns else "")
                    for j, i in zip(hs.index, vi_tri)]
     hs["Lớp"] = [d.at[i, "Lớp"] if i is not None else hs.at[j, "Lớp"] for j, i in zip(hs.index, vi_tri)]
+    if "Ngày sinh" in d.columns:   # để phân biệt học sinh trùng tên
+        hs["Ngày sinh"] = [d.at[i, "Ngày sinh"] if i is not None else "" for i in vi_tri]
     lop_thi = {_k_lop(l_) for l_ in hs["Lớp"]}
     thieu = [i for i in range(len(d)) if i not in da and i not in mo_ho and _k_lop(d.at[i, "Lớp"]) in lop_thi]
     if thieu:
         them = pd.DataFrame([{"Lớp": d.at[i, "Lớp"], "Mã HS": d.at[i, "Mã HS"], "Họ và tên": d.at[i, "Họ và tên"],
+                              **({"Ngày sinh": d.at[i, "Ngày sinh"]} if "Ngày sinh" in d.columns else {}),
                               "Ghi chú": "Không có trong danh sách phòng thi", "_tt": i, **{m: None for m in mon}}
                              for i in thieu])
         hs = pd.concat([hs, them], ignore_index=True)
