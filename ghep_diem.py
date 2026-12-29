@@ -479,10 +479,11 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     ds["_km"] = ds["Môn"].map(lambda m: khoa_mon(m) if _gon(m) and _gon(m) != "*" else "*")
     ds["_k"] = ds["Lớp"].map(_khoi)
     ds = ds.drop_duplicates(subset=["_p", "_km", "STT", "Họ và tên", "Lớp"]).reset_index(drop=True)
-    trung = ds[ds["STT"].notna() & ds.duplicated(subset=["_p", "_km", "_k", "STT"], keep=False)]
-    for (p, km, _), g in trung.groupby(["_p", "_km", "STT"]):
-        kt.append((LOI, f"Danh sách phòng {p} môn {ten_mon_hien(km, km)}: STT {g['STT'].iloc[0]} có {len(g)} học sinh "
-                        f"({', '.join(g['Họ và tên'])}) — 2 danh sách khác nhau cho cùng phòng?"))
+    for c in ("Nguồn", "Buổi"):
+        if c not in ds.columns:
+            ds[c] = "File danh sách phòng" if c == "Nguồn" else ""
+        ds[c] = ds[c].map(_gon)
+    ds["_hang"] = [_hang_nguon(n_, km) for n_, km in zip(ds["Nguồn"], ds["_km"])]
     if ds["STT"].isna().any():
         for p in sorted(set(ds.loc[ds["STT"].isna(), "_p"])):
             kt.append((LOI, f"Danh sách phòng {p}: có học sinh chưa có STT."))
@@ -524,6 +525,31 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
             g = ds[(ds["_p"] == pd_) & (ds["_km"].isin(alt) | (ds["_km"] == "*"))
                    & ds["_k"].map(lambda k: khoi_hop_le(nhan, k))]
             g = g[g["STT"].notna()].sort_values("STT")
+            dung_ds.update(g.index)
+            if g["Nguồn"].nunique() > 1:   # cùng (khối, phòng, môn) có ở nhiều nguồn -> dùng danh sách RIÊNG của môn
+                tom = {n_: len(x) for n_, x in g.groupby("Nguồn", sort=False)}
+                tot = g.loc[g["_hang"] == g["_hang"].min(), "Nguồn"].iloc[0]
+                g = g[g["Nguồn"] == tot]
+                so_bai = f" · file điểm: {len(kd['diem'])} bài, STT tối đa {max(kd['diem'])}" if kd and kd["diem"] else ""
+                kt.append((CANH_BAO, f"Phòng {pm} khối {nhan} – {c}: có {len(tom)} danh sách ("
+                                     + "; ".join(f"{n_}: {x} em" for n_, x in tom.items())
+                                     + f"){so_bai} → dùng danh sách {tot} ({len(g)} em). Nếu sai: bỏ chọn nguồn kia ở bước ①."))
+            if g["Buổi"].nunique() > 1:
+                kt.append((LOI, f"Phòng {pm} khối {nhan} – {c} (mã {v}): nguồn {g['Nguồn'].iloc[0]} có {g['Buổi'].nunique()} "
+                                "buổi thi môn này cùng phòng (" + "; ".join(f"{b_ or '?'}: {len(x)} em" for b_, x in g.groupby("Buổi"))
+                                + ") nhưng mã phách chỉ có 1 mã — không biết điểm thuộc buổi nào. Tách mã phách theo buổi "
+                                "hoặc dùng file danh sách phòng."))
+                doi_soat.append({"Khối": nhan, "Phòng": pm, "Môn": c, "Mã phách": v, "Sĩ số": len(g),
+                                 "Trạng thái": "❌ Nhiều buổi"})
+                continue
+            trung = g[g.duplicated("STT", keep=False)]
+            if len(trung):
+                for s_, x in trung.groupby("STT"):
+                    kt.append((LOI, f"Danh sách phòng {pd_} khối {nhan} – {c} ({x['Nguồn'].iloc[0]}): STT {s_} có {len(x)} "
+                                    f"học sinh ({', '.join(x['Họ và tên'])}) — danh sách bị trùng STT."))
+                doi_soat.append({"Khối": nhan, "Phòng": pm, "Môn": c, "Mã phách": v, "Sĩ số": len(g),
+                                 "Trạng thái": "❌ Trùng STT"})
+                continue
             dong = {"Khối": nhan, "Phòng": pm, "Môn": c, "Mã phách": v, "Sĩ số": len(g), "Có điểm": 0, "Vắng": 0,
                     "Điểm thừa": 0, "Lỗi ô": 0, "Trạng thái": ""}
             if g.empty:
@@ -538,7 +564,6 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
                     dong["Trạng thái"] = "— Chưa có điểm & danh sách"
                 doi_soat.append(dong)
                 continue
-            dung_ds.update(g.index)
             if kd is None:
                 kt.append((LOI, f"File điểm: chưa có cột mã {v} (phòng {pm} khối {nhan}, môn {c}, {len(g)} em) — cả phòng "
                                 "chưa có điểm môn này."))
@@ -640,6 +665,41 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     if mot_cho:
         hs["STT phòng"] = pd.to_numeric(hs["STT phòng"], errors="coerce").astype("Int64")
     return {"hoc_sinh": hs, "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": _sap_kt(kt), "mon": mon}
+
+
+def ds_tu_mon_lua_chon(kq: dict) -> pd.DataFrame:
+    """Danh sách phòng môn lựa chọn với STT ĐÚNG NHƯ TRANG IN (exam_lop.trang_in_lc): mỗi trang = (khối, phòng, ngày,
+    các môn của dòng phòng) — các nhóm / ca cùng phòng cùng ngày in chung 1 trang, STT chạy liên tục trên trang."""
+    ph, hs = kq["phong"], kq["hoc_sinh"]
+    dong, da = [], set()
+    for _, p in ph.iterrows():
+        mons_ = [m.strip() for m in str(p["Môn"]).split(" + ")]
+        h_ = hs[(hs["Khối"] == p["Khối"]) & (hs["Môn"].isin(mons_)) & (hs["Phòng"] == p["Phòng"])
+                & (hs["Ngày"] == p["Ngày"])]
+        khoa = (p["Khối"], p["Phòng"], p["Ngày"], tuple(mons_))
+        if khoa in da:   # nhiều dòng phòng ra cùng 1 trang in
+            continue
+        da.add(khoa)
+        for stt, (_, h) in enumerate(h_.iterrows(), 1):
+            dong.append({"Môn": h["Môn"], "Phòng": h["Phòng"], "STT": stt, "Họ và tên": h["Họ và tên"], "Lớp": h["Lớp"],
+                         "SBD": h.get("SBD", ""), "Mã HS": h.get("Mã HS", ""), "Nguồn": "Môn lựa chọn",
+                         "Buổi": " ".join(_gon(x) for x in (p.get("Ngày"),) if _gon(x)) + f" · trang {p['Phòng']} — "
+                                 + " + ".join(mons_)})
+    return pd.DataFrame(dong)
+
+
+def _hang_nguon(nguon: str, km: str) -> int:
+    """Thứ tự ưu tiên khi 1 (khối, phòng, môn) có ở nhiều nguồn: danh sách riêng của môn trước."""
+    n = _bo_dau(nguon).lower()
+    if n.startswith("file"):
+        return 0 if km != "*" else 5
+    if "lua chon" in n:
+        return 1
+    if "toan" in n:
+        return 2
+    if "tai lop" in n:
+        return 3
+    return 4
 
 
 def _sap_kt(kt: list) -> list:
