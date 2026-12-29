@@ -6085,6 +6085,23 @@ def module_ghep_diem():
         c2.download_button("📥 Tải bảng điểm theo lớp", _luoi(gd.xuat_excel, kq, td[0], td[1]),
                            "Diem_theo_lop_ma_phach.xlsx", xlsx, key="gd_tai", type="primary", width="stretch",
                            disabled=not cho_tai, on_click="ignore")
+        with st.expander("📚 Xuất theo MÔN — mỗi môn 1 file toàn trường (VD 1 file Toán cả trường)", expanded=False):
+            st.caption("Mỗi file: sheet Toan truong (mọi lớp, đúng thứ tự lớp – DSHS) + mỗi lớp 1 sheet · cột TT · Lớp · Mã "
+                       "học sinh · Họ và tên · Ngày sinh · SBD · Phòng · STT · Điểm. Có cả em có thi nhưng thiếu điểm "
+                       "(ô tô vàng).")
+            if not cho_tai:
+                st.warning("Còn ❌ lỗi ở bước ④ — sửa trước hoặc tích 'Vẫn tải khi còn lỗi'.")
+            cm_ = st.columns(4)
+            for j_, m_ in enumerate(mon):
+                n_ = int(hs[m_].map(lambda v: not (v is None or (isinstance(v, float) and pd.isna(v)))).sum())
+                slug_ = re.sub(r"[^A-Za-z0-9]+", "_", gd._bo_dau(m_)).strip("_")
+                cm_[j_ % 4].download_button(
+                    f"📥 {m_} ({n_} bài)", _luoi(lambda m_=m_: gd.xuat_theo_mon(kq, td[0], td[1], [m_])[m_][1]),
+                    f"Diem_{slug_}_toan_truong.xlsx", xlsx, key=f"gd_mon_{slug_}", width="stretch",
+                    disabled=not cho_tai, on_click="ignore")
+            st.download_button("📦 Tải tất cả các môn (.zip)", _luoi(gd.zip_theo_mon, kq, td[0], td[1]),
+                               "Diem_theo_mon_toan_truong.zip", "application/zip", key="gd_mon_zip",
+                               disabled=not cho_tai, on_click="ignore")
         th_ = kq.get("thieu")
         with st.expander(f"🕳️ Học sinh CÓ THI nhưng THIẾU ĐIỂM ({0 if th_ is None else len(th_)} lượt)",
                          expanded=bool(th_ is not None and len(th_))):
@@ -6203,6 +6220,26 @@ def module_dien_ck_vnedu():
                     zf.writestr(vnedu_ck.ten_file_ra(ten), r["file"])
             st.download_button("📦 Tải tất cả (.zip)", z.getvalue(), "So_diem_da_dien_CK.zip", "application/zip",
                                key="ck_tai_zip", on_click="ignore")
+        st.markdown("**📚 Xuất theo môn — mỗi môn 1 file toàn trường** (gộp các lớp của mọi khối đã tải lên, mỗi lớp "
+                    "1 sheet, sắp theo khối – lớp):")
+        try:
+            theo_mon = vnedu_ck.gop_theo_mon(kq_all)
+        except Exception as e:  # noqa: BLE001
+            theo_mon = {}
+            st.error(f"Không gộp được theo môn: {e}")
+        cot_m = st.columns(min(len(theo_mon), 4) or 1)
+        for j, (ten_m, (ten_f, du_lieu, lop_ds)) in enumerate(theo_mon.items()):
+            cot_m[j % len(cot_m)].download_button(f"📥 {ten_m} — {len(lop_ds)} lớp", du_lieu, ten_f, xlsx,
+                                                  key=f"ck_mon_{ten_f}", width="stretch", on_click="ignore",
+                                                  help="Lớp: " + ", ".join(lop_ds))
+        if len(theo_mon) > 1:
+            import zipfile
+            zm = io.BytesIO()
+            with zipfile.ZipFile(zm, "w", zipfile.ZIP_DEFLATED) as zf:
+                for ten_f, du_lieu, _ in theo_mon.values():
+                    zf.writestr(ten_f, du_lieu)
+            st.download_button("📦 Tải tất cả các môn (.zip)", zm.getvalue(), "Diem_CK_theo_mon_toan_truong.zip",
+                               "application/zip", key="ck_mon_zip", on_click="ignore")
         loc = st.radio("Xem", ["Cần xem (⚠️ ❌)", "Tất cả"], horizontal=True, key="ck_loc")
         xem = bc if loc == "Tất cả" else bc[~bc["Kết quả"].str.startswith(("✅", "🔁"))]
         if xem.empty:

@@ -318,6 +318,8 @@ def dien_ck(data: bytes, bang: pd.DataFrame, ghi_de: bool = False, ten_file: str
                 dong["Kết quả"] = f"🔁 Ghi đè (điểm cũ {cu})"
             else:
                 dong["Kết quả"] = f"⚠️ Ô CK đã có điểm khác ({cu}) — giữ nguyên"
+            if cach == "mã HS" and b.at[i, "_lop"] != _lop(sh["lop"]):
+                dong["Kết quả"] += f" · ⚠️ bảng điểm ghi lớp {b.at[i, 'Lớp']}"
             if round(d, 1) != d:
                 dong["Kết quả"] += " · ℹ️ điểm có 2 chữ số thập phân"
             bc.append(dong)
@@ -348,3 +350,68 @@ def dien_ck(data: bytes, bang: pd.DataFrame, ghi_de: bool = False, ten_file: str
 def ten_file_ra(ten: str) -> str:
     goc = re.sub(r"\.(xlsx|xls|xlsm)$", "", ten or "so_diem", flags=re.I)
     return f"{goc}_da_dien_CK.xlsx"
+
+
+# ---------------------------------------------------------------------
+# Gộp theo môn: 1 file / môn cho toàn trường (mỗi lớp 1 sheet)
+# ---------------------------------------------------------------------
+def _thu_tu_lop(lop: str):
+    so = [int(x) for x in re.findall(r"\d+", str(lop))]
+    return (so[0] if so else 99, re.sub(r"\d+", "", str(lop)), so[1:] if len(so) > 1 else [])
+
+
+def _chep_sheet(src, dst):
+    from copy import copy
+    for row in src.iter_rows():
+        for o in row:
+            if o.__class__.__name__ == "MergedCell":
+                continue
+            n = dst.cell(o.row, o.column, o.value)
+            if o.has_style:
+                n.font, n.border, n.fill = copy(o.font), copy(o.border), copy(o.fill)
+                n.number_format, n.alignment, n.protection = o.number_format, copy(o.alignment), copy(o.protection)
+    for rg in src.merged_cells.ranges:
+        dst.merge_cells(str(rg))
+    for k, d in src.column_dimensions.items():
+        dst.column_dimensions[k].width = d.width
+        dst.column_dimensions[k].hidden = d.hidden
+    for k, d in src.row_dimensions.items():
+        if d.height:
+            dst.row_dimensions[k].height = d.height
+    dst.sheet_format = copy(src.sheet_format)
+    dst.page_setup.orientation = src.page_setup.orientation
+    dst.freeze_panes = src.freeze_panes
+
+
+def gop_theo_mon(ket_qua: list[tuple[str, dict]]) -> dict:
+    """ket_qua: [(tên file, kết quả dien_ck)] -> {tên môn: (tên file ra, bytes, [lớp])}.
+    Mỗi môn 1 file, mỗi lớp 1 sheet (giữ nguyên tên sheet vnEdu), sắp theo khối – lớp."""
+    from openpyxl import Workbook, load_workbook
+    nhom: dict[str, list] = {}
+    for _, r in ket_qua:
+        wb = load_workbook(io.BytesIO(r["file"]))
+        for ws_name, lop, mon, _n, _d in r["sheet"]:
+            k = khoa_mon(mon)
+            nhom.setdefault(k, []).append((lop, mon, wb[ws_name]))
+    ra = {}
+    for k, ds in nhom.items():
+        ds.sort(key=lambda x: _thu_tu_lop(x[0]))
+        wb = Workbook()
+        wb.remove(wb.active)
+        da = set()
+        lop_ds = []
+        for lop, mon, ws in ds:
+            ten = ws.title[:31]
+            i = 2
+            while ten in da:
+                ten = f"{ws.title[:28]}_{i}"
+                i += 1
+            da.add(ten)
+            _chep_sheet(ws, wb.create_sheet(ten))
+            lop_ds.append(lop)
+        ten_mon = gd.ten_mon_hien(k, ds[0][1].title())
+        slug = re.sub(r"[^A-Za-z0-9]+", "_", gd._bo_dau(ten_mon)).strip("_") or k
+        out = io.BytesIO()
+        wb.save(out)
+        ra[ten_mon] = (f"Diem_CK_{slug}_toan_truong.xlsx", out.getvalue(), lop_ds)
+    return ra
