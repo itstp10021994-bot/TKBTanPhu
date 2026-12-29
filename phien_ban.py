@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.60.0"
+PHIEN_BAN = "2.61.0"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("2.61.0", "29/12/2026", ["📤 Module mới Điền điểm CK vnEdu: tải file sổ điểm xuất từ vnEdu (mỗi lớp 1 sheet, .xls/.xlsx, nhiều file một lần) → app lấy điểm thi của môn đó (kết quả 🔐 Ghép điểm mã phách trong phiên hoặc file Bảng điểm theo lớp đã xuất) điền vào cột ĐĐGck theo Mã học sinh (dự phòng: họ tên + lớp + ngày sinh). Chỉ ghi ô ĐĐGck còn trống — điểm TX, GK, nhận xét, công thức, bố cục giữ nguyên; ô CK đã có điểm khác được giữ và báo ⚠️ (tuỳ chọn ghi đè). Báo cáo từng em: đã điền / vắng / chưa có điểm / không có trong file; tải file đã điền (.xlsx) để nhập lại vnEdu."]),
     ("2.60.0", "29/12/2026", ["🔐 Ghép điểm mã phách — mục ⑥ Tự kiểm tra & dashboard (chạy tự động sau khi ghép): đối chiếu lại TỪNG Ô điểm với file điểm gốc, mã phách ↔ file điểm, sĩ số ↔ số bài, trang 2 môn chung phòng, học sinh ↔ DSHS, 1 em ở 2 phòng, thiếu điểm, điểm bất hợp lý (ngoài thang, ghi chữ, chuỗi điểm lặp, điểm TB phòng lệch nhiều, phần lẻ khác thường); biểu đồ trạng thái phòng – môn, phân bố điểm, điểm TB từng phòng (phòng lệch tô đỏ); tải báo cáo Excel.", "👥 Gán mã cho học sinh TRÙNG TÊN trong lớp: bảng chọn mã học sinh theo SBD (xem ngày sinh) ngay ở bước ④ — hết lỗi trùng tên."]),
     ("2.59.0", "29/12/2026", ["🔐 Ghép điểm mã phách — bước ⑤: khung 🕳️ Học sinh CÓ THI nhưng THIẾU ĐIỂM (có tên trong danh sách phòng nhưng ô điểm bỏ trống / ghi Vắng / điểm không hợp lệ / file điểm chưa có cột mã): lọc theo lý do, tải Excel (tổng · thống kê theo môn · mỗi lớp 1 sheet) với Lớp · Mã học sinh · Họ và tên · Ngày sinh · SBD · Môn · Phòng · STT · Mã phách · Lý do · Ô trong file điểm. Bảng điểm theo lớp có thêm sheet Thieu diem."]),
     ("2.58.1", "29/12/2026", ["🔐 Ghép điểm mã phách — danh sách in: trang thi tại lớp (cả lớp thi đủ các môn) không còn báo ℹ️ '… môn thi chung phòng → STT theo phòng' thừa; chỉ trang gộp thật (có em không thi đủ các môn, ô gạch xám) mới xét cách đánh STT."]),
