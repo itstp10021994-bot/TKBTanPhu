@@ -34,7 +34,7 @@ import sys
 # Streamlit Cloud cập nhật code mới nhưng có thể giữ module cũ trong bộ nhớ (app.py mới gọi hàm
 # chưa có trong module cũ -> AttributeError). Nạp lại module nội bộ khi file nguồn đã đổi.
 _MODULE_NOI_BO = ("storage", "phien_ban", "auth", "teams", "scheduler", "exports", "phan_cong", "chan_doan",
-                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "ghep_diem", "sample_data")
+                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "ghep_diem", "vnedu_ck", "sample_data")
 for _ten in _MODULE_NOI_BO:
     _m = sys.modules.get(_ten)
     try:
@@ -61,6 +61,7 @@ import exam_rooms as er
 import exam_tn as tn
 import exam_lop as el
 import ghep_diem as gd
+import vnedu_ck
 import exam_lich as lk
 import storage
 import teams
@@ -3313,6 +3314,7 @@ with st.sidebar:
         "📅 Xếp Thời Khoá Biểu",
         "🪑 Xếp Phòng Thi",
         "🔐 Ghép điểm mã phách",
+        "📤 Điền điểm CK vnEdu",
         "🔄 Phân Công Dạy Thay",
         "☁️ Lưu trữ SharePoint",
         "👥 Tài khoản & Công bố",
@@ -3442,6 +3444,8 @@ MO_TA_MODULE = {   # 1 câu ngắn dưới tiêu đề mỗi module
     "🪑 Xếp Phòng Thi": ("🪑 Xếp phòng thi & coi thi", "Thi tại lớp theo khối · môn lựa chọn · môn lựa chọn + thi tốt nghiệp khối 12."),
     "🔐 Ghép điểm mã phách": ("🔐 Ghép điểm theo mã phách",
         "File mã phách + file điểm + danh sách phòng thi → điểm từng học sinh về lớp, kiểm tra sai sót."),
+    "📤 Điền điểm CK vnEdu": ("📤 Điền điểm cuối kì vào sổ điểm vnEdu",
+        "Tải file sổ điểm xuất từ vnEdu → app điền điểm thi vào cột ĐĐGck, giữ nguyên mọi điểm đang có → tải lên lại vnEdu."),
     "🔄 Phân Công Dạy Thay": ("🔄 Phân công dạy thay",
         "Chọn ngày và giáo viên nghỉ — app gợi ý giáo viên trống tiết, ưu tiên cùng môn."),
     "☁️ Lưu trữ SharePoint": ("☁️ Lưu trữ SharePoint", "Kết nối, đồng bộ List và sao lưu dữ liệu."),
@@ -6021,8 +6025,9 @@ def module_ghep_diem():
         if chua:
             st.caption(f"⏭️ {len(chua)} phòng không có trong danh sách đã chọn → bỏ qua (không ghép điểm): "
                        + ", ".join(chua))
-    kq = gd.ghep(mp, diem, ds, ss.gd_ghep,
-                 ss.gd_dshs if isinstance(ss.get("gd_dshs"), pd.DataFrame) else _gd_dshs_app())
+    dshs_g = ss.gd_dshs if isinstance(ss.get("gd_dshs"), pd.DataFrame) else _gd_dshs_app()
+    kq = gd.ghep(mp, diem, ds, ss.gd_ghep, dshs_g, ss.get("gd_gan_ma") or {})
+    ss.gd_kq_hs = kq["hoc_sinh"]   # dùng cho module 📤 Điền điểm CK vnEdu
     mon = kq["mon"]   # tên môn chuẩn (VD Vật lí, Tiếng Anh) — khác tên cột trong file mã phách
     kt = cb_d + ((ss.get("gd_th_cb") or []) if "th" in (ss.get("gd_nguon") or []) else []) \
         + ((ss.get("gd_in_cb") or []) if "in" in (ss.get("gd_nguon") or []) else []) + kq["kiem_tra"]
@@ -6047,6 +6052,20 @@ def module_ghep_diem():
             st.warning(f"⚠️ Không có lỗi · {n_cb} cảnh báo (vắng thi…) — đối chiếu biên bản coi thi trước khi dùng.")
         else:
             st.success("✅ Khớp 100%: mọi phòng, mọi mã phách, mọi học sinh đều có điểm.")
+        tt_ = gd.hs_trung_ten(kq, dshs_g)
+        if not tt_.empty:
+            with nhom("👥 Gán mã cho học sinh TRÙNG TÊN trong lớp", "chọn mã học sinh theo SBD (xem ngày sinh)", ton="dong",
+                      muc=2):
+                ma_chon = sorted({x.split(" – ")[0] for v in tt_["Ứng viên"] for x in v.split(" | ")})
+                sua_ = st.data_editor(tt_, hide_index=True, width="stretch", key="gd_gan_ma_ed",
+                                      disabled=["Lớp", "Họ và tên", "SBD", "Ứng viên"],
+                                      column_config={"Mã học sinh": st.column_config.SelectboxColumn(
+                                          options=[""] + ma_chon, help="Chọn mã đúng với em có SBD này")})
+                moi = {(gd._k_lop(r["Lớp"]), gd._k_ten(r["Họ và tên"]), gd._gon(r["SBD"])): gd._gon(r["Mã học sinh"])
+                       for _, r in sua_.iterrows() if gd._gon(r["Mã học sinh"])}
+                if moi != (ss.get("gd_gan_ma") or {}):
+                    ss.gd_gan_ma = moi
+                    st.rerun()
         if kt:
             st.dataframe(pd.DataFrame(kt, columns=["Mức", "Nội dung"]), hide_index=True, width="stretch",
                          height=min(35 * (len(kt) + 1) + 3, 420),
@@ -6098,6 +6117,177 @@ def module_ghep_diem():
             xem[m_] = xem[m_].map(lambda v: "" if v is None or (isinstance(v, float) and pd.isna(v))
                                   else f"{v:g}" if isinstance(v, float) else str(v))
         st.dataframe(xem, hide_index=True, width="stretch", height=min(35 * (len(xem) + 1) + 3, 560))
+
+    _khung_tu_kiem_tra(kq, diem, mp)
+
+
+
+def module_dien_ck_vnedu():
+    """📤 Điền điểm thi cuối kì (kết quả ghép mã phách) vào cột ĐĐGck của file sổ điểm vnEdu."""
+    ss = st.session_state
+    xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    with the_khung():
+        section_header("1", "Bảng điểm thi cuối kì",
+                       "Điểm từng học sinh theo lớp — kết quả của module 🔐 Ghép điểm mã phách.")
+        co_phien = isinstance(ss.get("gd_kq_hs"), pd.DataFrame) and not ss.gd_kq_hs.empty
+        nhan_phien = "🔐 Kết quả ghép điểm vừa làm trong phiên"
+        nguon = st.radio("Lấy điểm từ", ([nhan_phien] if co_phien else [])
+                         + ["📤 Tải file Bảng điểm theo lớp (đã xuất ở bước ⑤ ghép điểm)"], horizontal=True, key="ck_nguon")
+        bang = None
+        if nguon == nhan_phien:
+            bang = ss.gd_kq_hs
+        else:
+            if not co_phien:
+                st.caption("Chưa ghép điểm trong phiên này — tải file 📥 Bảng điểm theo lớp đã xuất từ 🔐 Ghép điểm mã "
+                           "phách (hoặc vào module đó ghép trước).")
+            f = st.file_uploader("File bảng điểm theo lớp (.xlsx)", type=["xlsx", "xls"], key="ck_bang")
+            if f is not None:
+                try:
+                    bang = vnedu_ck.doc_bang_diem(f.getvalue())
+                except Exception as e:  # noqa: BLE001
+                    st.error(f"Không đọc được bảng điểm: {e}")
+        if bang is not None:
+            cm = vnedu_ck.cot_mon(bang)
+            st.caption(f"✅ {len(bang)} học sinh · {bang['Lớp'].nunique()} lớp · môn có điểm: " + ", ".join(cm.values()))
+    if bang is None:
+        return
+    with the_khung():
+        section_header("2", "File sổ điểm vnEdu",
+                       "Xuất từ vnEdu (mỗi lớp 1 sheet: STT · Mã học sinh · Họ và tên · ĐĐGtx · ĐĐGgk · <b>ĐĐGck</b>…). "
+                       "Tải được nhiều file (nhiều môn / khối) một lần.")
+        fs = st.file_uploader("File sổ điểm vnEdu (.xls / .xlsx)", type=["xls", "xlsx"], accept_multiple_files=True,
+                              key="ck_vnedu")
+        ghi_de = st.checkbox("Ghi đè nếu ô ĐĐGck đã có điểm khác", value=False, key="ck_ghi_de",
+                             help="Mặc định KHÔNG ghi đè: ô ĐĐGck đã có điểm được giữ nguyên và báo ⚠️ để kiểm tra.")
+        st.caption("🔒 Chỉ ghi vào ô **ĐĐGck** còn trống — điểm TX, GK, nhận xét… và bố cục file giữ nguyên.")
+    if not fs:
+        return
+    kq_all, bc_all = [], []
+    for f in fs:
+        try:
+            r = vnedu_ck.dien_ck(f.getvalue(), bang, ghi_de=ghi_de, ten_file=f.name)
+        except Exception as e:  # noqa: BLE001
+            st.error(f"❌ {f.name}: {e}")
+            continue
+        kq_all.append((f.name, r))
+        bc = r["bao_cao"].copy()
+        bc.insert(0, "File", f.name)
+        bc_all.append(bc)
+    if not kq_all:
+        return
+    bc = pd.concat(bc_all, ignore_index=True)
+    with the_khung():
+        section_header("3", "Kết quả & tải file", "Tải file đã điền rồi nhập (import) lại lên vnEdu.")
+        n_ok = int(bc["Kết quả"].str.startswith(("✅", "🔁")).sum())
+        n_cb = int(bc["Kết quả"].str.startswith("⚠️").sum())
+        n_loi = int(bc["Kết quả"].str.startswith("❌").sum())
+        n_dien = sum(x[4] for _, r in kq_all for x in r["sheet"])
+        hien_o_so_lieu([("navy", "📄", f"{len(kq_all)} · {sum(len(r['sheet']) for _, r in kq_all)}", "File · lớp", ""),
+                        ("mint", "✍️", n_dien, "Ô CK vừa điền", ""), ("sky", "✅", n_ok, "Học sinh có điểm", ""),
+                        ("yellow", "⚠️", n_cb, "Cần xem", "vắng / chưa có điểm / ô đã có điểm"),
+                        ("coral", "❌", n_loi, "Lỗi", "thiếu môn / thiếu tên")])
+        for ten, r in kq_all:
+            c1, c2 = st.columns([3, 2])
+            c1.markdown(f"**{html.escape(ten)}** — " + "; ".join(
+                f"{lop} ({mon}): {n_d}/{n_hs}" for _, lop, mon, n_hs, n_d in r["sheet"]))
+            c2.download_button(f"📥 Tải {vnedu_ck.ten_file_ra(ten)}", r["file"], vnedu_ck.ten_file_ra(ten), xlsx,
+                               key=f"ck_tai_{ten}", width="stretch", on_click="ignore")
+            if r["xls"]:
+                c1.caption("File gốc .xls → xuất .xlsx (giữ nguyên giá trị, ô gộp, định dạng; cột ĐTB đặt lại công "
+                           "thức). Nếu vnEdu chỉ nhận .xls: mở file bằng Excel → Lưu thành → Excel 97-2003 (.xls).")
+        if len(kq_all) > 1:
+            import zipfile
+            z = io.BytesIO()
+            with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+                for ten, r in kq_all:
+                    zf.writestr(vnedu_ck.ten_file_ra(ten), r["file"])
+            st.download_button("📦 Tải tất cả (.zip)", z.getvalue(), "So_diem_da_dien_CK.zip", "application/zip",
+                               key="ck_tai_zip", on_click="ignore")
+        loc = st.radio("Xem", ["Cần xem (⚠️ ❌)", "Tất cả"], horizontal=True, key="ck_loc")
+        xem = bc if loc == "Tất cả" else bc[~bc["Kết quả"].str.startswith(("✅", "🔁"))]
+        if xem.empty:
+            st.success("✅ Mọi học sinh trong file vnEdu đều đã có điểm CK.")
+        else:
+            st.dataframe(xem, hide_index=True, width="stretch", height=min(35 * (len(xem) + 1) + 3, 520))
+        st.download_button("📥 Tải báo cáo điền điểm (Excel)", _luoi(excel_nhieu_sheet, {"Bao cao": bc}),
+                           "Bao_cao_dien_diem_CK.xlsx", xlsx, key="ck_tai_bc", on_click="ignore")
+
+def _khung_tu_kiem_tra(kq: dict, diem: dict, mp: pd.DataFrame):
+    """⑥ Tự kiểm tra sau khi ghép + dashboard biểu đồ."""
+    import altair as alt
+    xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    try:
+        tk = gd.tu_kiem_tra(kq, diem, mp)
+    except Exception as e:  # noqa: BLE001
+        st.warning(f"Không chạy được tự kiểm tra: {e}")
+        return
+    t = tk["tong"]
+    with the_khung():
+        section_header("6", "Tự kiểm tra & dashboard",
+                       "App đối chiếu lại TỪNG Ô điểm với file điểm gốc, kiểm tra các file khớp nhau và tìm điểm bất hợp lý.")
+        hien_o_so_lieu([
+            ("mint", "🎯", f"{(t['khop'] / t['luot'] * 100 if t['luot'] else 0):.2f}%".replace(".", ","),
+             "Ô điểm đối chiếu khớp", f"{t['khop']:,} / {t['luot']:,} lượt".replace(",", ".")),
+            ("sky", "🏫", t["ok"], "Phòng – môn đủ điểm", f"{t['vang']} có vắng · {t['loi']} lỗi"),
+            ("yellow", "🕳️", t["thieu"], "Lượt thiếu điểm", "có thi nhưng chưa có điểm"),
+            ("coral", "🚩", t["bat_loi"] + t["bat_cb"], "Điểm bất thường", f"{t['bat_loi']} ❌ · {t['bat_cb']} ⚠️"),
+        ])
+        if t["lech"]:
+            st.error(f"❌ {t['lech']} ô điểm KHÔNG khớp khi đối chiếu lại — xem sheet 'O lech' trong báo cáo.")
+        st.dataframe(tk["hang_muc"], hide_index=True, width="stretch",
+                     column_config={"Trạng thái": st.column_config.TextColumn(width="small"),
+                                    "Chi tiết": st.column_config.TextColumn(width="large")})
+        td = _tieu_de_mau()
+        st.download_button("📥 Tải báo cáo tự kiểm tra (Excel)", _luoi(gd.xuat_bao_cao_kiem_tra, tk, td[0], td[1]),
+                           "Bao_cao_tu_kiem_tra_ghep_diem.xlsx", xlsx, key="gd_tai_kt", width="stretch",
+                           on_click="ignore")
+        tb1, tb2, tb3, tb4 = st.tabs(["📊 Trạng thái phòng – môn", "📈 Phân bố điểm", "🏫 Điểm TB từng phòng",
+                                      f"🚩 Điểm bất thường ({len(tk['bat_thuong'])})"])
+        pm = tk["phong_mon"]
+        with tb1:
+            if not pm.empty:
+                x = pm.assign(Nhóm=pm["Trạng thái"].map(lambda v: "✅ Đủ điểm" if v.startswith("✅") else "⚠️ Có vắng"
+                                                        if v.startswith("⚠️") else "❌ Lỗi" if v.startswith("❌")
+                                                        else "— Bỏ qua"),
+                              Khối=pm["Khối"].astype(str))
+                st.altair_chart(alt.Chart(x).mark_bar().encode(
+                    x=alt.X("Khối:N", title="Khối"), y=alt.Y("count():Q", title="Số phòng – môn"),
+                    color=alt.Color("Nhóm:N", scale=alt.Scale(domain=["✅ Đủ điểm", "⚠️ Có vắng", "❌ Lỗi", "— Bỏ qua"],
+                                                               range=["#2E7D32", "#F9A825", "#C62828", "#B0BEC5"])),
+                    tooltip=["Khối", "Nhóm", "count()"]).properties(height=280), width="stretch")
+                st.dataframe(pm, hide_index=True, width="stretch", height=280)
+        dd = tk["diem_dai"]
+        ds_mon = sorted(dd["Môn"].unique()) if not dd.empty else []
+        with tb2:
+            if ds_mon:
+                m_ = st.selectbox("Môn", ds_mon, key="gd_kt_mon")
+                g = dd[dd["Môn"] == m_]
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Số bài", len(g))
+                c2.metric("Điểm TB", f"{g['Điểm'].mean():.2f}")
+                c3.metric("Dưới 5", f"{int((g['Điểm'] < 5).sum())} ({(g['Điểm'] < 5).mean() * 100:.0f}%)")
+                st.altair_chart(alt.Chart(g).mark_bar(color="#1E3A5F").encode(
+                    x=alt.X("Điểm:Q", bin=alt.Bin(step=0.5, extent=[0, 10.5]), title="Điểm"),
+                    y=alt.Y("count():Q", title="Số bài"), tooltip=["count()"]).properties(height=280), width="stretch")
+        with tb3:
+            tp = tk["tb_phong"]
+            if not tp.empty:
+                m2 = st.selectbox("Môn", sorted(tp["Môn"].unique()), key="gd_kt_mon2")
+                g = tp[tp["Môn"] == m2].assign(Nhãn=lambda x: x["Phòng"].astype(str) + " (" + x["Khối"].astype(str) + ")")
+                st.altair_chart(alt.Chart(g).mark_bar().encode(
+                    x=alt.X("Nhãn:N", sort=None, title="Phòng (khối)"), y=alt.Y("Điểm TB:Q", scale=alt.Scale(domain=[0, 10])),
+                    color=alt.condition(alt.datum["Lệch nhiều"], alt.value("#C62828"), alt.value("#1E3A5F")),
+                    tooltip=["Phòng", "Khối", "Mã phách", alt.Tooltip("Điểm TB:Q", format=".2f"), "Số bài"])
+                    .properties(height=300), width="stretch")
+                st.caption("Cột đỏ: điểm TB phòng lệch nhiều so với cả môn (> 2 độ lệch chuẩn và > 1 điểm) — xem lại mã phách "
+                           "/ thang điểm.")
+        with tb4:
+            bt = tk["bat_thuong"]
+            if bt.empty:
+                st.success("✅ Không có điểm bất hợp lý.")
+            else:
+                muc = st.multiselect("Mức", ["❌", "⚠️", "ℹ️"], default=["❌", "⚠️"], key="gd_kt_muc")
+                st.dataframe(bt[bt["Mức"].isin(muc)] if muc else bt, hide_index=True, width="stretch", height=360)
 
 
 if module == "📅 Xếp Thời Khoá Biểu":
@@ -7342,6 +7532,12 @@ elif module == "🪑 Xếp Phòng Thi":
 elif module == "🔐 Ghép điểm mã phách":
     if LA_ADMIN:
         module_ghep_diem()
+    else:
+        st.info("Chỉ quản trị viên / cán bộ phụ trách thi dùng được module này.")
+
+elif module == "📤 Điền điểm CK vnEdu":
+    if LA_ADMIN:
+        module_dien_ck_vnedu()
     else:
         st.info("Chỉ quản trị viên / cán bộ phụ trách thi dùng được module này.")
 

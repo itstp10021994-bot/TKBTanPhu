@@ -441,7 +441,7 @@ def tu_dong_ghep_phong(phong_mp: list[str], phong_ds: list[str]) -> dict:
 
 
 def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
-         dshs: pd.DataFrame | None = None) -> dict:
+         dshs: pd.DataFrame | None = None, gan_ma: dict | None = None) -> dict:
     """ma_phach: Khối · Phòng · <môn>… (1 dòng / khối + phòng) ; diem: kết quả doc_file_diem ;
     ds: danh sách phòng DẠNG DÀI — Môn (trống / '*' = mọi môn) · Phòng · STT · Họ và tên · Lớp (· SBD · Mã HS) ;
     ghep_phong: tên phòng mã phách -> tên phòng danh sách ; dshs: DSHS toàn trường (thứ tự & mã).
@@ -534,6 +534,7 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     nghi: dict = {}   # khoá học sinh -> {môn: lý do} — điểm thuộc phòng ❌ (có thể lệch dòng)
     nguon_diem: dict = {}   # (học sinh, môn) -> (điểm, phòng, STT, nguồn, mã) lần ghép đầu
     thieu: list = []   # (học sinh, môn, phòng, khối, STT, mã, lý do, ô) — có tên dự thi nhưng chưa có điểm
+    luot_ghep: list = []   # (lớp, tên, SBD, môn, phòng, khối, STT, mã, nguồn) — mọi lượt đã ghép (để tự kiểm tra)
     for _, r in ma_phach.iterrows():
         pm, nhan = _gon(r["Phòng"]), _gon(r.get("Khối"))
         pd_ = ghep_phong.get(pm)
@@ -615,6 +616,8 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
                     thu_tu_mon.append(mh)
                 noi_thi.setdefault(h["_hs"], []).append((mh, pm, stt))
                 luot.append((h["_hs"], mh))
+                luot_ghep.append((_k_lop(h["Lớp"]), _k_ten(h["Họ và tên"]), _gon(h.get("SBD")), mh, pm, nhan, stt,
+                                  kd["ma"], _gon(h.get("Nguồn"))))
                 o = kd["diem"].get(stt)
                 if o is None:
                     gt_ = VANG
@@ -732,7 +735,7 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
         for _, r in hs.iterrows()]
     hs = hs.drop(columns="_nt")
     if dshs is not None and not dshs.empty:   # thứ tự & mã học sinh theo DSHS (VD vnEdu)
-        hs = _theo_dshs(hs, dshs, mon, kt)
+        hs = _theo_dshs(hs, dshs, mon, kt, gan_ma)
     else:
         from exam_tn import khoa_ten_vn
         hs = hs.assign(_k=hs["Họ và tên"].map(khoa_ten_vn)).sort_values(
@@ -770,7 +773,7 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
         thieu_df = thieu_df.sort_values(["Lớp", "Họ và tên", "Môn"], key=lambda x: x.map(_khoa_lop) if x.name == "Lớp"
                                         else x.map(str)).reset_index(drop=True)
     return {"hoc_sinh": hs, "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": _sap_kt(kt), "mon": mon, "ds": ds,
-            "thieu": thieu_df}
+            "thieu": thieu_df, "luot": luot_ghep}
 
 
 def ds_tu_mon_lua_chon(kq: dict) -> pd.DataFrame:
@@ -1035,6 +1038,25 @@ def mon_lua_chon_theo_khoi(*bang) -> dict:
     return out
 
 
+def hs_trung_ten(kq: dict, dshs: pd.DataFrame | None) -> pd.DataFrame:
+    """Học sinh trên danh sách phòng chưa xác định được mã vì DSHS có 2+ em cùng tên trong lớp ->
+    bảng để thầy/cô chọn mã theo SBD: Lớp · Họ và tên · SBD · Mã học sinh (đang gán) · Ứng viên (mã – ngày sinh)."""
+    if dshs is None or dshs.empty or not isinstance(kq.get("hoc_sinh"), pd.DataFrame):
+        return pd.DataFrame(columns=["Lớp", "Họ và tên", "SBD", "Ứng viên"])
+    hs = kq["hoc_sinh"]
+    nhom: dict = {}
+    for l_, t_, m_, ns_ in zip(dshs["Lớp"], dshs["Họ và tên"], dshs["Mã HS"],
+                               dshs["Ngày sinh"] if "Ngày sinh" in dshs.columns else [""] * len(dshs)):
+        nhom.setdefault((_k_lop(l_), _k_ten(t_)), []).append(f"{m_} – sinh {ns_}" if _gon(ns_) else str(m_))
+    dong = []
+    for _, r in hs.iterrows():
+        ung = nhom.get((_k_lop(r["Lớp"]), _k_ten(r["Họ và tên"])), [])
+        if len(ung) > 1 and _gon(r.get("SBD")):
+            dong.append({"Lớp": r["Lớp"], "Họ và tên": r["Họ và tên"], "SBD": _gon(r.get("SBD")),
+                         "Mã học sinh": _gon(r.get("Mã học sinh")), "Ứng viên": " | ".join(ung)})
+    return pd.DataFrame(dong, columns=["Lớp", "Họ và tên", "SBD", "Mã học sinh", "Ứng viên"]).drop_duplicates()
+
+
 def _hang_nguon(nguon: str, km: str) -> int:
     """Thứ tự ưu tiên khi 1 (khối, phòng, môn) có ở nhiều nguồn: danh sách riêng của môn trước."""
     n = _bo_dau(nguon).lower()
@@ -1121,7 +1143,7 @@ def doc_dshs(data: bytes, ten: str) -> tuple[pd.DataFrame, list[str]]:
     return out, gc
 
 
-def _theo_dshs(hs: pd.DataFrame, dshs: pd.DataFrame, mon: list[str], kt: list) -> pd.DataFrame:
+def _theo_dshs(hs: pd.DataFrame, dshs: pd.DataFrame, mon: list[str], kt: list, gan_ma: dict | None = None) -> pd.DataFrame:
     """Gắn Mã HS + xếp theo thứ tự DSHS; thêm học sinh của lớp có trong DSHS mà không có trong danh sách phòng."""
     d = dshs.reset_index(drop=True)
     theo_ma = {m: i for i, m in enumerate(d["Mã HS"]) if m}
@@ -1132,6 +1154,8 @@ def _theo_dshs(hs: pd.DataFrame, dshs: pd.DataFrame, mon: list[str], kt: list) -
     hs = hs.copy()
     for j, r in hs.iterrows():
         ma = _gon(r.get("Mã HS")) if "Mã HS" in hs.columns else ""
+        if not ma and gan_ma:   # thầy/cô gán mã tay (VD 2 em trùng tên: chọn mã theo SBD)
+            ma = _gon(gan_ma.get((_k_lop(r["Lớp"]), _k_ten(r["Họ và tên"]), _gon(r.get("SBD")))))
         i = theo_ma.get(ma) if ma else None
         if i is not None and _k_ten(d.at[i, "Họ và tên"]) != _k_ten(r["Họ và tên"]):
             kt.append((CANH_BAO, f"Mã {ma}: danh sách phòng ghi '{r['Họ và tên']}', DSHS ghi '{d.at[i, 'Họ và tên']}'."))
@@ -1356,6 +1380,162 @@ def xuat_diem_chuan(mp: pd.DataFrame | None, diem: dict | None = None, so_dong: 
     if not wb.worksheets:
         wb.create_sheet("Diem")
     _sheet_hd(wb, ["Mỗi sheet 1 môn. Dòng 4 = mã phách (theo file ②), cột A = STT trong phòng (theo file ①)."])
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+# ---------------------------------------------------------------------
+# ⑥ TỰ KIỂM TRA sau khi ghép: đối chiếu lại từng ô + các file khớp nhau + điểm bất hợp lý
+# ---------------------------------------------------------------------
+def tu_kiem_tra(kq: dict, diem: dict, ma_phach: pd.DataFrame) -> dict:
+    """-> {"tong": {chỉ số}, "hang_muc": DataFrame(Hạng mục · Kết quả · Chi tiết · Trạng thái), "bat_thuong": DataFrame,
+           "phong_mon": DataFrame (sĩ số, số bài, TB…), "diem_dai": DataFrame (Môn · Khối · Phòng · Điểm) cho biểu đồ}."""
+    import statistics as tk_
+    hs = kq["hoc_sinh"]
+    mon = kq["mon"]
+    cot_ma = "Mã học sinh" if "Mã học sinh" in hs.columns else None
+    # 1) đối chiếu lại TỪNG Ô: điểm trong bảng theo lớp = điểm đọc thẳng từ file điểm (mã phách + STT)
+    tra: dict = {}
+    for _, r in hs.iterrows():
+        tra[(_k_lop(r["Lớp"]), _k_ten(r["Họ và tên"]), _gon(r.get("SBD")))] = r
+    khop, lech = 0, []
+    for lop, ten, sbd, mh, pm, nhan, stt, ma, ng in kq.get("luot", []):
+        o = (diem.get(chuan_ma(ma)) or {"diem": {}})["diem"].get(stt)
+        mong = VANG if o is None or o[0] == "vang" else (None if o[0] == "loi" or not 0 <= o[1] <= 10 else round(o[1], 2))
+        r = tra.get((lop, ten, sbd))
+        if r is None:   # bảng theo lớp đã đổi lớp theo DSHS / bỏ SBD -> tìm theo tên + lớp
+            r = next((x for k_, x in tra.items() if k_[1] == ten and k_[0] == lop), None)
+        co = None if r is None else r.get(mh)
+        co = None if co is None or (isinstance(co, float) and pd.isna(co)) else co
+        if co == mong or (isinstance(co, float) and isinstance(mong, float) and abs(co - mong) < 1e-9):
+            khop += 1
+        else:
+            lech.append((lop, ten, mh, pm, stt, ma, mong, co))
+    tong_luot = len(kq.get("luot", []))
+    # 2) mã phách ↔ file điểm
+    ma_mp = {chuan_ma(v): (r["Phòng"], c, _gon(r.get("Khối"))) for _, r in ma_phach.iterrows()
+             for c in ma_phach.columns if c not in ("Khối", "Phòng") and _gon(r.get(c)) for v in [_gon(r.get(c))]}
+    mp_khong_diem = [v for k, v in ((k, ma_mp[k]) for k in ma_mp) if k not in diem]
+    diem_khong_mp = [c["ma"] for k, c in diem.items() if k not in ma_mp]
+    # 3) sĩ số ↔ số bài (từ đối soát)
+    ds_ = kq["doi_soat"].copy() if isinstance(kq.get("doi_soat"), pd.DataFrame) else pd.DataFrame()
+    if not ds_.empty:
+        ds_["STT có điểm lớn nhất"] = ds_["Mã phách"].map(lambda m: max((diem.get(chuan_ma(m)) or {"diem": {0: 0}})["diem"]
+                                                                       or [0]))
+    # 4) điểm bất hợp lý
+    bt = []
+    diem_dai = []
+    mon_cua = {}
+    for k, c in diem.items():
+        if k not in ma_mp:
+            continue
+        ph, m_cot, kh = ma_mp[k]
+        mon_cua[k] = m_cot
+        seq = []
+        for s_, (loai, gt, o_ten, goc) in sorted(c["diem"].items()):
+            if loai == "loi":
+                bt.append(("❌", c["ma"], ph, m_cot, s_, str(goc), "Không phải điểm", f"{c['sheet']} {o_ten}"))
+            elif loai == "diem" and not 0 <= gt <= 10:
+                bt.append(("❌", c["ma"], ph, m_cot, s_, f"{gt:g}", "Ngoài thang 0 – 10", f"{c['sheet']} {o_ten}"))
+            elif loai == "diem":
+                if isinstance(goc, str):
+                    bt.append(("ℹ️", c["ma"], ph, m_cot, s_, repr(goc), "Điểm ghi dạng CHỮ (đã đọc là số)",
+                               f"{c['sheet']} {o_ten}"))
+                diem_dai.append({"Môn": m_cot, "Khối": kh, "Phòng": ph, "Mã phách": c["ma"], "Điểm": gt})
+            seq.append(gt if loai == "diem" else None)
+        dai, chay = 1, 1
+        for a, b in zip(seq, seq[1:]):
+            chay = chay + 1 if a is not None and a == b else 1
+            dai = max(dai, chay)
+        if dai >= 6:
+            bt.append(("⚠️", c["ma"], ph, m_cot, "", f"{dai} điểm liên tiếp giống nhau", "Có thể kéo / chép nhầm",
+                       c["sheet"]))
+    dd = pd.DataFrame(diem_dai, columns=["Môn", "Khối", "Phòng", "Mã phách", "Điểm"])
+    tb_phong = pd.DataFrame()
+    if not dd.empty:
+        tb_phong = dd.groupby(["Môn", "Khối", "Phòng", "Mã phách"])["Điểm"].agg(["mean", "count"]).reset_index()
+        tb_phong.columns = ["Môn", "Khối", "Phòng", "Mã phách", "Điểm TB", "Số bài"]
+        tb_phong["Lệch nhiều"] = False
+        for m_, g in tb_phong.groupby("Môn"):
+            if len(g) < 3:
+                continue
+            mu, sd = g["Điểm TB"].mean(), g["Điểm TB"].std(ddof=0) or 1
+            lech_ = g[((g["Điểm TB"] - mu).abs() > 2 * sd) & ((g["Điểm TB"] - mu).abs() > 1) & (g["Số bài"] >= 5)]
+            tb_phong.loc[lech_.index, "Lệch nhiều"] = True
+            for _, r in lech_.iterrows():
+                bt.append(("⚠️", r["Mã phách"], r["Phòng"], m_, "", f"TB {r['Điểm TB']:.2f} (cả môn {mu:.2f})",
+                           "Điểm TB phòng lệch nhiều so với cả môn — đúng thực lực hay nhầm mã / thang?", ""))
+        # phần lẻ khác cách làm tròn chủ đạo của môn (VD môn làm tròn .25/.3/.8 mà có 6.4)
+        dd["_le"] = (dd["Điểm"] * 100).round().astype(int) % 100
+        for m_, g in dd.groupby("Môn"):
+            chu_dao = {x for x, n in g["_le"].value_counts().items() if n >= 0.05 * len(g)}
+            hiem = g[~g["_le"].isin(chu_dao)]
+            if len(hiem) and len(hiem) <= 0.05 * len(g):
+                for _, r in hiem.iterrows():
+                    bt.append(("ℹ️", r["Mã phách"], r["Phòng"], m_, "", f"{r['Điểm']:g}",
+                               "Phần lẻ khác cách làm tròn thường gặp của môn — kiểm tra nhanh", ""))
+        dd = dd.drop(columns="_le")
+    bat = pd.DataFrame(bt, columns=["Mức", "Mã phách", "Phòng", "Môn", "STT", "Giá trị", "Nhận xét", "Ô / sheet"])
+    # 5) học sinh
+    thieu = kq.get("thieu") if isinstance(kq.get("thieu"), pd.DataFrame) else pd.DataFrame()
+    kt = kq.get("kiem_tra", [])
+    khong_dshs = [n for m, n in kt if "KHÔNG có trong DSHS" in n]
+    trung_ten = [n for m, n in kt if "cùng tên trong lớp" in n]
+    hai_phong = [n for m, n in kt if "có tên ở 2 danh sách phòng" in n]
+    gop = [n for m, n in kt if "thi chung phòng" in n]
+    gop_rieng = [n for m, n in kt if "thi chung phòng" in n and "RIÊNG" in n]
+    bo_sheet = [n for m, n in kt if n.startswith("File điểm: bỏ qua sheet")]
+    so = (ds_["Trạng thái"].value_counts().to_dict() if not ds_.empty else {})
+    n_ok = sum(v for k, v in so.items() if k.startswith("✅"))
+    n_vang = sum(v for k, v in so.items() if k.startswith("⚠️"))
+    n_loi = sum(v for k, v in so.items() if k.startswith("❌"))
+    lech_siso = ds_[(ds_["Sĩ số"] > 0) & (ds_["STT có điểm lớn nhất"] != ds_["Sĩ số"])] if not ds_.empty else ds_
+    tt = lambda dk_loi, dk_cb=False: "❌" if dk_loi else ("⚠️" if dk_cb else "✅")   # noqa: E731
+    hm = [
+        ("Đối chiếu lại từng ô điểm", f"{khop:,} / {tong_luot:,} lượt khớp".replace(",", "."),
+         "; ".join(f"{x[1]} ({x[2]}): file điểm {x[6]} ≠ bảng {x[7]}" for x in lech[:5]), tt(False, bool(lech))),
+        ("Phòng – môn ghép được", f"{n_ok} ✅ · {n_vang} ⚠️ có vắng · {n_loi} ❌", "", tt(n_loi > 0, n_vang > 0)),
+        ("Mã phách ↔ file điểm", f"{len(ma_mp)} mã · {len(mp_khong_diem)} mã chưa có cột điểm · "
+                                 f"{len(diem_khong_mp)} cột điểm không có mã phách",
+         "; ".join(bo_sheet)[:300], tt(bool(mp_khong_diem), bool(diem_khong_mp))),
+        ("Sĩ số danh sách ↔ số bài", f"{len(lech_siso)} phòng – môn: STT có điểm lớn nhất ≠ sĩ số",
+         "; ".join(f"{r['Phòng']} {r['Môn']}: {r['Sĩ số']} em / đến STT {r['STT có điểm lớn nhất']}"
+                   for _, r in lech_siso.head(6).iterrows()), tt(False, len(lech_siso) > 0)),
+        ("Trang 2 môn thi chung phòng", f"{len(gop)} trang · {len(gop_rieng)} trang file điểm đánh STT riêng",
+         "; ".join(x[:110] for x in gop_rieng[:3]), tt(False, bool(gop_rieng))),
+        ("Học sinh ↔ DSHS", f"{len(khong_dshs)} em không có trong DSHS · {len(trung_ten)} lượt trùng tên chưa rõ mã",
+         "; ".join(x[:90] for x in (khong_dshs + trung_ten)[:3]), tt(bool(khong_dshs or trung_ten))),
+        ("1 em – 1 môn ở 2 phòng", f"{len(hai_phong)} trường hợp", "; ".join(x[:120] for x in hai_phong[:3]),
+         tt(bool(hai_phong))),
+        ("Có thi nhưng thiếu điểm", f"{len(thieu)} lượt", ", ".join(f"{k}: {v}" for k, v in
+                                                                    (thieu["Lý do"].map(lambda x: x.split(":")[0])
+                                                                     .value_counts().items() if len(thieu) else [])),
+         tt(False, len(thieu) > 0)),
+        ("Điểm bất hợp lý", f"{int((bat['Mức'] == '❌').sum())} ❌ · {int((bat['Mức'] == '⚠️').sum())} ⚠️ · "
+                            f"{int((bat['Mức'] == 'ℹ️').sum())} ℹ️", "Xem bảng Điểm bất thường",
+         tt((bat["Mức"] == "❌").any(), (bat["Mức"] == "⚠️").any())),
+    ]
+    hang_muc = pd.DataFrame(hm, columns=["Hạng mục", "Kết quả", "Chi tiết", "Trạng thái"])
+    tong = {"luot": tong_luot, "khop": khop, "lech": len(lech), "ok": n_ok, "vang": n_vang, "loi": n_loi,
+            "thieu": len(thieu), "bat_loi": int((bat["Mức"] == "❌").sum()), "bat_cb": int((bat["Mức"] == "⚠️").sum())}
+    return {"tong": tong, "hang_muc": hang_muc, "bat_thuong": bat, "phong_mon": ds_, "diem_dai": dd,
+            "tb_phong": tb_phong, "lech_o": pd.DataFrame(lech, columns=["Lớp", "Họ và tên", "Môn", "Phòng", "STT", "Mã",
+                                                                         "Điểm file", "Điểm bảng"])}
+
+
+def xuat_bao_cao_kiem_tra(tk: dict, ten_truong: str = "", ky_thi: str = "") -> bytes:
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Tong quan"
+    _ghi_sheet(ws, tk["hang_muc"], f"TỰ KIỂM TRA GHÉP ĐIỂM — {ky_thi}".strip(" —"), ten_truong)
+    for ten, df, td in (("Diem bat thuong", tk["bat_thuong"], "ĐIỂM BẤT HỢP LÝ / CẦN XEM LẠI"),
+                        ("Phong - mon", tk["phong_mon"], "SĨ SỐ – SỐ BÀI TỪNG PHÒNG – MÔN"),
+                        ("TB tung phong", tk["tb_phong"], "ĐIỂM TRUNG BÌNH TỪNG PHÒNG – MÔN"),
+                        ("O lech", tk["lech_o"], "Ô ĐIỂM KHÔNG KHỚP KHI ĐỐI CHIẾU LẠI")):
+        if isinstance(df, pd.DataFrame) and not df.empty:
+            _ghi_sheet(wb.create_sheet(ten), df.round(2) if ten == "TB tung phong" else df, td)
     b = io.BytesIO()
     wb.save(b)
     return b.getvalue()
