@@ -5775,16 +5775,36 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
     lc = ss.get("lcl_kq")
     if isinstance(lc, dict) and not lc["hoc_sinh"].empty:   # môn lựa chọn: mỗi (môn, phòng) 1 danh sách
         nguon["lc"] = (f"📚 Môn lựa chọn ({lc['phong']['Phòng'].nunique()} phòng)", gd.ds_tu_mon_lua_chon(lc))   # STT như trang in
-    lua = list(nguon) + ["th", "file"]
-    ten = {**{k: v[0] for k, v in nguon.items()}, "th": "📋 File tổng hợp SBD & phòng thi",
+    lua = ["in"] + list(nguon) + ["th", "file"]
+    ten = {**{k: v[0] for k, v in nguon.items()}, "in": "🖨️ Danh sách phòng ĐÃ IN (file xuất từ app)",
+           "th": "📋 File tổng hợp SBD & phòng thi",
            "file": "📤 Tải file danh sách phòng thi (Excel)"}
     if ss.get("gd_nguon") and not set(ss.gd_nguon) <= set(lua):
         ss.gd_nguon = [x for x in ss.gd_nguon if x in lua]
     if "gd_nguon" not in ss:
-        ss.gd_nguon = [x for x in lua if x not in ("file", "tl", "th")] or ["file"]   # thi tại lớp: chỉ khi tự chọn
+        ss.gd_nguon = [x for x in lua if x not in ("file", "tl", "th", "in")] or ["in"]   # thi tại lớp: chỉ khi tự chọn
     chon = st.pills("Lấy danh sách phòng thi từ (chọn được nhiều)", lua, key="gd_nguon", selection_mode="multi",
                     format_func=lambda x: ten[x])
     phan = [nguon[x][1].reindex(columns=cot) for x in chon or [] if x in nguon]
+    if "in" in (chon or []):
+        f_in = st.file_uploader("🖨️ File danh sách phòng ĐÃ IN (xuất từ app: thi tại lớp, môn lựa chọn khối 10 · 11 · 12, "
+                                "Toán – Văn… — mỗi phòng 1 sheet) — chọn được nhiều file; STT lấy đúng như bản in",
+                                type=["xlsx"], key="gd_up_in", accept_multiple_files=True)
+        sig_in = tuple((f_.name, f_.size) for f_ in f_in or [])
+        if sig_in and ss.get("gd_in_ten") != sig_in:
+            try:
+                cac, cb_in = [], []
+                for f_ in f_in:
+                    d_, c_ = gd.doc_danh_sach_in(f_.getvalue(), f_.name)
+                    cac.append(d_)
+                    cb_in += c_
+                ss.gd_in, ss.gd_in_cb, ss.gd_in_ten = pd.concat(cac, ignore_index=True), cb_in, sig_in
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Không đọc được danh sách in: {e}")
+        if isinstance(ss.get("gd_in"), pd.DataFrame):
+            phan.append(ss.gd_in)
+            st.caption(f"✅ {len(ss.gd_in_ten)} file danh sách in: {ss.gd_in['Phòng'].nunique()} phòng · "
+                       f"{ss.gd_in.drop_duplicates(['Lớp', 'Họ và tên', 'SBD']).shape[0]} học sinh · {len(ss.gd_in)} lượt thi.")
     if "th" in (chon or []):
         f_th = st.file_uploader("File 📋 Tổng hợp SBD & phòng thi (xuất từ tab 📋 của app) — STT trong phòng app SUY RA theo "
                                 "SBD như danh sách in; phòng nào sĩ số khác file điểm sẽ báo ❌", type=["xlsx", "xls"],
@@ -5841,7 +5861,8 @@ def module_ghep_diem():
             "2. **② Ma_phach.xlsx** — mỗi dòng 1 phòng của 1 khối: *Khối · Phòng · mỗi môn 1 cột mã phách*.\n"
             "3. **③ Diem_theo_ma_phach.xlsx** — mỗi môn 1 sheet: dòng mã phách, cột STT; giáo viên nhập điểm (dấu chấm), "
             "vắng = bỏ trống / *Vắng*.\n\n"
-            "**Rải điểm:** bước ① chọn 📤 *Tải file danh sách phòng* → tải file ① · tải **DSHS vnEdu** (thứ tự lớp + mã "
+            "**Rải điểm:** bước ① chọn 🖨️ *Danh sách phòng ĐÃ IN* (các file danh sách phòng xuất từ app để in) hoặc 📤 "
+            "*Tải file danh sách phòng* → tải file ① · tải **DSHS vnEdu** (thứ tự lớp + mã "
             "học sinh) · bước ② tải file ② và ③ · xem **④ Kiểm tra** (hết ❌) · **⑤ 📥 Tải bảng điểm theo lớp** (mỗi lớp 1 "
             "sheet, đúng thứ tự vnEdu) → nhập vnEdu.\n\n"
             "Đã có file cũ (tổng hợp SBD, mã phách Word, file điểm…): tải lên như bình thường rồi bấm **⑤ 📦 Xuất 3 file "
@@ -5951,7 +5972,8 @@ def module_ghep_diem():
     kq = gd.ghep(mp, diem, ds, ss.gd_ghep,
                  ss.gd_dshs if isinstance(ss.get("gd_dshs"), pd.DataFrame) else _gd_dshs_app())
     mon = kq["mon"]   # tên môn chuẩn (VD Vật lí, Tiếng Anh) — khác tên cột trong file mã phách
-    kt = cb_d + ((ss.get("gd_th_cb") or []) if "th" in (ss.get("gd_nguon") or []) else []) + kq["kiem_tra"]
+    kt = cb_d + ((ss.get("gd_th_cb") or []) if "th" in (ss.get("gd_nguon") or []) else []) \
+        + ((ss.get("gd_in_cb") or []) if "in" in (ss.get("gd_nguon") or []) else []) + kq["kiem_tra"]
     kt = sorted(dict.fromkeys(kt), key=lambda x: {gd.LOI: 0, gd.CANH_BAO: 1, gd.LUU_Y: 2}[x[0]])
     kq["kiem_tra"] = kt
     n_loi = sum(1 for m_, _ in kt if m_ == gd.LOI)
