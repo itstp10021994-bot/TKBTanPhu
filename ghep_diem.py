@@ -517,6 +517,7 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     bo_qua: dict = {}
     bo_qua_mon: dict = {}
     nghi: dict = {}   # khoá học sinh -> {môn: lý do} — điểm thuộc phòng ❌ (có thể lệch dòng)
+    nguon_diem: dict = {}   # (học sinh, môn) -> (điểm, phòng, STT, nguồn, mã) lần ghép đầu
     for _, r in ma_phach.iterrows():
         pm, nhan = _gon(r["Phòng"]), _gon(r.get("Khối"))
         pd_ = ghep_phong.get(pm)
@@ -620,9 +621,16 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
                         gt_ = round(gt, 2)
                         dong["Có điểm"] += 1
                 cu = diem_hs.setdefault(h["_hs"], {}).get(mh)
-                if cu is not None and cu != gt_:
-                    kt.append((LOI, f"{h['Họ và tên']} ({h['Lớp']}): môn {mh} có 2 điểm ({cu} và {gt_}) — em có tên ở 2 phòng?"))
+                nay = (gt_, pm, stt, _gon(h.get("Nguồn")), kd["ma"])
+                if cu is not None and (cu != gt_ or (pm, stt) != nguon_diem.get((h["_hs"], mh), nay)[1:3]):
+                    t_ = nguon_diem.get((h["_hs"], mh))
+                    ta = lambda x: f"{x[0]} (phòng {x[1]}, STT {x[2]}, mã {x[4]}, nguồn {x[3]})"   # noqa: E731
+                    kt.append((LOI, f"{h['Họ và tên']} ({h['Lớp']}): môn {mh} có tên ở 2 danh sách phòng — điểm "
+                                    + (f"{ta(t_)} và " if t_ else f"{cu} và ") + ta(nay)
+                                    + ". Đối chiếu biên bản / danh sách đã in xem em thi ở phòng nào; bỏ chọn nguồn sai ở "
+                                      "bước ① hoặc tải file danh sách phòng đúng."))
                 diem_hs[h["_hs"]][mh] = gt_
+                nguon_diem.setdefault((h["_hs"], mh), nay)
             thua = sorted(s_ for s_ in kd["diem"] if s_ not in stt_co)
             if thua:
                 goi_y = ""
