@@ -978,6 +978,32 @@ def doc_danh_sach_in(data: bytes, ten: str = "") -> tuple[pd.DataFrame, list[tup
     return out, cb
 
 
+def nhom_mon(km: str) -> str:
+    """GDCD (THCS) và GDKT&PL (THPT) cùng 1 nhóm môn khi so môn thi tại lớp với môn lựa chọn."""
+    return "gdcd" if km in ("gdcd", "gdktpl") else km
+
+
+def mon_lua_chon_theo_khoi(*bang) -> dict:
+    """{khối: {nhóm môn}} — môn lựa chọn của từng khối, từ kết quả xếp phòng môn lựa chọn / danh sách nhóm môn."""
+    out: dict = {}
+    for b in bang:
+        if not isinstance(b, pd.DataFrame) or b.empty:
+            continue
+        c_mon = "Môn" if "Môn" in b.columns else ("Môn thi" if "Môn thi" in b.columns else None)
+        if c_mon is None or "Lớp" not in b.columns:
+            continue
+        for lop, m in zip(b["Lớp"], b[c_mon]):
+            k = _khoi(lop)
+            if k is None:
+                continue
+            import exam_tn as tn
+            for x in (tn.tach_mon(m) if c_mon == "Môn thi" else [m]):
+                km = khoa_mon(x)
+                if km:
+                    out.setdefault(k, set()).add(nhom_mon(km))
+    return out
+
+
 def _hang_nguon(nguon: str, km: str) -> int:
     """Thứ tự ưu tiên khi 1 (khối, phòng, môn) có ở nhiều nguồn: danh sách riêng của môn trước."""
     n = _bo_dau(nguon).lower()

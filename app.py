@@ -4791,9 +4791,10 @@ def _ds_phong_tu_xep_phong() -> pd.DataFrame:
     tl, mon_tl = ss.get("tl_kq"), {int(k): v for k, v in (ss.get("tl_kq_mon") or {}).items()}
     if isinstance(tl, dict) and isinstance(tl.get("hoc_sinh"), pd.DataFrame) and not tl["hoc_sinh"].empty:
         h = tl["hoc_sinh"]
+        lc_k = gd.mon_lua_chon_theo_khoi((ss.get("lcl_kq") or {}).get("hoc_sinh"), ss.get("exam_students"))
         for k, ms in mon_tl.items():
             for m in ms:
-                if m:
+                if m and gd.nhom_mon(gd.khoa_mon(m)) not in lc_k.get(k, set()):   # môn lựa chọn: không thi tại lớp
                     phan.append(h[h["Khối"] == k].assign(Môn=m, Nguồn="Thi tại lớp"))
         kh = ss.get("tl_ke_hoach")
         chung = ({int(r["Khối"]): el.tach_ds_mon(r["Môn thi chung toàn khối"]) for _, r in kh.iterrows()
@@ -5768,7 +5769,10 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
     tl, mon_tl = ss.get("tl_kq"), {int(k): v for k, v in (ss.get("tl_kq_mon") or {}).items()}
     if isinstance(tl, dict) and not tl["hoc_sinh"].empty and mon_tl:   # thi tại lớp (tuỳ chọn, mặc định không chọn)
         h = tl["hoc_sinh"]
-        h = pd.concat([h[h["Khối"] == k].assign(Môn=m) for k, ms in mon_tl.items() for m in ms if m] or [h.iloc[:0]],
+        lc_k = gd.mon_lua_chon_theo_khoi((ss.get("lcl_kq") or {}).get("hoc_sinh"), ss.get("exam_students"))
+        ms_k = {k: [m for m in ms if m and gd.nhom_mon(gd.khoa_mon(m)) not in lc_k.get(k, set())]   # bỏ môn lựa chọn
+                for k, ms in mon_tl.items()}
+        h = pd.concat([h[h["Khối"] == k].assign(Môn=m) for k, ms in ms_k.items() for m in ms] or [h.iloc[:0]],
                       ignore_index=True)
         if not h.empty:   # STT như trang in thi tại lớp (theo thứ tự danh sách từng phòng)
             nguon["tl"] = (f"🏫 Thi tại lớp ({h['Phòng'].nunique()} phòng)", h.assign(Nguồn="Thi tại lớp"))
