@@ -536,12 +536,17 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
             dung_ds.update(g.index)
             if g["Nguồn"].nunique() > 1:   # cùng (khối, phòng, môn) có ở nhiều nguồn -> dùng danh sách RIÊNG của môn
                 tom = {n_: len(x) for n_, x in g.groupby("Nguồn", sort=False)}
-                tot = g.loc[g["_hang"] == g["_hang"].min(), "Nguồn"].iloc[0]
+
+                def _hop(x):   # nguồn KHỚP file điểm trước (mọi STT có điểm đều có học sinh, STT cuối trùng), rồi ưu tiên
+                    co = set(x["STT"].astype(int))
+                    sd = set(kd["diem"]) if kd and kd["diem"] else set()
+                    return (not sd <= co, not (sd and max(sd) == max(co)), int(x["_hang"].min()))
+                tot = min(((n_, _hop(x)) for n_, x in g.groupby("Nguồn", sort=False)), key=lambda t: t[1])[0]
                 g = g[g["Nguồn"] == tot]
                 so_bai = f" · file điểm: {len(kd['diem'])} bài, STT tối đa {max(kd['diem'])}" if kd and kd["diem"] else ""
                 kt.append((CANH_BAO, f"Phòng {pm} khối {nhan} – {c}: có {len(tom)} danh sách ("
                                      + "; ".join(f"{n_}: {x} em" for n_, x in tom.items())
-                                     + f"){so_bai} → dùng danh sách {tot} ({len(g)} em). Nếu sai: bỏ chọn nguồn kia ở bước ①."))
+                                     + f"){so_bai} → dùng danh sách {tot} ({len(g)} em, khớp file điểm nhất). Nếu sai: bỏ chọn nguồn kia ở bước ①."))
             if g["Buổi"].nunique() > 1:
                 kt.append((LOI, f"Phòng {pm} khối {nhan} – {c} (mã {v}): nguồn {g['Nguồn'].iloc[0]} có {g['Buổi'].nunique()} "
                                 "buổi thi môn này cùng phòng (" + "; ".join(f"{b_ or '?'}: {len(x)} em" for b_, x in g.groupby("Buổi"))
@@ -619,10 +624,22 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
                     kt.append((LOI, f"{h['Họ và tên']} ({h['Lớp']}): môn {mh} có 2 điểm ({cu} và {gt_}) — em có tên ở 2 phòng?"))
                 diem_hs[h["_hs"]][mh] = gt_
             thua = sorted(s_ for s_ in kd["diem"] if s_ not in stt_co)
-            for s_ in thua:
-                kt.append((LOI, f"Sheet {kd['sheet']} ô {kd['diem'][s_][2]} (mã {kd['ma']}, phòng {pm} khối {nhan}, {c}): có "
-                                f"điểm ở STT {s_} nhưng danh sách chỉ có STT {', '.join(map(str, sorted(stt_co)[:3]))}…"
-                                f"{max(stt_co)} ({len(stt_co)} em) — bài thừa / sai STT / sai phòng."))
+            if thua:
+                goi_y = ""
+                d0 = min(kd["diem"])
+                if d0 > 1:   # điểm bắt đầu từ STT > 1: có thể thi CHUNG PHÒNG với môn khác (môn kia đứng trước)
+                    for c2 in cot_mon:
+                        v2 = _gon(r.get(c2))
+                        kd2 = diem.get(chuan_ma(v2)) if v2 and c2 != c else None
+                        if kd2 and kd2["diem"] and max(kd2["diem"]) == d0 - 1:
+                            goi_y = (f" Điểm môn này bắt đầu từ STT {d0} — có thể thi CHUNG PHÒNG với {c2} (mã {kd2['ma']}, "
+                                     f"STT 1–{d0 - 1}) nhưng danh sách {c2} phòng {pd_} không có trong nguồn "
+                                     f"{g['Nguồn'].iloc[0]} → chọn thêm / đổi nguồn ở bước ① (VD 📋 File tổng hợp).")
+                            break
+                kt.append((LOI, f"Sheet {kd['sheet']} mã {kd['ma']} (phòng {pm} khối {nhan}, {c}): có điểm ở STT "
+                                f"{', '.join(map(str, thua[:12]))}{'…' if len(thua) > 12 else ''} ({len(thua)} bài, ô "
+                                f"{kd['diem'][thua[0]][2]}…) nhưng danh sách ({g['Nguồn'].iloc[0]}) chỉ có STT "
+                                f"{min(stt_co)}…{max(stt_co)} ({len(stt_co)} em) — bài thừa / sai STT / sai phòng." + goi_y))
             dong["Điểm thừa"], dong["Vắng"] = len(thua), len(vang) + len(trong)
             if "suy ra" in str(g["Nguồn"].iloc[0]) and (thua or (trong and max(trong) > max(kd["diem"], default=0))):
                 cuoi = [s_ for s_ in trong if s_ > max(kd["diem"], default=0)]
