@@ -4781,7 +4781,7 @@ def bao_cao_ky_thi(bang_hs: pd.DataFrame, mon_theo_khoi: dict) -> dict:
             "phong": phong, "chi_tiet": chi}
 
 
-def _ds_phong_tu_xep_phong() -> pd.DataFrame:
+def _ds_phong_tu_xep_phong(giu_nhom: bool = False) -> pd.DataFrame:
     """① Danh sách phòng thi chuẩn lấy THẲNG từ kết quả module 🪑 Xếp phòng thi — STT đúng như danh sách in:
     🏫 thi tại lớp (STT trong phòng lớp; môn thi chung khối của tab này theo Phòng chung), 🔀 Toán – Văn,
     📚 môn lựa chọn (2+ môn thi chung phòng cùng buổi: STT THEO PHÒNG — 1 danh sách liền nhau)."""
@@ -4818,15 +4818,52 @@ def _ds_phong_tu_xep_phong() -> pd.DataFrame:
         if not d.empty:
             co = d["_nhom"].fillna("") != ""
             d["STT"] = d["STT"].astype("Int64")
-            d.loc[co, "STT"] = d.loc[co, "_stt_chung"].astype(int).values   # 2+ môn chung phòng: STT theo phòng
+            if not giu_nhom:
+                d.loc[co, "STT"] = d.loc[co, "_stt_chung"].astype(int).values   # 2+ môn chung phòng: STT theo phòng
             phan.append(d.assign(Nguồn="Môn lựa chọn"))
     if not phan:
         return pd.DataFrame(columns=cot)
-    out = pd.concat([x.reindex(columns=cot) for x in phan], ignore_index=True)
+    cot_ = cot + (["_nhom", "_stt_chung", "_stt_nguoc"] if giu_nhom else [])
+    out = pd.concat([x.reindex(columns=cot_) for x in phan], ignore_index=True)
     for c in ("Môn", "Phòng", "SBD", "Mã HS", "Họ và tên", "Lớp"):
         out[c] = out[c].map(gd._gon)
     out["STT"] = pd.to_numeric(out["STT"], errors="coerce").astype("Int64")
     return out
+
+
+def _khoa_ds(df: pd.DataFrame) -> set:
+    return set(zip(df["Môn"].map(gd._gon), df["Phòng"].map(gd._gon), pd.to_numeric(df["STT"], errors="coerce"),
+                   df["SBD"].map(gd._gon), df["Họ và tên"].map(gd._gon)))
+
+
+def _khung_chot_ds_in(ds_xp: pd.DataFrame):
+    """📌 Chốt danh sách phòng ĐÃ IN: lưu cố định bản danh sách lúc in (STT như bản in) để ghép điểm mã phách sau
+    này — sửa / xếp lại phòng sau đó không làm đổi bản đã chốt."""
+    ss = st.session_state
+    chot = ss.get("ds_da_in")
+    with nhom("📌 Chốt danh sách phòng ĐÃ IN (dùng để ghép điểm mã phách)",
+              "bấm khi in danh sách phòng phát cho giám thị", ton="dong", muc=2):
+        c1, c2 = st.columns([3, 1], vertical_alignment="center")
+        if isinstance(chot, dict) and isinstance(chot.get("ds"), pd.DataFrame):
+            dc = chot["ds"]
+            c1.markdown(f"✅ Đã chốt lúc **{chot.get('thoi_gian', '?')}**: {dc['Phòng'].nunique()} phòng · "
+                        f"{len(dc)} lượt thi. Module 🔐 Ghép điểm mã phách dùng bản này.")
+            hien = _ds_phong_tu_xep_phong(giu_nhom=True)
+            if not hien.empty:
+                a, b = _khoa_ds(dc), _khoa_ds(hien)
+                if a != b:
+                    lech = sorted({(m, p) for m, p, *_ in (a ^ b)})
+                    c1.warning(f"⚠️ Kết quả xếp phòng HIỆN TẠI khác bản đã chốt ở {len(lech)} phòng-môn (VD "
+                               + ", ".join(f"{p} – {m}" for m, p in lech[:6]) + ("…" if len(lech) > 6 else "")
+                               + "). Ghép điểm vẫn dùng bản đã chốt. Nếu đã IN LẠI danh sách mới thì chốt lại.")
+        else:
+            c1.markdown("Chưa chốt. **Khi in danh sách phòng** (thi tại lớp, Toán – Văn, môn lựa chọn) hãy bấm "
+                        "📌 Chốt để app lưu đúng STT lúc thi — sau này đổi môn / xếp lại phòng không ảnh hưởng ghép điểm.")
+        if c2.button("📌 Chốt danh sách này" if not chot else "📌 Chốt lại", key="th_chot", width="stretch",
+                     type="primary" if not chot else "secondary", disabled=ds_xp.empty):
+            ss.ds_da_in = {"thoi_gian": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                           "ds": _ds_phong_tu_xep_phong(giu_nhom=True)}
+            st.rerun()
 
 
 def module_tong_hop_thi():
@@ -4938,6 +4975,7 @@ def module_tong_hop_thi():
                            help="Mỗi dòng 1 học sinh thi 1 môn: Môn · Khối · Phòng · STT · SBD · Mã HS · Họ và tên · Lớp. STT "
                                 "lấy từ kết quả xếp phòng = đúng danh sách in (2 môn thi chung phòng: STT theo phòng). "
                                 "Xếp lại phòng sau khi in thì STT sẽ khác bản đã in.")
+        _khung_chot_ds_in(ds_xp)
     # ---------------- báo cáo tổng quát + lịch thi chính + bảng phòng bao quát ----------------
     bc = bao_cao_ky_thi(bang.fillna(""), mon_theo_khoi)
     xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -5779,17 +5817,27 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
     lc = ss.get("lcl_kq")
     if isinstance(lc, dict) and not lc["hoc_sinh"].empty:   # môn lựa chọn: mỗi (môn, phòng) 1 danh sách
         nguon["lc"] = (f"📚 Môn lựa chọn ({lc['phong']['Phòng'].nunique()} phòng)", gd.ds_tu_mon_lua_chon(lc))   # STT như trang in
-    lua = ["in"] + list(nguon) + ["th", "file"]
-    ten = {**{k: v[0] for k, v in nguon.items()}, "in": "🖨️ Danh sách phòng ĐÃ IN (file xuất từ app)",
+    chot = ss.get("ds_da_in")
+    co_chot = isinstance(chot, dict) and isinstance(chot.get("ds"), pd.DataFrame) and not chot["ds"].empty
+    lua = (["chot"] if co_chot else []) + ["in"] + list(nguon) + ["th", "file"]
+    ten = {**{k: v[0].replace(")", " — dữ liệu HIỆN TẠI, có thể khác bản in)") for k, v in nguon.items()},
+           "chot": f"📌 Danh sách đã chốt lúc in ({chot.get('thoi_gian', '')})" if co_chot else "",
+           "in": "🖨️ Tải file danh sách phòng ĐÃ IN",
            "th": "📋 File tổng hợp SBD & phòng thi",
            "file": "📤 Tải file danh sách phòng thi (Excel)"}
     if ss.get("gd_nguon") and not set(ss.gd_nguon) <= set(lua):
         ss.gd_nguon = [x for x in ss.gd_nguon if x in lua]
     if "gd_nguon" not in ss:
-        ss.gd_nguon = [x for x in lua if x not in ("file", "tl", "th", "in")] or ["in"]   # thi tại lớp: chỉ khi tự chọn
+        ss.gd_nguon = ["chot"] if co_chot else ["in"]   # mặc định: danh sách ĐÃ IN lúc thi
     chon = st.pills("Lấy danh sách phòng thi từ (chọn được nhiều)", lua, key="gd_nguon", selection_mode="multi",
                     format_func=lambda x: ten[x])
     phan = [nguon[x][1].reindex(columns=cot) for x in chon or [] if x in nguon]
+    if "chot" in (chon or []) and co_chot:   # bản chốt lúc in: STT như bản in (giữ thông tin trang gộp 2 môn)
+        dc = chot["ds"].reindex(columns=cot + [c for c in ("_nhom", "_stt_chung", "_stt_nguoc") if c in chot["ds"].columns])
+        dc["STT"] = pd.to_numeric(dc["STT"], errors="coerce").astype("Int64")
+        dc["Buổi"] = dc["Buổi"].fillna("")
+        dc["Nguồn"] = "Danh sách in (đã chốt " + str(chot.get("thoi_gian", "")) + ")"
+        phan.append(dc)
     if "in" in (chon or []):
         f_in = st.file_uploader("🖨️ File danh sách phòng ĐÃ IN (xuất từ app: thi tại lớp, môn lựa chọn khối 10 · 11 · 12, "
                                 "Toán – Văn… — mỗi phòng 1 sheet) — chọn được nhiều file; STT lấy đúng như bản in",

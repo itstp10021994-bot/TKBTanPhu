@@ -79,7 +79,7 @@ GIA_TRI_CAU_HINH = [
 _MAU_CAU_HINH_DONG = re.compile(
     r"(lcl_(cap|theo_lop|gom|gop|uu|uu_chon)|tv_(sp|cap|ten|ten_chon|dau|ds_ten))_[0-9A-Za-z_]+|(lcl|tv)_[0-9A-Za-z_]+_(chia|tay)")
 # Kết quả xếp phòng thi của các tab (dict / DataFrame) — lưu để tải lại trang không phải xếp lại
-KET_QUA_PHIEN = ["tl_kq", "tl_kq_mon", "tv_kq", "lcl_kq", "lcl_kq_khoi"]
+KET_QUA_PHIEN = ["tl_kq", "tl_kq_mon", "tv_kq", "lcl_kq", "lcl_kq_khoi", "ds_da_in"]   # ds_da_in: DS phòng chốt lúc in
 
 
 def la_khoa_cau_hinh(k) -> bool:

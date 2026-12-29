@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.57.1"
+PHIEN_BAN = "2.58.0"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("2.58.0", "29/12/2026", ["🪑 Xếp phòng thi → 📋 Tổng hợp: nút 📌 Chốt danh sách phòng ĐÃ IN — lưu cố định danh sách lúc in (STT như bản in, có ngày giờ, lưu cùng dữ liệu); sửa / đổi môn / xếp lại phòng sau đó không làm đổi bản chốt, app cảnh báo khi kết quả hiện tại khác bản chốt.", "🔐 Ghép điểm mã phách: mặc định dùng 📌 danh sách đã chốt lúc in (hoặc 🖨️ file danh sách in); các nguồn từ kết quả xếp phòng hiện tại ghi rõ 'dữ liệu HIỆN TẠI, có thể khác bản in' và không chọn sẵn."]),
     ("2.57.1", "29/12/2026", ["🔐 Ghép điểm mã phách + nút ① DS phòng thi chuẩn: danh sách Thi tại lớp tự BỎ các môn lựa chọn của khối (môn có trong kết quả xếp phòng Môn lựa chọn / DSHS nhóm môn; GDCD ≈ GDKT&PL) — hết lỗi 1 em có tên ở 2 phòng (phòng lớp + phòng môn lựa chọn), VD Phạm Thiên Khải 10A5 GDKT&PL."]),
     ("2.57.0", "29/12/2026", ["🔐 Ghép điểm mã phách: nguồn mới 🖨️ Danh sách phòng ĐÃ IN (file danh sách phòng xuất từ app — thi tại lớp, môn lựa chọn khối 10 · 11 · 12…, mỗi phòng 1 sheet, tải nhiều file) — STT đúng như bản in, trang gộp 2 môn nhận em thi môn nào qua ô gạch xám; ưu tiên cao nhất. File điểm: sheet có toàn mã không nằm trong file mã phách (VD môn chưa làm phách) được bỏ qua — chỉ môn có mã phách mới xuất điểm."]),
     ("2.56.0", "29/12/2026", ["🪑 Xếp phòng thi → tab 📋 Tổng hợp SBD & phòng: nút ① Tải DS phòng thi CHUẨN có STT — lấy thẳng từ kết quả xếp phòng (thi tại lớp, Toán – Văn, môn lựa chọn), STT đúng như danh sách in; 2 môn thi chung phòng cùng buổi: STT theo phòng. Dùng file này làm file ① cho 🔐 Ghép điểm mã phách."]),
