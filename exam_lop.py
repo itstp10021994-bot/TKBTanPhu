@@ -387,7 +387,8 @@ def xep_chung_khoi(hs: pd.DataFrame, sbd_map: dict, ds_khoi: list[int], so_phong
             for stt, i in enumerate(phan, 1):
                 dong_h.append({"SBD": gan.get(i, ""), "Họ và tên": hs.at[i, COT_TEN], "Lớp": hs.at[i, COT_LOP],
                                "Khối": k, "Phòng": ten, "STT": stt,
-                               COT_MA: (str(hs.at[i, COT_MA] or "").strip() if COT_MA in hs.columns else "")})
+                               COT_MA: ("" if COT_MA not in hs.columns or tn._o_trong(hs.at[i, COT_MA])
+                                        else str(hs.at[i, COT_MA]).strip())})
     return {"phong": pd.DataFrame(dong_p), "hoc_sinh": pd.DataFrame(dong_h)}
 
 
@@ -557,11 +558,13 @@ def xep_lc_theo_lich(hs_lc: pd.DataFrame, sbd_map: dict, ds_buoi: list[dict], su
             for stt, (i, m) in enumerate(phan, 1):
                 dong_h.append({"SBD": gan.get(i, ""), "Họ và tên": hs.at[i, cot_ten], "Lớp": hs.at[i, "Lớp"],
                                "Khối": k, "Môn": m, "Nhóm": g, "Ngày": b["ngay"], "Ca": b["ca"],
-                               "Phòng": ten, "STT": stt})
+                               "Phòng": ten, "STT": stt,
+                               "Mã HS": "" if "Mã HS" not in hs.columns or tn._o_trong(hs.at[i, "Mã HS"])
+                               else str(hs.at[i, "Mã HS"]).strip()})
     return {"phong": pd.DataFrame(dong_p, columns=["Khối", "Môn", "Nhóm", "Ngày", "Ca", "Phòng", "Sĩ số", "SBD từ",
                                                    "SBD đến"]),
             "hoc_sinh": pd.DataFrame(dong_h, columns=["SBD", "Họ và tên", "Lớp", "Khối", "Môn", "Nhóm", "Ngày", "Ca",
-                                                      "Phòng", "STT"])}
+                                                      "Phòng", "STT", "Mã HS"])}
 
 
 def trang_in_lc(kq: dict, khoi: int) -> list[dict]:

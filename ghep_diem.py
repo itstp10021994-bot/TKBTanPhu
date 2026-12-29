@@ -121,42 +121,142 @@ def _bang_excel(data: bytes, ten: str) -> list[list[list[str]]]:
     return [[[_gon(v) for v in r] for r in df.itertuples(index=False)] for df in xl.values()]
 
 
+# khoá môn (so khớp tên môn giữa file mã phách, file điểm và kết quả xếp phòng của app)
+_BI_DANH_MON = {"van": "nguvan", "nguvan": "nguvan", "anh": "tienganh", "tienganh": "tienganh",
+                "khoahoctunhien": "khtn", "lichsuvadiali": "lsdl", "lichsudiali": "lsdl", "lsvdl": "lsdl",
+                "giaoduccongdan": "gdcd", "gdktvpl": "gdktpl", "giaoduckinhtevaphapluat": "gdktpl",
+                "li": "vatli", "ly": "vatli", "vatly": "vatli", "hoa": "hoahoc", "sinh": "sinhhoc", "su": "lichsu",
+                "dia": "diali", "dialy": "diali", "tin": "tinhoc"}
+_TEN_MON_HIEN = {"toan": "Toán", "nguvan": "Ngữ văn", "tienganh": "Tiếng Anh", "vatli": "Vật lí", "hoahoc": "Hóa học",
+                 "sinhhoc": "Sinh học", "lichsu": "Lịch sử", "diali": "Địa lí", "khtn": "KHTN", "lsdl": "LSĐL",
+                 "gdcd": "GDCD", "gdktpl": "GDKT&PL", "tinhoc": "Tin học", "congnghe": "Công nghệ"}
+
+
+def khoa_mon(ten) -> str:
+    """'Lí' / 'Vật lí' / 'Lý' -> 'vatli' ; 'Văn' / 'Ngữ văn' -> 'nguvan' ; 'GDKTPL' -> 'gdktpl'."""
+    import exam_tn as tn
+    s = _bo_dau(_gon(ten)).lower()
+    s = re.sub(r"^(ma bai|ma phach|ma)\s*(mon)?\s*", "", s).strip()
+    s = re.sub(r"^mon\s*", "", s).strip()
+    k = re.sub(r"[^a-z0-9]", "", _bo_dau(tn.chuan_mon(s) if s else "").lower())
+    return _BI_DANH_MON.get(k, k)
+
+
+def cac_khoa_mon(tieu_de) -> list[str]:
+    """Tiêu đề cột mã phách có thể ghi nhiều môn: 'GDCD/ GDKTPL' -> ['gdcd', 'gdktpl']."""
+    return [k for k in (khoa_mon(x) for x in re.split(r"/", _gon(tieu_de))) if k]
+
+
+def ten_mon_hien(k: str, goc: str = "") -> str:
+    return _TEN_MON_HIEN.get(k) or _gon(goc) or k
+
+
+def _nhan_khoi(o: str) -> str | None:
+    """'KHỐI 10' -> '10' ; 'KHỐI THCS' -> 'THCS' ; không phải dòng khối -> None."""
+    m = re.search(r"khoi\s*(\d{1,2}|thcs|thpt|th)\b", _bo_dau(o).lower())
+    return (m.group(1).upper() if m else None)
+
+
+def khoi_hop_le(nhan, khoi: int | None) -> bool:
+    if nhan is None or (isinstance(nhan, float) and pd.isna(nhan)) or not _gon(nhan) or khoi is None:
+        return True
+    n = _gon(nhan).upper()
+    if n.isdigit():
+        return int(n) == khoi
+    return {"THCS": range(6, 10), "THPT": range(10, 13), "TH": range(1, 6)}.get(n, range(0, 99)).__contains__(khoi)
+
+
+def _la_ma(v: str) -> bool:
+    return bool(v) and bool(re.fullmatch(r"[\w.\-]{1,12}", v))
+
+
 def doc_ma_phach(data: bytes, ten: str) -> tuple[pd.DataFrame, list[tuple]]:
-    """-> (bảng Khối · Phòng · <môn>…, danh sách (mức, nội dung))."""
+    """Đọc MỌI bảng mã phách trong file (Word: mọi bảng; Excel: mọi sheet) rồi gộp theo phòng.
+    Tiêu đề có thể 2 dòng (VD 'MÔN /' trên, 'PHÒNG' dưới); dòng 'KHỐI 10' / 'KHỐI THCS' chia nhóm.
+    -> (bảng Khối · Phòng · <môn>…, danh sách (mức, nội dung))."""
     cb: list[tuple] = []
     bang = _bang_docx(data) if ten.lower().endswith(".docx") else _bang_excel(data, ten)
-    for b in bang:
+    gop: dict = {}     # khoá phòng -> {"Khối", "Phòng", cột môn...}
+    cot_ten: dict = {}  # khoá môn (tuple) -> tên cột hiển thị
+    nguon: dict = {}
+    for so_b, b in enumerate(bang, 1):
         dau = next((i for i, r in enumerate(b) if any("phong" in _bo_dau(c).lower() for c in r[:2])), None)
         if dau is None:
             continue
-        tieu = b[dau]
-        cot_mon = [(j, chuan_mon(c)) for j, c in enumerate(tieu) if j > 0 and c and not
-                   re.search(r"ghi ch|stt|^tt$", _bo_dau(c).lower())]
+        rong = max(len(r) for r in b[max(0, dau - 2):dau + 1])
+        cot_mon = []
+        for j in range(1, rong):
+            t = ""
+            for i in (dau, dau - 1, dau - 2):   # tiêu đề môn ở dòng 'Phòng' hoặc 1–2 dòng trên (ô gộp)
+                if i >= 0 and j < len(b[i]) and b[i][j]:
+                    t = b[i][j]
+                    break
+            if not t or re.search(r"ghi ch|^stt$|^tt$", _bo_dau(t).lower()):
+                continue
+            k = tuple(cac_khoa_mon(t))
+            if not k:
+                continue
+            cot_ten.setdefault(k, re.sub(r"\s*/\s*", "/", _gon(t)))
+            cot_mon.append((j, k))
         if not cot_mon:
             continue
-        dong, khoi = [], None
+        khoi = None
         for i, r in enumerate(b[dau + 1:], dau + 2):
             o = [c for c in r if c]
             if not o:
                 continue
-            mk = next((re.search(r"khoi\s*(\d{1,2})", _bo_dau(c).lower()) for c in o
-                       if re.search(r"khoi\s*\d", _bo_dau(c).lower())), None)
-            if mk and (len(o) == 1 or not (r[0] if r else "")):
-                khoi = int(mk.group(1))
+            nk = next((_nhan_khoi(c) for c in o[:2] if _nhan_khoi(c)), None)
+            if nk and (len(o) == 1 or not (r[0] if r else "")):
+                khoi = nk
                 continue
             phong = r[0] if r else ""
-            ma = {m: (r[j] if j < len(r) else "") for j, m in cot_mon}
+            ma = {k: (r[j] if j < len(r) else "") for j, k in cot_mon}
+            ma = {k: v for k, v in ma.items() if _la_ma(v)}
             if not phong:
-                if any(ma.values()):
-                    cb.append((LOI, f"Mã phách dòng {i}: có mã {', '.join(v for v in ma.values() if v)} nhưng KHÔNG ghi phòng."))
+                if ma:
+                    cb.append((LOI, f"Mã phách (bảng {so_b}) dòng {i}: có mã {', '.join(ma.values())} nhưng KHÔNG ghi phòng."))
                 continue
-            dong.append({"Khối": khoi, "Phòng": phong, **ma})
-        if dong:
-            df = pd.DataFrame(dong)
-            df["Khối"] = df["Khối"].astype("Int64")
-            return df, cb
-    cb.append((LOI, "Không tìm thấy bảng mã phách (cần 1 bảng có cột Phòng và cột mỗi môn, VD Toán · Văn)."))
-    return pd.DataFrame(columns=["Khối", "Phòng"]), cb
+            kp = (khoi or "", chuan_phong(phong))   # cùng phòng nhưng khác khối (khác buổi) -> mã khác nhau
+            d = gop.setdefault(kp, {"Khối": khoi, "Phòng": phong})
+            for k, v in ma.items():
+                cu = d.get(k)
+                if cu and chuan_ma(cu) != chuan_ma(v):
+                    cb.append((LOI, f"Mã phách: phòng {phong} (khối {khoi}) môn {cot_ten[k]} có 2 mã khác nhau: {cu} ({nguon[(kp, k)]}) "
+                                    f"và {v} (bảng {so_b}, dòng {i})."))
+                    continue
+                d[k] = v
+                nguon.setdefault((kp, k), f"bảng {so_b}, dòng {i}")
+    if not gop:
+        cb.append((LOI, "Không tìm thấy bảng mã phách (cần 1 bảng có cột Phòng và cột mỗi môn, VD Toán · Văn)."))
+        return pd.DataFrame(columns=["Khối", "Phòng"]), cb
+    df = pd.DataFrame([{"Khối": d["Khối"] or "", "Phòng": d["Phòng"],
+                        **{cot_ten[k]: d.get(k, "") for k in cot_ten}} for d in gop.values()])
+    return df, cb
+
+
+def gop_ma_phach(ds_bang: list[pd.DataFrame]) -> tuple[pd.DataFrame, list[tuple]]:
+    """Gộp bảng mã phách của nhiều file (VD file Toán – Văn khối 9, 12 + file các môn còn lại)."""
+    cb: list[tuple] = []
+    gop: dict = {}
+    cot: dict = {}
+    for df in ds_bang:
+        for c in df.columns:
+            if c not in ("Khối", "Phòng"):
+                cot.setdefault(tuple(cac_khoa_mon(c)), c)
+        for _, r in df.iterrows():
+            kp = (_gon(r.get("Khối")).upper(), chuan_phong(r["Phòng"]))
+            d = gop.setdefault(kp, {"Khối": _gon(r.get("Khối")), "Phòng": _gon(r["Phòng"])})
+            for c in df.columns:
+                if c in ("Khối", "Phòng") or not _gon(r[c]):
+                    continue
+                k = tuple(cac_khoa_mon(c))
+                if d.get(k) and chuan_ma(d[k]) != chuan_ma(r[c]):
+                    cb.append((LOI, f"Mã phách: phòng {r['Phòng']} (khối {d['Khối']}) môn {cot[k]} có 2 mã khác nhau ở 2 file: "
+                                    f"{d[k]} và {r[c]}."))
+                    continue
+                d[k] = _gon(r[c])
+    return pd.DataFrame([{"Khối": d["Khối"], "Phòng": d["Phòng"], **{cot[k]: d.get(k, "") for k in cot}}
+                         for d in gop.values()]), cb
 
 
 # ---------------------------------------------------------------------
@@ -306,7 +406,8 @@ def doc_ds_phong(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
         return None
     c = {"Phòng": tim(r"^phong", r"phong thi", r"phong"), "STT": tim(r"^stt", r"so thu tu", r"^tt$"),
          "Họ và tên": tim(r"ho va ten", r"ho ten", r"^ten", tranh=(r"lop",)), "Lớp": tim(r"^lop"),
-         "SBD": tim(r"sbd", r"so bao danh"), "Mã HS": tim(r"ma hs", r"ma hoc sinh", r"ma dinh danh", r"vnedu")}
+         "SBD": tim(r"sbd", r"so bao danh"), "Mã HS": tim(r"ma hs", r"ma hoc sinh", r"ma dinh danh", r"vnedu"),
+         "Môn": tim(r"^mon thi$", r"^mon$", r"^mon")}
     for k in ("Phòng", "STT", "Họ và tên", "Lớp"):
         if c[k] is None:
             loi.append(f"Không thấy cột {k}.")
@@ -331,154 +432,196 @@ def tu_dong_ghep_phong(phong_mp: list[str], phong_ds: list[str]) -> dict:
 
 def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
          dshs: pd.DataFrame | None = None) -> dict:
-    """ma_phach: Khối · Phòng · <môn>… ; diem: kết quả doc_file_diem ; ds: Phòng · STT · Họ và tên · Lớp (· SBD · Mã HS);
-    ghep_phong: phòng mã phách -> phòng danh sách.
+    """ma_phach: Khối · Phòng · <môn>… (1 dòng / khối + phòng) ; diem: kết quả doc_file_diem ;
+    ds: danh sách phòng DẠNG DÀI — Môn (trống / '*' = mọi môn) · Phòng · STT · Họ và tên · Lớp (· SBD · Mã HS) ;
+    ghep_phong: tên phòng mã phách -> tên phòng danh sách ; dshs: DSHS toàn trường (thứ tự & mã).
     -> {"hoc_sinh": bảng điểm từng em, "doi_soat": theo phòng & môn, "kiem_tra": [(mức, nội dung)], "mon": [...]}."""
     kt: list[tuple] = []
-    mon = [c for c in ma_phach.columns if c not in ("Khối", "Phòng")]
-    # 1) file mã phách: phòng trùng, mã trùng, ô trống
-    pk = ma_phach["Phòng"].map(chuan_phong)
-    for p in sorted(set(pk[pk.duplicated()])):
-        kt.append((LOI, f"Mã phách: phòng {p} ghi 2 lần."))
+    cot_mon = [c for c in ma_phach.columns if c not in ("Khối", "Phòng")]
+    khoa_cot = {c: cac_khoa_mon(c) for c in cot_mon}
+    # 1) mã phách: mã trùng
     ma_cua: dict = {}
     for _, r in ma_phach.iterrows():
-        for m in mon:
-            v = _gon(r.get(m))
+        for c in cot_mon:
+            v = _gon(r.get(c))
             if not v:
-                kt.append((CANH_BAO, f"Mã phách: phòng {r['Phòng']} chưa có mã môn {m}."))
                 continue
             k = chuan_ma(v)
             if k in ma_cua:
-                kt.append((LOI, f"Mã phách: mã {v} dùng cho 2 bài ({ma_cua[k][0]} – {ma_cua[k][1]} và {r['Phòng']} – {m})."))
+                p0, c0, _, k0 = ma_cua[k]
+                kt.append((LOI, f"Mã phách: mã {v} dùng cho 2 bài (phòng {p0} khối {k0} – {c0} và phòng {r['Phòng']} khối "
+                                f"{_gon(r.get('Khối'))} – {c})."))
                 continue
-            ma_cua[k] = (r["Phòng"], m, v, r.get("Khối"))
-    # 2) file điểm: mã lạ, khác hoa thường, sai môn
+            ma_cua[k] = (_gon(r["Phòng"]), c, v, _gon(r.get("Khối")))
+    # 2) file điểm: mã lạ, khác hoa thường, sai môn theo tiêu đề
+    moi_khoa = {k for ks in khoa_cot.values() for k in ks}
     for k, c in diem.items():
         if k not in ma_cua:
-            kt.append((LOI, f"File điểm: cột {c['cot']} mã {c['ma']} KHÔNG có trong file mã phách — điểm cột này chưa ghép."))
+            kt.append((LOI, f"File điểm: sheet {c['sheet']} cột {c['cot']} mã {c['ma']} KHÔNG có trong file mã phách — "
+                            "điểm cột này chưa ghép."))
             continue
         p, m, v, _ = ma_cua[k]
         if c["ma"] != v:
             kt.append((LUU_Y, f"Mã {c['ma']} (file điểm) và {v} (mã phách) khác chữ hoa / thường — đã coi là 1 mã "
                               f"(phòng {p}, môn {m})."))
-        t = _bo_dau(c.get("mon_tieu_de") or "").lower()
-        if t:
-            khac = [m2 for m2 in mon if m2 != m and _khoa_mon(m2).split()[-1] in t]
-            if khac and _khoa_mon(m).split()[-1] not in t:
-                kt.append((LOI, f"File điểm: mã {c['ma']} (cột {c['cot']}) nằm dưới tiêu đề '{c['mon_tieu_de']}' nhưng "
-                                f"theo mã phách là môn {m} phòng {p} — kiểm tra lại cột."))
-    for k, (p, m, v, _) in ma_cua.items():
-        if k not in diem:
-            kt.append((LOI, f"File điểm: chưa có cột mã {v} (môn {m}, phòng {p}) — cả phòng chưa có điểm môn này."))
-    # 3) danh sách phòng
+        km_t = khoa_mon(c.get("mon_tieu_de") or "")
+        if km_t in moi_khoa and km_t not in khoa_cot[m]:
+            kt.append((LOI, f"File điểm: mã {c['ma']} (sheet {c['sheet']}, cột {c['cot']}) nằm dưới tiêu đề "
+                            f"'{c['mon_tieu_de']}' nhưng theo mã phách là môn {m} phòng {p} — kiểm tra lại cột."))
+    # 3) danh sách phòng (dạng dài)
     ds = ds.copy()
+    if "Môn" not in ds.columns:
+        ds["Môn"] = ""
+    for c in ("SBD", "Mã HS"):
+        if c not in ds.columns:
+            ds[c] = ""
     ds["_p"] = ds["Phòng"].map(_gon)
-    theo_phong = {p: g.sort_values("STT") for p, g in ds.groupby("_p", sort=False)}
-    for p, g in theo_phong.items():
-        st_ = g["STT"].dropna().astype(int).tolist()
-        if g["STT"].isna().any():
+    ds["_km"] = ds["Môn"].map(lambda m: khoa_mon(m) if _gon(m) and _gon(m) != "*" else "*")
+    ds["_k"] = ds["Lớp"].map(_khoi)
+    ds = ds.drop_duplicates(subset=["_p", "_km", "STT", "Họ và tên", "Lớp"]).reset_index(drop=True)
+    trung = ds[ds["STT"].notna() & ds.duplicated(subset=["_p", "_km", "_k", "STT"], keep=False)]
+    for (p, km, _), g in trung.groupby(["_p", "_km", "STT"]):
+        kt.append((LOI, f"Danh sách phòng {p} môn {ten_mon_hien(km, km)}: STT {g['STT'].iloc[0]} có {len(g)} học sinh "
+                        f"({', '.join(g['Họ và tên'])}) — 2 danh sách khác nhau cho cùng phòng?"))
+    if ds["STT"].isna().any():
+        for p in sorted(set(ds.loc[ds["STT"].isna(), "_p"])):
             kt.append((LOI, f"Danh sách phòng {p}: có học sinh chưa có STT."))
-        if len(set(st_)) != len(st_):
-            kt.append((LOI, f"Danh sách phòng {p}: STT bị trùng."))
-        elif st_ and sorted(st_) != list(range(1, len(st_) + 1)):
-            kt.append((CANH_BAO, f"Danh sách phòng {p}: STT không liên tục 1 → {len(st_)}."))
-    dung = {v for v in ghep_phong.values() if v}
-    for p in theo_phong:
-        if p not in dung:
-            kt.append((CANH_BAO, f"Phòng {p} ({len(theo_phong[p])} em) có trong danh sách nhưng KHÔNG có trong file mã phách."))
     da_gan: dict = {}
     for pm, pd_ in ghep_phong.items():
-        if pd_ and pd_ in da_gan:
+        if pd_ and pd_ in da_gan and chuan_phong(da_gan[pd_]) != chuan_phong(pm):
             kt.append((LOI, f"2 phòng mã phách ({da_gan[pd_]} và {pm}) cùng ghép vào phòng {pd_} của danh sách."))
         elif pd_:
             da_gan[pd_] = pm
-    # 4) ghép từng phòng × môn
-    diem_hs: dict = {}   # (phòng ds, stt) -> {môn: giá trị}
+    # khoá học sinh: mã HS; không có mã thì (lớp, họ tên)
+    ma_theo_ten: dict = {}
+    for m_, l_, t_ in zip(ds["Mã HS"].map(_gon), ds["Lớp"], ds["Họ và tên"]):
+        if m_:
+            ma_theo_ten.setdefault((_k_lop(l_), _k_ten(t_)), set()).add(m_)
+    ds["_hs"] = [m_ if m_ else ("ma:" + next(iter(ma_theo_ten[(_k_lop(l_), _k_ten(t_))]))
+                                if len(ma_theo_ten.get((_k_lop(l_), _k_ten(t_)), ())) == 1
+                                else f"t:{_k_lop(l_)}|{_k_ten(t_)}|{sb_}")   # SBD tách 2 em trùng tên
+                 for m_, l_, t_, sb_ in zip(ds["Mã HS"].map(_gon), ds["Lớp"], ds["Họ và tên"], ds["SBD"].map(_gon))]
+    ds["_hs"] = ds["_hs"].map(lambda x: x if str(x).startswith(("t:", "ma:")) else "ma:" + str(x))
+    # 4) ghép từng (khối, phòng) × môn
+    diem_hs: dict = {}   # khoá học sinh -> {môn hiển thị: giá trị}
+    noi_thi: dict = {}   # khoá học sinh -> [(môn, phòng, stt)]
+    thu_tu_mon: list = []
+    dung_ds = set()
     doi_soat = []
     for _, r in ma_phach.iterrows():
-        pm = r["Phòng"]
+        pm, nhan = _gon(r["Phòng"]), _gon(r.get("Khối"))
         pd_ = ghep_phong.get(pm)
-        if not pd_ or pd_ not in theo_phong:
-            kt.append((LOI, f"Phòng {pm} (mã phách) chưa ghép được với phòng nào trong danh sách phòng thi."))
+        co_ma = [c for c in cot_mon if _gon(r.get(c))]
+        if not co_ma:
             continue
-        g = theo_phong[pd_]
-        khoi_mp = r.get("Khối")
-        khoi_hs = sorted({k for k in g["Lớp"].map(_khoi) if k})
-        if pd.notna(khoi_mp) and khoi_mp and khoi_hs and khoi_hs != [int(khoi_mp)]:
-            kt.append((LOI, f"Phòng {pm}: file mã phách ghi khối {int(khoi_mp)} nhưng danh sách phòng {pd_} là học sinh "
-                            f"khối {', '.join(map(str, khoi_hs))} — kiểm tra lại phòng / buổi thi."))
-        si_so = len(g)
-        stt_co = set(g["STT"].dropna().astype(int))
-        ten_stt = dict(zip(g["STT"].dropna().astype(int), g["Họ và tên"]))
-        for m in mon:
-            v = _gon(r.get(m))
-            k = chuan_ma(v)
-            c = diem.get(k) if v else None
-            dong = {"Phòng": pm, "Khối": khoi_mp, "Sĩ số": si_so, "Môn": m, "Mã phách": v,
-                    "Có điểm": 0, "Vắng": 0, "Điểm thừa": 0, "Lỗi ô": 0, "Trạng thái": ""}
-            if c is None:
-                dong["Trạng thái"] = "Chưa có điểm"
+        if not pd_:
+            kt.append((LOI, f"Phòng {pm} (mã phách khối {nhan}) chưa ghép được với phòng nào trong danh sách phòng thi."))
+            continue
+        for c in co_ma:
+            v = _gon(r.get(c))
+            kd = diem.get(chuan_ma(v))
+            alt = khoa_cot[c]
+            g = ds[(ds["_p"] == pd_) & (ds["_km"].isin(alt) | (ds["_km"] == "*"))
+                   & ds["_k"].map(lambda k: khoi_hop_le(nhan, k))]
+            g = g[g["STT"].notna()].sort_values("STT")
+            dong = {"Khối": nhan, "Phòng": pm, "Môn": c, "Mã phách": v, "Sĩ số": len(g), "Có điểm": 0, "Vắng": 0,
+                    "Điểm thừa": 0, "Lỗi ô": 0, "Trạng thái": ""}
+            if g.empty:
+                khac_khoi = ds[(ds["_p"] == pd_) & (ds["_km"].isin(alt) | (ds["_km"] == "*"))]
+                if kd is not None and kd["diem"]:
+                    kt.append((LOI, f"Phòng {pm} khối {nhan} – {c} (mã {v}): file điểm có {len(kd['diem'])} bài nhưng danh "
+                                    f"sách phòng {pd_} không có học sinh khối {nhan} thi môn này"
+                                    + (f" (chỉ có khối {', '.join(map(str, sorted(set(khac_khoi['_k'].dropna().astype(int)))))})"
+                                       if len(khac_khoi) else "") + " — kiểm tra danh sách / ghép phòng."))
+                    dong["Trạng thái"] = "❌ Không có danh sách"
+                else:
+                    dong["Trạng thái"] = "— Chưa có điểm & danh sách"
                 doi_soat.append(dong)
                 continue
+            dung_ds.update(g.index)
+            if kd is None:
+                kt.append((LOI, f"File điểm: chưa có cột mã {v} (phòng {pm} khối {nhan}, môn {c}, {len(g)} em) — cả phòng "
+                                "chưa có điểm môn này."))
+                dong["Trạng thái"] = "❌ Chưa có điểm"
+                doi_soat.append(dong)
+                continue
+            stt_co = set(g["STT"].astype(int))
+            ten_stt = dict(zip(g["STT"].astype(int), g["Họ và tên"]))
             vang, trong = [], []
-            for stt in sorted(stt_co):
-                o = c["diem"].get(stt)
+            for _, h in g.iterrows():
+                stt = int(h["STT"])
+                mh = ten_mon_hien(h["_km"], c) if h["_km"] != "*" else ten_mon_hien(alt[0] if len(alt) == 1 else "", c)
+                if mh not in thu_tu_mon:
+                    thu_tu_mon.append(mh)
+                noi_thi.setdefault(h["_hs"], []).append((mh, pm, stt))
+                o = kd["diem"].get(stt)
                 if o is None:
-                    diem_hs.setdefault((pd_, stt), {})[m] = VANG
+                    gt_ = VANG
                     trong.append(stt)
-                    continue
-                loai, gt, o_ten, goc = o
-                if loai == "vang":
-                    diem_hs.setdefault((pd_, stt), {})[m] = VANG
-                    vang.append(stt)
-                elif loai == "loi":
-                    kt.append((LOI, f"Ô {o_ten} (mã {c['ma']}, phòng {pm}, STT {stt} – {ten_stt.get(stt)}): giá trị "
-                                    f"'{gt}' không phải điểm."))
-                    diem_hs.setdefault((pd_, stt), {})[m] = None
-                    dong["Lỗi ô"] += 1
-                elif not 0 <= gt <= 10:
-                    kt.append((LOI, f"Ô {o_ten} (mã {c['ma']}, phòng {pm}, STT {stt} – {ten_stt.get(stt)}): điểm {gt:g} "
-                                    "ngoài thang 0 – 10."))
-                    diem_hs.setdefault((pd_, stt), {})[m] = None
-                    dong["Lỗi ô"] += 1
                 else:
-                    if abs(gt * 100 - round(gt * 100)) > 1e-6:
-                        kt.append((CANH_BAO, f"Ô {o_ten} (mã {c['ma']}, phòng {pm}, STT {stt}): điểm {gt} có hơn 2 chữ số "
-                                             "thập phân — kiểm tra lại."))
-                    if isinstance(goc, str):
-                        kt.append((LUU_Y, f"Ô {o_ten} (mã {c['ma']}): điểm ghi dạng chữ '{goc}' — đã đọc là {gt:g}."))
-                    diem_hs.setdefault((pd_, stt), {})[m] = round(gt, 2)
-                    dong["Có điểm"] += 1
-            thua = sorted(s for s in c["diem"] if s not in stt_co)
-            for s in thua:
-                loai, gt, o_ten, _ = c["diem"][s]
-                kt.append((LOI, f"Ô {o_ten} (mã {c['ma']}, phòng {pm}): có điểm ở STT {s} nhưng phòng chỉ có {si_so} em "
-                                f"(STT 1 → {max(stt_co) if stt_co else 0}) — bài thừa / sai STT / sai phòng."))
-            dong["Điểm thừa"] = len(thua)
-            dong["Vắng"] = len(vang) + len(trong)
+                    loai, gt, o_ten, goc = o
+                    if loai == "vang":
+                        gt_ = VANG
+                        vang.append(stt)
+                    elif loai == "loi" or not 0 <= gt <= 10:
+                        kt.append((LOI, f"Sheet {kd['sheet']} ô {o_ten} (mã {kd['ma']}, phòng {pm}, STT {stt} – "
+                                        f"{ten_stt.get(stt)}): '{goc}' " + ("không phải điểm." if loai == "loi" else
+                                                                           "ngoài thang 0 – 10.")))
+                        gt_ = None
+                        dong["Lỗi ô"] += 1
+                    else:
+                        if abs(gt * 100 - round(gt * 100)) > 1e-6:
+                            kt.append((CANH_BAO, f"Sheet {kd['sheet']} ô {o_ten} (mã {kd['ma']}): điểm {gt} có hơn 2 chữ số "
+                                                 "thập phân — kiểm tra lại."))
+                        if isinstance(goc, str):
+                            kt.append((LUU_Y, f"Sheet {kd['sheet']} ô {o_ten} (mã {kd['ma']}): điểm ghi dạng chữ '{goc}' — "
+                                              f"đã đọc là {gt:g}."))
+                        gt_ = round(gt, 2)
+                        dong["Có điểm"] += 1
+                cu = diem_hs.setdefault(h["_hs"], {}).get(mh)
+                if cu is not None and cu != gt_:
+                    kt.append((LOI, f"{h['Họ và tên']} ({h['Lớp']}): môn {mh} có 2 điểm ({cu} và {gt_}) — em có tên ở 2 phòng?"))
+                diem_hs[h["_hs"]][mh] = gt_
+            thua = sorted(s_ for s_ in kd["diem"] if s_ not in stt_co)
+            for s_ in thua:
+                kt.append((LOI, f"Sheet {kd['sheet']} ô {kd['diem'][s_][2]} (mã {kd['ma']}, phòng {pm} khối {nhan}, {c}): có "
+                                f"điểm ở STT {s_} nhưng danh sách chỉ có STT {', '.join(map(str, sorted(stt_co)[:3]))}…"
+                                f"{max(stt_co)} ({len(stt_co)} em) — bài thừa / sai STT / sai phòng."))
+            dong["Điểm thừa"], dong["Vắng"] = len(thua), len(vang) + len(trong)
             for ds_, cach in ((trong, "ô điểm BỎ TRỐNG (theo quy ước = vắng)"), (vang, "ghi Vắng")):
                 if ds_:
-                    kt.append((CANH_BAO, f"Phòng {pm} – {m} (mã {c['ma']}): {len(ds_)} em {cach}: "
-                                         + "; ".join(f"STT {s} {ten_stt.get(s, '')}" for s in ds_)
+                    kt.append((CANH_BAO, f"Phòng {pm} – {c} (mã {kd['ma']}): {len(ds_)} em {cach}: "
+                                         + "; ".join(f"STT {s_} {ten_stt.get(s_, '')}" for s_ in ds_)
                                          + " — đối chiếu biên bản coi thi" + (", tránh sót điểm." if ds_ is trong else ".")))
-            vang = vang + trong
-            if dong["Có điểm"] == 0 and si_so:
-                kt.append((LOI, f"Phòng {pm} – {m} (mã {c['ma']}): không có điểm nào — có thể ghép nhầm mã."))
+            if dong["Có điểm"] == 0:
+                kt.append((LOI, f"Phòng {pm} – {c} (mã {kd['ma']}): không có điểm nào — có thể ghép nhầm mã."))
             dong["Trạng thái"] = ("❌ Lỗi" if thua or dong["Lỗi ô"] or not dong["Có điểm"] else
-                                  "⚠️ Có vắng" if vang else "✅ Đủ điểm")
+                                  "⚠️ Có vắng" if dong["Vắng"] else "✅ Đủ điểm")
             doi_soat.append(dong)
+    chua_dung = ds[~ds.index.isin(dung_ds)]
+    for (p, km), g in chua_dung.groupby(["_p", "_km"]):
+        kt.append((CANH_BAO, f"Danh sách phòng {p}" + (f" môn {ten_mon_hien(km, km)}" if km != "*" else "")
+                             + f" ({len(g)} em) không ứng với mã phách nào — chưa ghép điểm."))
     # 5) bảng từng học sinh
-    phong_da = {v for v in ghep_phong.values() if v}
-    hs = ds[ds["_p"].isin(phong_da)].copy()
-    mp_nguoc = {v: k for k, v in ghep_phong.items() if v}
-    for m in mon:
-        hs[m] = [diem_hs.get((p, int(s)) if pd.notna(s) else None, {}).get(m) for p, s in zip(hs["_p"], hs["STT"])]
-    ghi = []
-    for _, r in hs.iterrows():
-        v = [m for m in mon if r[m] == VANG]
-        ghi.append(("Vắng " + ", ".join(v)) if v else "")
-    hs["Ghi chú"] = ghi
-    hs["Phòng"] = hs["_p"].map(lambda p: mp_nguoc.get(p, p))
+    dong_hs = []
+    for k, ds_mon in diem_hs.items():
+        g = ds[ds["_hs"] == k].iloc[0]
+        nt = noi_thi.get(k, [])
+        dong_hs.append({"Lớp": g["Lớp"], "Họ và tên": g["Họ và tên"], "Mã HS": _gon(g["Mã HS"]) if not k.startswith("t:")
+                        else "", "SBD": next((_gon(x) for x in ds.loc[ds["_hs"] == k, "SBD"] if _gon(x)), ""),
+                        "_nt": nt, **ds_mon})
+    hs = pd.DataFrame(dong_hs)
+    if hs.empty:
+        return {"hoc_sinh": pd.DataFrame(columns=["Lớp", "Họ và tên"] + thu_tu_mon + ["Ghi chú"]),
+                "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": _sap_kt(kt), "mon": thu_tu_mon}
+    hs["Mã HS"] = hs["Mã HS"].map(lambda x: x[3:] if str(x).startswith("ma:") else x)
+    mon = [m for m in thu_tu_mon if m in hs.columns]
+    mot_cho = all(len({(p, s_) for _, p, s_ in nt}) <= 1 for nt in hs["_nt"])
+    hs["Phòng"] = [" · ".join(dict.fromkeys(p for _, p, _ in nt)) for nt in hs["_nt"]]
+    hs["STT"] = [(str(nt[0][2]) if mot_cho and nt else "; ".join(f"{m}: {p}/{s_}" for m, p, s_ in nt)) for nt in hs["_nt"]]
+    hs["Ghi chú"] = [("Vắng " + ", ".join(m for m in mon if r.get(m) == VANG)) if any(r.get(m) == VANG for m in mon) else ""
+                     for _, r in hs.iterrows()]
+    hs = hs.drop(columns="_nt")
     if dshs is not None and not dshs.empty:   # thứ tự & mã học sinh theo DSHS (VD vnEdu)
         hs = _theo_dshs(hs, dshs, mon, kt)
     else:
@@ -489,14 +632,19 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
         hs = hs.drop(columns="Mã HS")
     if "Ngày sinh" in hs.columns and not hs["Ngày sinh"].map(_gon).ne("").any():
         hs = hs.drop(columns="Ngày sinh")
+    if "SBD" in hs.columns and not hs["SBD"].map(_gon).ne("").any():
+        hs = hs.drop(columns="SBD")
     cot = ["Lớp"] + [c for c in ("Mã HS",) if c in hs.columns] + ["Họ và tên"] \
-        + [c for c in ("Ngày sinh", "SBD") if c in hs.columns] \
-        + ["Phòng", "STT"] + mon + ["Ghi chú"]
-    hs = hs[cot].rename(columns={"Mã HS": "Mã học sinh", "STT": "STT phòng"})
-    hs["STT phòng"] = pd.to_numeric(hs["STT phòng"], errors="coerce").astype("Int64")
+        + [c for c in ("Ngày sinh", "SBD") if c in hs.columns] + ["Phòng", "STT"] + mon + ["Ghi chú"]
+    hs = hs[cot].rename(columns={"Mã HS": "Mã học sinh", "STT": "STT phòng" if mot_cho else "Phòng / STT theo môn"})
+    if mot_cho:
+        hs["STT phòng"] = pd.to_numeric(hs["STT phòng"], errors="coerce").astype("Int64")
+    return {"hoc_sinh": hs, "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": _sap_kt(kt), "mon": mon}
+
+
+def _sap_kt(kt: list) -> list:
     thu_tu = {LOI: 0, CANH_BAO: 1, LUU_Y: 2}
-    kt = sorted(dict.fromkeys(kt), key=lambda x: thu_tu[x[0]])
-    return {"hoc_sinh": hs, "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": kt, "mon": mon}
+    return sorted(dict.fromkeys(kt), key=lambda x: thu_tu[x[0]])
 
 
 def _khoa_lop(lop):
@@ -652,7 +800,7 @@ def xuat_excel(kq: dict, ten_truong: str = "", ky_thi: str = "") -> bytes:
                 o.border = vien
                 if df.columns[j - 1] in mon:
                     o.alignment = Alignment(horizontal="center")
-                    if isinstance(v, float):
+                    if isinstance(v, float) and not pd.isna(v):
                         o.number_format = "0.0#"
                     elif v == VANG:
                         o.fill = vang_nen
