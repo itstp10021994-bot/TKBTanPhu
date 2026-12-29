@@ -247,17 +247,6 @@ def doc_bang_diem(data: bytes) -> pd.DataFrame:
 # ---------------------------------------------------------------------
 # Điền điểm
 # ---------------------------------------------------------------------
-def _cong_thuc_dtb(cot: dict, r: int) -> str | None:
-    from openpyxl.utils import get_column_letter as L
-    if not cot.get("tx") or "gk" not in cot:
-        return None
-    tx = f"{L(min(cot['tx']))}{r}:{L(max(cot['tx']))}{r}"
-    gk = f"{L(cot['gk'])}{r}:{L(cot['gk'])}{r}"
-    ck = f"{L(cot['ck'])}{r}:{L(cot['ck'])}{r}"
-    return (f"=IF((COUNT({tx})+COUNT({gk})*2+COUNT({ck})*3),ROUND((SUM({tx})+SUM({gk})*2+SUM({ck})*3)/"
-            f"(COUNT({tx})+COUNT({gk})*2+COUNT({ck})*3),1),\"\")")
-
-
 def dien_ck(data: bytes, bang: pd.DataFrame, ghi_de: bool = False, ten_file: str = "") -> dict:
     """Điền ĐĐGck cho mọi sheet của 1 file vnEdu.
     -> {"file": bytes xlsx, "bao_cao": DataFrame, "sheet": [(sheet, lớp, môn, số em, số ô điền)], "xls": bool}."""
@@ -332,10 +321,10 @@ def dien_ck(data: bytes, bang: pd.DataFrame, ghi_de: bool = False, ten_file: str
             if round(d, 1) != d:
                 dong["Kết quả"] += " · ℹ️ điểm có 2 chữ số thập phân"
             bc.append(dong)
-            if la_xls and "dtb" in sh["cot"]:
-                ct = _cong_thuc_dtb(sh["cot"], h["dong"])
-                if ct:
-                    ws.cell(h["dong"], sh["cot"]["dtb"]).value = ct
+        # Cột ĐTB môn học kì: để trống (vnEdu tự tính) — file chỉ mang điểm CK, không kèm TBM
+        if "dtb" in sh["cot"]:
+            for h in sh["hs"]:
+                ws.cell(h["dong"], sh["cot"]["dtb"]).value = None
         # học sinh có điểm trong bảng nhưng không có trong sheet vnEdu
         lop_k = _lop(sh["lop"])
         for i in b.index[(b["_lop"] == lop_k) & ~b.index.isin(list(dung))]:
