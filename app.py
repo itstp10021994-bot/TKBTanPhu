@@ -5846,7 +5846,8 @@ def module_ghep_diem():
         ss.gd_ghep = {r["Phòng (mã phách)"]: (r["Phòng trong danh sách"] or None) for _, r in sua.iterrows()}
         chua = [p for p, v in ss.gd_ghep.items() if not v]
         if chua:
-            st.warning("Chưa ghép: " + ", ".join(chua))
+            st.caption(f"⏭️ {len(chua)} phòng không có trong danh sách đã chọn → bỏ qua (không ghép điểm): "
+                       + ", ".join(chua))
     kq = gd.ghep(mp, diem, ds, ss.gd_ghep,
                  ss.gd_dshs if isinstance(ss.get("gd_dshs"), pd.DataFrame) else _gd_dshs_app())
     mon = kq["mon"]   # tên môn chuẩn (VD Vật lí, Tiếng Anh) — khác tên cột trong file mã phách
