@@ -34,7 +34,7 @@ import sys
 # Streamlit Cloud cập nhật code mới nhưng có thể giữ module cũ trong bộ nhớ (app.py mới gọi hàm
 # chưa có trong module cũ -> AttributeError). Nạp lại module nội bộ khi file nguồn đã đổi.
 _MODULE_NOI_BO = ("storage", "phien_ban", "auth", "teams", "scheduler", "exports", "phan_cong", "chan_doan",
-                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "sample_data")
+                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "ghep_diem", "sample_data")
 for _ten in _MODULE_NOI_BO:
     _m = sys.modules.get(_ten)
     try:
@@ -60,6 +60,7 @@ from phan_cong import MON_CHUAN, ten_mon_chuan  # noqa: F401
 import exam_rooms as er
 import exam_tn as tn
 import exam_lop as el
+import ghep_diem as gd
 import exam_lich as lk
 import storage
 import teams
@@ -3311,6 +3312,7 @@ with st.sidebar:
     MODULE_ADMIN = [
         "📅 Xếp Thời Khoá Biểu",
         "🪑 Xếp Phòng Thi",
+        "🔐 Ghép điểm mã phách",
         "🔄 Phân Công Dạy Thay",
         "☁️ Lưu trữ SharePoint",
         "👥 Tài khoản & Công bố",
@@ -3438,6 +3440,8 @@ MO_TA_MODULE = {   # 1 câu ngắn dưới tiêu đề mỗi module
     "📅 Xếp Thời Khoá Biểu": ("📅 Xếp thời khoá biểu",
         "Nhập dữ liệu ở các tab ① ② ③ → tab <b>④ Xếp lịch & Kết quả</b> → xuất file, 📢 công bố."),
     "🪑 Xếp Phòng Thi": ("🪑 Xếp phòng thi & coi thi", "Thi tại lớp theo khối · môn lựa chọn · môn lựa chọn + thi tốt nghiệp khối 12."),
+    "🔐 Ghép điểm mã phách": ("🔐 Ghép điểm theo mã phách",
+        "File mã phách + file điểm + danh sách phòng thi → điểm từng học sinh về lớp, kiểm tra sai sót."),
     "🔄 Phân Công Dạy Thay": ("🔄 Phân công dạy thay",
         "Chọn ngày và giáo viên nghỉ — app gợi ý giáo viên trống tiết, ưu tiên cùng môn."),
     "☁️ Lưu trữ SharePoint": ("☁️ Lưu trữ SharePoint", "Kết nối, đồng bộ List và sao lưu dữ liệu."),
@@ -5648,6 +5652,167 @@ def _the_tu_chon(ds_phong, sbd_chung):
     return kq
 
 
+def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
+    """Danh sách phòng thi để ghép điểm: kết quả xếp phòng Toán – Văn trong app, hoặc file tải lên."""
+    ss = st.session_state
+    nhom_tv = {k: v for k, v in (ss.get("tv_kq") or {}).items() if v and not v["kq"]["hoc_sinh"].empty}
+    lua = [f"tv:{k}" for k in nhom_tv] + ["file"]
+    ten = {**{f"tv:{k}": f"🔀 Toán – Văn khối {k} ({len(v['kq']['phong'])} phòng · {len(v['kq']['hoc_sinh'])} em)"
+              for k, v in nhom_tv.items()}, "file": "📤 Tải file danh sách phòng thi (Excel)"}
+    if ss.get("gd_nguon") and not set(ss.gd_nguon) <= set(lua):
+        ss.gd_nguon = [x for x in ss.gd_nguon if x in lua]
+    if "gd_nguon" not in ss:
+        ss.gd_nguon = [x for x in lua if x != "file"] or ["file"]
+    chon = st.pills("Lấy danh sách phòng thi từ", lua, key="gd_nguon", selection_mode="multi",
+                    format_func=lambda x: ten[x])
+    phan = []
+    for x in chon or []:
+        if x.startswith("tv:"):
+            h = nhom_tv[x[3:]]["kq"]["hoc_sinh"]
+            phan.append(h.rename(columns={"STT": "STT"})[[c for c in ("Phòng", "STT", "Họ và tên", "Lớp", "SBD")
+                                                           if c in h.columns]])
+    if "file" in (chon or []):
+        c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+        f = c1.file_uploader("File danh sách phòng: cột Phòng · STT · Họ và tên · Lớp (· SBD · Mã HS)",
+                             type=["xlsx", "xls"], key="gd_up_ds")
+        c2.download_button("📄 Tải file mẫu", _luoi(gd.file_mau_ds_phong), "mau_DS_phong_thi.xlsx",
+                           key="gd_mau_ds", width="stretch", on_click="ignore")
+        if f is not None:
+            try:
+                raw = pd.read_excel(f, header=None, dtype=object, engine="xlrd" if f.name.lower().endswith(".xls") else None)
+                d_, loi = gd.doc_ds_phong(raw)
+                if loi:
+                    st.error("File danh sách phòng: " + " ".join(loi))
+                else:
+                    ss.gd_ds_file = d_
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Không đọc được file danh sách phòng: {e}")
+        if isinstance(ss.get("gd_ds_file"), pd.DataFrame):
+            phan.append(ss.gd_ds_file)
+    if not phan:
+        return pd.DataFrame(columns=["Phòng", "STT", "Họ và tên", "Lớp"]), ""
+    ds = pd.concat(phan, ignore_index=True)
+    ds["Phòng"] = ds["Phòng"].map(gd._gon)
+    return ds, " + ".join(ten[x].split(" (")[0] for x in chon)
+
+
+def module_ghep_diem():
+    ss = st.session_state
+    xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    with the_khung():
+        section_header("1", "Danh sách phòng thi",
+                       "Số thứ tự (STT) của học sinh trong phòng phải đúng như <b>danh sách phòng đã in</b> cho giám thị. "
+                       "Dùng kết quả xếp phòng trong app (tab 🔀 Toán – Văn) hoặc tải file danh sách phòng.")
+        ds, ten_nguon = _gd_nguon_phong()
+        if ds.empty:
+            st.info("Chưa có danh sách phòng: xếp phòng ở 🪑 Xếp Phòng Thi → 🔀 Toán – Văn, hoặc chọn 📤 Tải file.")
+        else:
+            st.caption(f"✅ {ds['Phòng'].nunique()} phòng · {len(ds)} học sinh — nguồn: {ten_nguon}.")
+    with the_khung():
+        section_header("2", "File mã phách & file điểm",
+                       "Mã phách: mỗi phòng 1 mã cho mỗi môn (Word / Excel). File điểm: mỗi cột 1 mã phách, mỗi dòng = "
+                       "STT trong phòng; ô bỏ trống hoặc ghi <i>Vắng</i> = vắng thi.")
+        c1, c2 = st.columns(2)
+        with c1:
+            with nhom("🔐 File mã phách", "bảng Phòng · Toán · Văn (có dòng KHỐI 9 / KHỐI 12)", ton="dong", muc=1):
+                f_mp = st.file_uploader("Mã phách (.docx / .xlsx / .xls)", type=["docx", "xlsx", "xls"], key="gd_up_mp")
+                if f_mp is not None and ss.get("gd_mp_ten") != (f_mp.name, f_mp.size):
+                    try:
+                        mp, cb = gd.doc_ma_phach(f_mp.getvalue(), f_mp.name)
+                        ss.gd_mp, ss.gd_mp_cb, ss.gd_mp_ten = mp, cb, (f_mp.name, f_mp.size)
+                        ss.pop("gd_ghep", None)
+                    except Exception as e:  # noqa: BLE001
+                        st.error(f"Không đọc được file mã phách: {e}")
+                mp = ss.get("gd_mp")
+                if isinstance(mp, pd.DataFrame) and not mp.empty:
+                    st.caption("Sửa trực tiếp nếu cần (ô mã phách / phòng).")
+                    mp = st.data_editor(mp, hide_index=True, width="stretch", num_rows="dynamic",
+                                        key=f"gd_mp_ed_{abs(hash(str(ss.get('gd_mp_ten')))) % 10 ** 8}",
+                                        height=min(35 * (len(mp) + 1) + 3, 420))
+                for m_, n_ in ss.get("gd_mp_cb") or []:
+                    st.error(f"{m_}: {n_}")
+        with c2:
+            with nhom("📝 File điểm theo mã phách", "hàng tiêu đề = mã phách · cột STT", ton="xanh", muc=1):
+                f_d = st.file_uploader("File điểm (.xlsx / .xls)", type=["xlsx", "xls"], key="gd_up_diem")
+                if f_d is not None:
+                    ss.gd_diem_file = (f_d.name, f_d.getvalue())
+                if ss.get("gd_diem_file"):
+                    st.caption(f"📄 {ss.gd_diem_file[0]}")
+    mp = mp if isinstance(mp, pd.DataFrame) else pd.DataFrame()
+    if ds.empty or mp.empty or not ss.get("gd_diem_file"):
+        return
+    mp = mp[mp["Phòng"].map(gd._gon) != ""].copy()
+    mp["Phòng"] = mp["Phòng"].map(gd._gon)
+    mon = [c for c in mp.columns if c not in ("Khối", "Phòng")]
+    biet = {gd.chuan_ma(v) for m in mon for v in mp[m] if gd._gon(v)}
+    try:
+        diem, cb_d = gd.doc_file_diem(ss.gd_diem_file[1], ss.gd_diem_file[0], biet)
+    except Exception as e:  # noqa: BLE001
+        st.error(f"Không đọc được file điểm: {e}")
+        return
+    phong_ds = list(dict.fromkeys(ds["Phòng"]))
+    with the_khung():
+        section_header("3", "Ghép phòng mã phách ↔ danh sách phòng",
+                       "App tự ghép theo tên phòng; ô trống / sai thì chọn lại cho đúng.")
+        tu_dong = gd.tu_dong_ghep_phong(mp["Phòng"].tolist(), phong_ds)
+        bang = pd.DataFrame([{"Khối": r["Khối"], "Phòng (mã phách)": r["Phòng"],
+                              "Phòng trong danh sách": tu_dong.get(r["Phòng"]) or ""} for _, r in mp.iterrows()])
+        sig = abs(hash((tuple(mp["Phòng"]), tuple(phong_ds)))) % 10 ** 8
+        sua = st.data_editor(
+            bang, hide_index=True, width="stretch", key=f"gd_ghep_ed_{sig}", disabled=["Khối", "Phòng (mã phách)"],
+            column_config={"Phòng trong danh sách": st.column_config.SelectboxColumn(options=[""] + phong_ds)},
+            height=min(35 * (len(bang) + 1) + 3, 460))
+        ss.gd_ghep = {r["Phòng (mã phách)"]: (r["Phòng trong danh sách"] or None) for _, r in sua.iterrows()}
+        chua = [p for p, v in ss.gd_ghep.items() if not v]
+        if chua:
+            st.warning("Chưa ghép: " + ", ".join(chua))
+    kq = gd.ghep(mp, diem, ds, ss.gd_ghep)
+    kt = cb_d + kq["kiem_tra"]
+    kt = sorted(dict.fromkeys(kt), key=lambda x: {gd.LOI: 0, gd.CANH_BAO: 1, gd.LUU_Y: 2}[x[0]])
+    kq["kiem_tra"] = kt
+    n_loi = sum(1 for m_, _ in kt if m_ == gd.LOI)
+    n_cb = sum(1 for m_, _ in kt if m_ == gd.CANH_BAO)
+    hs = kq["hoc_sinh"]
+    with the_khung():
+        section_header("4", "Kiểm tra sai sót", "Phải hết ❌ Lỗi mới tải bảng điểm; ⚠️ Cảnh báo cần đối chiếu biên bản.")
+        co_diem = int(hs[mon].apply(lambda c: c.map(lambda v: isinstance(v, float))).sum().sum()) if not hs.empty else 0
+        hien_o_so_lieu([
+            ("sky", "🧑‍🎓", len(hs), "Học sinh đã ghép", f"{hs['Lớp'].nunique() if not hs.empty else 0} lớp"),
+            ("mint", "📝", co_diem, "Bài có điểm", f"{len(mon)} môn"),
+            ("coral", "❌", n_loi, "Lỗi", "phải sửa"),
+            ("yellow", "⚠️", n_cb, "Cảnh báo", "đối chiếu biên bản"),
+        ])
+        if n_loi:
+            st.error(f"❌ Có **{n_loi} lỗi** — chưa dùng được bảng điểm. Sửa file mã phách / file điểm / ghép phòng rồi tải lại.")
+        elif n_cb:
+            st.warning(f"⚠️ Không có lỗi · {n_cb} cảnh báo (vắng thi…) — đối chiếu biên bản coi thi trước khi dùng.")
+        else:
+            st.success("✅ Khớp 100%: mọi phòng, mọi mã phách, mọi học sinh đều có điểm.")
+        if kt:
+            st.dataframe(pd.DataFrame(kt, columns=["Mức", "Nội dung"]), hide_index=True, width="stretch",
+                         height=min(35 * (len(kt) + 1) + 3, 420),
+                         column_config={"Mức": st.column_config.TextColumn(width="small")})
+        with st.expander(f"📋 Đối soát theo phòng & môn ({len(kq['doi_soat'])} dòng)"):
+            st.dataframe(kq["doi_soat"], hide_index=True, width="stretch")
+    with the_khung():
+        section_header("5", "Điểm theo lớp", "Xem từng lớp · tải Excel (sheet tổng hợp, mỗi lớp 1 sheet, đối soát, kiểm tra).")
+        if hs.empty:
+            st.info("Chưa có học sinh nào được ghép điểm.")
+            return
+        lop = sorted(hs["Lớp"].unique(), key=gd._khoa_lop)
+        c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+        chon = c1.selectbox("Lớp", ["Tất cả"] + lop, key="gd_lop")
+        cho_tai = not n_loi or st.checkbox("Vẫn tải khi còn lỗi (chỉ để rà soát)", key="gd_tai_loi")
+        td = _tieu_de_mau()
+        c2.download_button("📥 Tải bảng điểm theo lớp", _luoi(gd.xuat_excel, kq, td[0], td[1]),
+                           "Diem_theo_lop_ma_phach.xlsx", xlsx, key="gd_tai", type="primary", width="stretch",
+                           disabled=not cho_tai, on_click="ignore")
+        xem = (hs if chon == "Tất cả" else hs[hs["Lớp"] == chon]).reset_index(drop=True).copy()
+        for m_ in mon:
+            xem[m_] = xem[m_].map(lambda v: f"{v:g}" if isinstance(v, float) else (v or ""))
+        st.dataframe(xem, hide_index=True, width="stretch", height=min(35 * (len(xem) + 1) + 3, 560))
+
+
 if module == "📅 Xếp Thời Khoá Biểu":
     generate = regenerate = kiem_tra = False
     if LA_ADMIN:
@@ -6886,6 +7051,12 @@ elif module == "🪑 Xếp Phòng Thi":
         with _tab_th:
             module_tong_hop_thi()
 
+
+elif module == "🔐 Ghép điểm mã phách":
+    if LA_ADMIN:
+        module_ghep_diem()
+    else:
+        st.info("Chỉ quản trị viên / cán bộ phụ trách thi dùng được module này.")
 
 # ---------------------------------------------------------------------
 # MODULE 3 — Phân công dạy thay
