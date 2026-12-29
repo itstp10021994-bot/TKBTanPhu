@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.51.1"
+PHIEN_BAN = "2.51.2"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("2.51.2", "29/12/2026", ["🔐 Ghép điểm mã phách: bảng điểm (màn hình + Excel) thêm cột Ngày sinh lấy từ DSHS để phân biệt học sinh trùng tên; lỗi trùng tên ghi rõ mã và ngày sinh của từng em trong DSHS."]),
     ("2.51.1", "29/12/2026", ["Sửa lỗi không đọc được file .xls xuất từ vnEdu ('Workbook corruption: seen[2] == 4'): app tự đọc lại bỏ qua lỗi cấu trúc này — áp cho mọi ô tải file Excel (DSHS, danh sách phòng, mã phách, file điểm…)."]),
     ("2.51.0", "29/12/2026", ["🔐 Ghép điểm mã phách: thêm ô 📋 DSHS toàn trường (VD file xuất từ vnEdu, mỗi lớp 1 sheet) — bảng điểm xuất ĐÚNG THỨ TỰ file này, có cột Mã học sinh; em có trong DSHS mà không có trong danh sách phòng vẫn có dòng (ghi chú chưa có điểm); em trùng tên trong lớp được báo lỗi nếu không có mã. Không tải thì dùng DSHS đã nạp trong app.", "Ô 📥 DSHS + nhóm môn đọc được file nhiều sheet (mỗi lớp 1 sheet, VD vnEdu); file không có cột môn thi TN thì giữ nguyên môn thi TN đã có của khối 12. Kết quả xếp phòng Toán – Văn mang theo Mã HS (ghép điểm chính xác cả khi trùng tên)."]),
     ("2.50.0", "29/12/2026", ["Module mới 🔐 Ghép điểm mã phách: tải file mã phách (Word / Excel: mỗi phòng 1 mã mỗi môn, dòng KHỐI 9 / KHỐI 12) + file điểm theo mã phách (mỗi cột 1 mã, mỗi dòng = STT trong phòng) + danh sách phòng thi (kết quả 🔀 Toán – Văn trong app hoặc file Excel) → điểm từng học sinh về lớp. Kiểm tra sai sót: mã trùng / mã lạ / thiếu cột mã, sai môn so với tiêu đề, phòng chưa ghép, sai khối, điểm ngoài 0 – 10 hoặc không phải số, điểm ở STT vượt sĩ số phòng, ô bỏ trống / ghi Vắng (đối chiếu biên bản). Còn ❌ Lỗi thì khoá nút tải; Excel có sheet tổng hợp, mỗi lớp 1 sheet, đối soát phòng & môn, kiểm tra."]),
