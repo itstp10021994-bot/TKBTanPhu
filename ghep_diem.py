@@ -69,6 +69,32 @@ def _khoi(lop) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def doc_excel(src, **kw):
+    """pd.read_excel an toàn cho mọi file Excel tải lên (bytes hoặc file Streamlit).
+    File .xls cũ (VD xuất từ vnEdu) đôi khi bị xlrd báo 'Workbook corruption: seen[2] == 4' dù dữ liệu vẫn đúng
+    -> đọc lại với ignore_workbook_corruption."""
+    if isinstance(src, (bytes, bytearray)):
+        data = bytes(src)
+    elif hasattr(src, "getvalue"):
+        data = src.getvalue()
+    else:
+        data = src.read()
+    kw.pop("engine", None)
+    if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":   # file .xls (OLE2)
+        try:
+            return pd.read_excel(io.BytesIO(data), engine="xlrd", **kw)
+        except Exception as e:  # noqa: BLE001
+            if "corrupt" not in str(e).lower():
+                raise
+            try:
+                return pd.read_excel(io.BytesIO(data), engine="xlrd",
+                                     engine_kwargs={"ignore_workbook_corruption": True}, **kw)
+            except Exception as e2:  # noqa: BLE001
+                raise ValueError(f"File .xls bị lỗi cấu trúc ({e2}). Mở file bằng Excel → File → Save As → chọn "
+                                 "'Excel Workbook (*.xlsx)' rồi tải file .xlsx lên.") from e2
+    return pd.read_excel(io.BytesIO(data), **kw)
+
+
 # ---------------------------------------------------------------------
 # Đọc file mã phách (.docx bảng Word, hoặc .xlsx / .xls)
 # ---------------------------------------------------------------------
@@ -91,8 +117,7 @@ def _bang_docx(data: bytes) -> list[list[list[str]]]:
 
 
 def _bang_excel(data: bytes, ten: str) -> list[list[list[str]]]:
-    xl = pd.read_excel(io.BytesIO(data), header=None, sheet_name=None, dtype=object,
-                       engine="xlrd" if ten.lower().endswith(".xls") else None)
+    xl = doc_excel(data, header=None, sheet_name=None, dtype=object)
     return [[[_gon(v) for v in r] for r in df.itertuples(index=False)] for df in xl.values()]
 
 
@@ -154,7 +179,7 @@ def _luoi_xlsx(data: bytes) -> dict[str, list[list]]:
 
 
 def _luoi_xls(data: bytes) -> dict[str, list[list]]:
-    xl = pd.read_excel(io.BytesIO(data), header=None, sheet_name=None, dtype=object, engine="xlrd")
+    xl = doc_excel(data, header=None, sheet_name=None, dtype=object)
     return {k: [[None if pd.isna(v) else v for v in r] for r in df.itertuples(index=False)] for k, df in xl.items()}
 
 
@@ -190,7 +215,7 @@ def doc_file_diem(data: bytes, ten: str, ma_biet: set[str]) -> tuple[dict, list[
     """ma_biet: các mã (chuẩn hoá) trong file mã phách — để tìm hàng tiêu đề.
     -> ({mã chuẩn: {ma, sheet, cot, mon_tieu_de, diem: {stt: (loại, giá trị, ô)}}}, cảnh báo)."""
     cb: list[tuple] = []
-    luoi = _luoi_xls(data) if ten.lower().endswith(".xls") else _luoi_xlsx(data)
+    luoi = _luoi_xls(data) if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" else _luoi_xlsx(data)
     cot_ma: dict = {}
     for sh, g in luoi.items():
         if not g:
@@ -490,8 +515,7 @@ def _k_ten(v) -> str:
 def doc_dshs(data: bytes, ten: str) -> tuple[pd.DataFrame, list[str]]:
     """Đọc DSHS theo đúng thứ tự trong file (các sheet lớp lần lượt, trong sheet theo dòng).
     Chỉ lấy Lớp · Mã HS · Họ và tên · Ngày sinh. -> (bảng, ghi chú)."""
-    xl = pd.read_excel(io.BytesIO(data), header=None, sheet_name=None, dtype=object,
-                       engine="xlrd" if ten.lower().endswith(".xls") else None)
+    xl = doc_excel(data, header=None, sheet_name=None, dtype=object)
     dong, gc, bo_qua = [], [], []
     for sh, df in xl.items():
         dau = None
