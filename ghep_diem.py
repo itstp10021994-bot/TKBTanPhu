@@ -183,12 +183,17 @@ def doc_ma_phach(data: bytes, ten: str) -> tuple[pd.DataFrame, list[tuple]]:
     cot_ten: dict = {}  # khoá môn (tuple) -> tên cột hiển thị
     nguon: dict = {}
     for so_b, b in enumerate(bang, 1):
-        dau = next((i for i, r in enumerate(b) if any("phong" in _bo_dau(c).lower() for c in r[:2])), None)
+        dau = next((i for i, r in enumerate(b) if any("phong" in _bo_dau(c).lower() and len(c) <= 20 for c in r[:2])), None)
         if dau is None:
             continue
         rong = max(len(r) for r in b[max(0, dau - 2):dau + 1])
+        tieu0 = [_bo_dau(c).lower().strip(" /") for c in b[dau]]
+        c_phong = next(j for j, c in enumerate(tieu0[:2]) if "phong" in c and len(c) <= 20)
+        c_khoi = next((j for j, c in enumerate(tieu0[:3]) if c in ("khoi", "khoi lop")), None)   # mẫu chuẩn: cột Khối
         cot_mon = []
-        for j in range(1, rong):
+        for j in range(0, rong):
+            if j in (c_phong, c_khoi) or (j == 0 and c_phong == 1 and c_khoi is None):
+                continue
             t = ""
             for i in (dau, dau - 1, dau - 2):   # tiêu đề môn ở dòng 'Phòng' hoặc 1–2 dòng trên (ô gộp)
                 if i >= 0 and j < len(b[i]) and b[i][j]:
@@ -209,10 +214,12 @@ def doc_ma_phach(data: bytes, ten: str) -> tuple[pd.DataFrame, list[tuple]]:
             if not o:
                 continue
             nk = next((_nhan_khoi(c) for c in o[:2] if _nhan_khoi(c)), None)
-            if nk and (len(o) == 1 or not (r[0] if r else "")):
+            if nk and (len(o) == 1 or not (r[c_phong] if c_phong < len(r) else "")):
                 khoi = nk
                 continue
-            phong = r[0] if r else ""
+            phong = r[c_phong] if c_phong < len(r) else ""
+            if c_khoi is not None and c_khoi < len(r) and r[c_khoi]:
+                khoi = _nhan_khoi("khoi " + r[c_khoi]) or r[c_khoi].upper()
             ma = {k: (r[j] if j < len(r) else "") for j, k in cot_mon}
             ma = {k: v for k, v in ma.items() if _la_ma(v)}
             if not phong:
@@ -410,7 +417,7 @@ def doc_ds_phong(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     c = {"Phòng": tim(r"^phong", r"phong thi", r"phong"), "STT": tim(r"^stt", r"so thu tu", r"^tt$"),
          "Họ và tên": tim(r"ho va ten", r"ho ten", r"^ten", tranh=(r"lop",)), "Lớp": tim(r"^lop"),
          "SBD": tim(r"sbd", r"so bao danh"), "Mã HS": tim(r"ma hs", r"ma hoc sinh", r"ma dinh danh", r"vnedu"),
-         "Môn": tim(r"^mon thi$", r"^mon$", r"^mon")}
+         "Môn": tim(r"^mon thi$", r"^mon$", r"^mon"), "Nguồn": tim(r"^nguon")}
     for k in ("Phòng", "STT", "Họ và tên", "Lớp"):
         if c[k] is None:
             loi.append(f"Không thấy cột {k}.")
@@ -667,6 +674,8 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
             if not dong["Trạng thái"]:
                 dong["Trạng thái"] = ("❌ Lỗi" if thua or dong["Lỗi ô"] or not dong["Có điểm"] else
                                       "⚠️ Có vắng" if dong["Vắng"] else "✅ Đủ điểm")
+            if dong["Trạng thái"].startswith("❌"):
+                ds.loc[g.index, "Kiểm tra"] = f"{dong['Trạng thái']} ({c}, mã {kd['ma']})"
             if dong["Trạng thái"].startswith("❌") and (thua or dong["Trạng thái"] != "❌ Lỗi"):
                 for x in luot:   # cả phòng có thể lệch dòng -> đánh dấu điểm CHƯA CHẮC
                     nghi.setdefault(x[0], {})[x[1]] = f"{pm}: {dong['Trạng thái'][2:].lower()}"
@@ -724,7 +733,7 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     hs = hs[cot + ["_nghi"]].rename(columns={"Mã HS": "Mã học sinh", "STT": "STT phòng" if mot_cho else "Phòng / STT theo môn"})
     if mot_cho:
         hs["STT phòng"] = pd.to_numeric(hs["STT phòng"], errors="coerce").astype("Int64")
-    return {"hoc_sinh": hs, "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": _sap_kt(kt), "mon": mon}
+    return {"hoc_sinh": hs, "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": _sap_kt(kt), "mon": mon, "ds": ds}
 
 
 def ds_tu_mon_lua_chon(kq: dict) -> pd.DataFrame:
@@ -1040,6 +1049,164 @@ def _theo_dshs(hs: pd.DataFrame, dshs: pd.DataFrame, mon: list[str], kt: list) -
             kt.append((CANH_BAO, f"Lớp {l_}: {len(ds_)} em có trong DSHS nhưng KHÔNG có trong danh sách phòng thi (chưa có "
                                  f"điểm): {', '.join(ds_)}."))
     return hs.sort_values("_tt", kind="stable").drop(columns="_tt").reset_index(drop=True)
+
+
+# ---------------------------------------------------------------------
+# 3 FILE CHUẨN: danh sách phòng thi · mã phách · điểm theo mã phách
+# ---------------------------------------------------------------------
+_HD_CHUNG = ["QUY TRÌNH RẢI ĐIỂM VỀ LỚP (module 🔐 Ghép điểm mã phách):",
+             "① DS_phong_thi.xlsx — mỗi dòng = 1 học sinh thi 1 môn: Môn · Khối · Phòng · STT · SBD · Mã HS · Họ và tên · Lớp.",
+             "    STT = số thứ tự của em trong DANH SÁCH PHÒNG ĐÃ IN cho giám thị (2 môn thi chung phòng: STT theo phòng).",
+             "    Cột Nguồn ghi 'STT suy ra' = STT app tính từ file tổng hợp → app kiểm tra chặt (lệch sĩ số = ❌). Sửa STT phòng nào",
+             "    theo bản đã in xong thì XOÁ chữ 'suy ra' ở cột Nguồn các dòng đó. Dòng tô đỏ = phòng chưa khớp file điểm.",
+             "② Ma_phach.xlsx — mỗi dòng = 1 phòng của 1 khối: Khối · Phòng · mỗi môn 1 cột ghi mã phách.",
+             "③ Diem_theo_ma_phach.xlsx — mỗi môn 1 sheet; mỗi cột = 1 mã phách, mỗi dòng = STT trong phòng; ô trống / 'Vắng' = vắng.",
+             "④ App: tải ① (bước 1 · 📤 file danh sách phòng) + DSHS vnEdu + ② + ③ → kiểm tra → 📥 bảng điểm theo lớp.",
+             "Quy tắc: điểm 0 – 10, dấu chấm thập phân (7.5); không sửa mã phách, không thêm / bớt dòng STT."]
+
+
+def _ghi_sheet(ws, df, tieu: str, ghi_chu: str = "", to_do: set | None = None):
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    mong = Side(style="thin", color="94A3B8")
+    vien = Border(left=mong, right=mong, top=mong, bottom=mong)
+    ws["A1"] = tieu
+    ws["A1"].font = Font(bold=True, size=13, color="1E3A5F")
+    if ghi_chu:
+        ws["A2"] = ghi_chu
+        ws["A2"].font = Font(italic=True, size=10, color="475569")
+    for j, c in enumerate(df.columns, 1):
+        o = ws.cell(4, j, c)
+        o.font, o.border = Font(bold=True, color="FFFFFF"), vien
+        o.fill = PatternFill("solid", fgColor="1E3A5F")
+        o.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    do = PatternFill("solid", fgColor="FECACA")
+    for i, r in enumerate(df.itertuples(index=False), 5):
+        for j, v in enumerate(r, 1):
+            o = ws.cell(i, j, None if v is None or (isinstance(v, float) and pd.isna(v)) or v == "" else v)
+            o.border = vien
+            if to_do and (i - 5) in to_do:
+                o.fill = do
+    for j, c in enumerate(df.columns, 1):
+        w = max([len(str(c))] + [len(str(x)) for x in df[c].head(400)]) + 2
+        ws.column_dimensions[get_column_letter(j)].width = min(max(w, 6), 45)
+    ws.freeze_panes = "A5"
+
+
+def _sheet_hd(wb, them: list[str] = ()):
+    ws = wb.create_sheet("Huong_dan")
+    for i, d in enumerate(list(_HD_CHUNG) + [""] + list(them), 1):
+        ws.cell(i, 1, d)
+    ws.column_dimensions["A"].width = 130
+
+
+def xuat_ds_phong_chuan(ds: pd.DataFrame | None, dshs: pd.DataFrame | None = None) -> bytes:
+    """① Danh sách phòng thi chuẩn (dạng dài). ds: danh sách đã ghép (kq['ds']) hoặc None = mẫu trống."""
+    from openpyxl import Workbook
+    cot = ["Môn", "Khối", "Phòng", "STT", "SBD", "Mã HS", "Họ và tên", "Lớp", "Nguồn", "Kiểm tra"]
+    if ds is None or ds.empty:
+        d = pd.DataFrame([["Toán", 10, "103", 1, "79000001", "2601000001", "Nguyễn Văn An", "10A1", "", ""],
+                          ["Toán", 10, "103", 2, "79000002", "2601000002", "Trần Thị Bình", "10A1", "", ""],
+                          ["Địa lí", 11, "201", 10, "79000310", "2601000310", "Lê Minh Châu", "11B2", "", ""]], columns=cot)
+    else:
+        d = ds.copy()
+        d["Khối"] = d["Lớp"].map(_khoi)
+        if dshs is not None and not dshs.empty:   # bổ sung Mã HS theo DSHS (họ tên + lớp, chỉ khi duy nhất)
+            m = {}
+            for l_, t_, ma in zip(dshs["Lớp"], dshs["Họ và tên"], dshs["Mã HS"]):
+                m.setdefault((_k_lop(l_), _k_ten(t_)), []).append(ma)
+            d["Mã HS"] = [mh if _gon(mh) else (m.get((_k_lop(l_), _k_ten(t_)), [""])[0]
+                                              if len(m.get((_k_lop(l_), _k_ten(t_)), [])) == 1 else "")
+                          for mh, l_, t_ in zip(d["Mã HS"].fillna(""), d["Lớp"], d["Họ và tên"])]
+        for c in cot:
+            if c not in d.columns:
+                d[c] = ""
+        d = d[cot].sort_values(["Khối", "Phòng", "Môn", "STT"], key=lambda x: x.map(str) if x.name != "STT" else x)
+        d = d.reset_index(drop=True)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "DS_phong_thi"
+    do = {i for i, v in enumerate(d["Kiểm tra"].fillna("")) if _gon(v)}
+    _ghi_sheet(ws, d, "① DANH SÁCH PHÒNG THI (chuẩn)", "STT = thứ tự trong danh sách phòng ĐÃ IN. Dòng tô đỏ: phòng chưa "
+               "khớp file điểm — sửa STT / học sinh theo bản đã in.", do)
+    _sheet_hd(wb, ["Cột Kiểm tra chỉ để tham khảo (app bỏ qua khi đọc lại); cột Nguồn app CÓ đọc (xem dòng ①)."])
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+def xuat_ma_phach_chuan(mp: pd.DataFrame | None) -> bytes:
+    """② Mã phách chuẩn: Khối · Phòng · mỗi môn 1 cột."""
+    from openpyxl import Workbook
+    if mp is None or mp.empty:
+        mp = pd.DataFrame([["THCS", "101", "T27", "V27", "N60"], ["10", "103", "T14", "V14", "N75"],
+                           ["12", "301", "", "", "N85"]], columns=["Khối", "Phòng", "Toán", "Văn", "Anh"])
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Ma_phach"
+    _ghi_sheet(ws, mp.fillna(""), "② MÃ PHÁCH (chuẩn)", "Khối: 6…12 hoặc THCS / THPT. Cùng phòng thi 2 khối khác buổi -> 2 dòng.")
+    _sheet_hd(wb)
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+def xuat_diem_chuan(mp: pd.DataFrame | None, diem: dict | None = None, so_dong: int = 40) -> bytes:
+    """③ Điểm theo mã phách chuẩn: mỗi môn 1 sheet — dòng 3: tiêu đề môn, dòng 4: STT · mã phách…; dòng 5+: điểm."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    mong = Side(style="thin", color="94A3B8")
+    vien = Border(left=mong, right=mong, top=mong, bottom=mong)
+    if mp is None or mp.empty:
+        mp = pd.DataFrame([["10", "103", "T14"], ["10", "104", "T13"]], columns=["Khối", "Phòng", "Toán"])
+    diem = diem or {}
+    wb = Workbook()
+    wb.remove(wb.active)
+    for c in [x for x in mp.columns if x not in ("Khối", "Phòng")]:
+        cot = [(r["Khối"], r["Phòng"], _gon(r[c])) for _, r in mp.iterrows() if _gon(r[c])]
+        if not cot:
+            continue
+        ws = wb.create_sheet(re.sub(r"[\\/*?:\[\]]", "_", c)[:31])
+        ws["A1"] = f"③ ĐIỂM THEO MÃ PHÁCH — MÔN {c.upper()}"
+        ws["A1"].font = Font(bold=True, size=13, color="1E3A5F")
+        ws["A2"] = "Dấu chấm thập phân (7.5) · vắng: bỏ trống hoặc ghi Vắng · không sửa dòng mã phách / cột STT."
+        ws["A2"].font = Font(italic=True, size=10, color="475569")
+        ws.cell(3, 1, "STT")
+        ws.cell(4, 1, "STT")
+        n_max = so_dong
+        for j, (k, p, ma) in enumerate(cot, 2):
+            ws.cell(3, j, f"MÃ BÀI MÔN {c.upper()}")
+            ws.cell(4, j, ma)
+            x = diem.get(chuan_ma(ma))
+            if x and x["diem"]:
+                n_max = max(n_max, max(x["diem"]))
+        ws.merge_cells(start_row=3, start_column=1, end_row=4, end_column=1)
+        if len(cot) > 1:
+            ws.merge_cells(start_row=3, start_column=2, end_row=3, end_column=len(cot) + 1)
+        for j in range(1, len(cot) + 2):
+            for i in (3, 4):
+                o = ws.cell(i, j)
+                o.font, o.border = Font(bold=True, color="FFFFFF"), vien
+                o.fill = PatternFill("solid", fgColor="1E3A5F")
+                o.alignment = Alignment(horizontal="center", vertical="center")
+            ws.column_dimensions[get_column_letter(j)].width = 9
+        for s_ in range(1, n_max + 1):
+            ws.cell(4 + s_, 1, s_).border = vien
+            for j, (k, p, ma) in enumerate(cot, 2):
+                x = diem.get(chuan_ma(ma))
+                o = x["diem"].get(s_) if x else None
+                v = None if o is None else (VANG if o[0] == "vang" else o[3] if o[0] == "loi" else o[1])
+                cel = ws.cell(4 + s_, j, v)
+                cel.border = vien
+                cel.alignment = Alignment(horizontal="center")
+        ws.freeze_panes = "B5"
+    if not wb.worksheets:
+        wb.create_sheet("Diem")
+    _sheet_hd(wb, ["Mỗi sheet 1 môn. Dòng 4 = mã phách (theo file ②), cột A = STT trong phòng (theo file ①)."])
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
 
 
 # ---------------------------------------------------------------------

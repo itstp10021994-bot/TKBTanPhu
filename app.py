@@ -4781,6 +4781,53 @@ def bao_cao_ky_thi(bang_hs: pd.DataFrame, mon_theo_khoi: dict) -> dict:
             "phong": phong, "chi_tiet": chi}
 
 
+def _ds_phong_tu_xep_phong() -> pd.DataFrame:
+    """① Danh sách phòng thi chuẩn lấy THẲNG từ kết quả module 🪑 Xếp phòng thi — STT đúng như danh sách in:
+    🏫 thi tại lớp (STT trong phòng lớp; môn thi chung khối của tab này theo Phòng chung), 🔀 Toán – Văn,
+    📚 môn lựa chọn (2+ môn thi chung phòng cùng buổi: STT THEO PHÒNG — 1 danh sách liền nhau)."""
+    ss = st.session_state
+    cot = ["Môn", "Phòng", "STT", "SBD", "Mã HS", "Họ và tên", "Lớp", "Nguồn"]
+    phan = []
+    tl, mon_tl = ss.get("tl_kq"), {int(k): v for k, v in (ss.get("tl_kq_mon") or {}).items()}
+    if isinstance(tl, dict) and isinstance(tl.get("hoc_sinh"), pd.DataFrame) and not tl["hoc_sinh"].empty:
+        h = tl["hoc_sinh"]
+        for k, ms in mon_tl.items():
+            for m in ms:
+                if m:
+                    phan.append(h[h["Khối"] == k].assign(Môn=m, Nguồn="Thi tại lớp"))
+        kh = ss.get("tl_ke_hoach")
+        chung = ({int(r["Khối"]): el.tach_ds_mon(r["Môn thi chung toàn khối"]) for _, r in kh.iterrows()
+                  if str(r["Khối"]).strip().isdigit()} if isinstance(kh, pd.DataFrame) else {})
+        if "Phòng chung" in h.columns:
+            for k, ms in chung.items():
+                hc = h[(h["Khối"] == k) & (h["Phòng chung"].astype(str).str.strip() != "")].copy()
+                if hc.empty:
+                    continue
+                hc["STT"] = hc.groupby("Phòng chung").cumcount() + 1   # như trang in phòng chung (thứ tự danh sách)
+                hc["Phòng"] = hc["Phòng chung"]
+                for m in ms:
+                    phan.append(hc.assign(Môn=m, Nguồn="Thi tại lớp (phòng chung khối)"))
+    for k, v in (ss.get("tv_kq") or {}).items():
+        if v and isinstance(v.get("kq", {}).get("hoc_sinh"), pd.DataFrame) and not v["kq"]["hoc_sinh"].empty:
+            for m in v["mon"]:
+                phan.append(v["kq"]["hoc_sinh"].assign(Môn=m, Nguồn=f"Toán – Văn khối {k}"))
+    lc = ss.get("lcl_kq")
+    if isinstance(lc, dict) and isinstance(lc.get("hoc_sinh"), pd.DataFrame) and not lc["hoc_sinh"].empty:
+        d = gd.ds_tu_mon_lua_chon(lc)
+        if not d.empty:
+            co = d["_nhom"].fillna("") != ""
+            d["STT"] = d["STT"].astype("Int64")
+            d.loc[co, "STT"] = d.loc[co, "_stt_chung"].astype(int).values   # 2+ môn chung phòng: STT theo phòng
+            phan.append(d.assign(Nguồn="Môn lựa chọn"))
+    if not phan:
+        return pd.DataFrame(columns=cot)
+    out = pd.concat([x.reindex(columns=cot) for x in phan], ignore_index=True)
+    for c in ("Môn", "Phòng", "SBD", "Mã HS", "Họ và tên", "Lớp"):
+        out[c] = out[c].map(gd._gon)
+    out["STT"] = pd.to_numeric(out["STT"], errors="coerce").astype("Int64")
+    return out
+
+
 def module_tong_hop_thi():
     """Bảng tổng quát sau khi xếp xong: mỗi học sinh — SBD, lớp và phòng thi của TỪNG môn (theo lịch), gom từ
     🏫 Thi tại lớp, 🔀 Toán – Văn chung khối, 📚 Môn lựa chọn."""
@@ -4881,6 +4928,15 @@ def module_tong_hop_thi():
                            "tong_hop_sbd_phong_thi.xlsx",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary",
                            width="stretch", key="th_xls", on_click="ignore")
+        ds_xp = _ds_phong_tu_xep_phong()
+        dshs_xp = _gd_dshs_app()
+        st.download_button(f"① Tải DS phòng thi CHUẨN có STT ({len(ds_xp)} lượt thi) — dùng cho 🔐 Ghép điểm mã phách",
+                           _luoi(gd.xuat_ds_phong_chuan, ds_xp, dshs_xp), "1_DS_phong_thi.xlsx",
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
+                           key="th_ds_chuan", on_click="ignore", disabled=ds_xp.empty,
+                           help="Mỗi dòng 1 học sinh thi 1 môn: Môn · Khối · Phòng · STT · SBD · Mã HS · Họ và tên · Lớp. STT "
+                                "lấy từ kết quả xếp phòng = đúng danh sách in (2 môn thi chung phòng: STT theo phòng). "
+                                "Xếp lại phòng sau khi in thì STT sẽ khác bản đã in.")
     # ---------------- báo cáo tổng quát + lịch thi chính + bảng phòng bao quát ----------------
     bc = bao_cao_ky_thi(bang.fillna(""), mon_theo_khoi)
     xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -5760,7 +5816,9 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
             except Exception as e:  # noqa: BLE001
                 st.error(f"Không đọc được file danh sách phòng: {e}")
         if isinstance(ss.get("gd_ds_file"), pd.DataFrame):
-            phan.append(ss.gd_ds_file.reindex(columns=cot).assign(Nguồn="File danh sách phòng"))
+            d_f = ss.gd_ds_file.reindex(columns=cot)
+            d_f["Nguồn"] = d_f["Nguồn"].map(lambda x: gd._gon(x) or "File danh sách phòng")   # giữ 'STT suy ra' nếu có
+            phan.append(d_f)
     if not phan:
         return pd.DataFrame(columns=cot), ""
     ds = pd.concat(phan, ignore_index=True)
@@ -5774,6 +5832,27 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
 def module_ghep_diem():
     ss = st.session_state
     xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    with st.expander("📦 Quy trình rải điểm về lớp & 3 file chuẩn (mẫu trống)", expanded=False):
+        st.markdown(
+            "**3 file đầu vào** (mẫu cố định — app đọc chắc chắn):\n"
+            "1. **① DS_phong_thi.xlsx** — mỗi dòng 1 học sinh thi 1 môn: *Môn · Khối · Phòng · STT · SBD · Mã HS · Họ và "
+            "tên · Lớp*. **STT = thứ tự trong danh sách phòng ĐÃ IN** (2 môn thi chung phòng: STT theo phòng). Lấy thẳng "
+            "từ module 🪑 Xếp phòng thi → tab 📋 Tổng hợp SBD & phòng → nút **① Tải DS phòng thi CHUẨN có STT**.\n"
+            "2. **② Ma_phach.xlsx** — mỗi dòng 1 phòng của 1 khối: *Khối · Phòng · mỗi môn 1 cột mã phách*.\n"
+            "3. **③ Diem_theo_ma_phach.xlsx** — mỗi môn 1 sheet: dòng mã phách, cột STT; giáo viên nhập điểm (dấu chấm), "
+            "vắng = bỏ trống / *Vắng*.\n\n"
+            "**Rải điểm:** bước ① chọn 📤 *Tải file danh sách phòng* → tải file ① · tải **DSHS vnEdu** (thứ tự lớp + mã "
+            "học sinh) · bước ② tải file ② và ③ · xem **④ Kiểm tra** (hết ❌) · **⑤ 📥 Tải bảng điểm theo lớp** (mỗi lớp 1 "
+            "sheet, đúng thứ tự vnEdu) → nhập vnEdu.\n\n"
+            "Đã có file cũ (tổng hợp SBD, mã phách Word, file điểm…): tải lên như bình thường rồi bấm **⑤ 📦 Xuất 3 file "
+            "chuẩn** để chuyển sang mẫu chuẩn.")
+        m1, m2, m3 = st.columns(3)
+        m1.download_button("① Mẫu DS phòng thi", _luoi(gd.xuat_ds_phong_chuan, None), "1_DS_phong_thi_mau.xlsx", xlsx,
+                           key="gd_mau1", width="stretch", on_click="ignore")
+        m2.download_button("② Mẫu mã phách", _luoi(gd.xuat_ma_phach_chuan, None), "2_Ma_phach_mau.xlsx", xlsx,
+                           key="gd_mau2", width="stretch", on_click="ignore")
+        m3.download_button("③ Mẫu điểm theo mã phách", _luoi(gd.xuat_diem_chuan, None), "3_Diem_theo_ma_phach_mau.xlsx",
+                           xlsx, key="gd_mau3", width="stretch", on_click="ignore")
     with the_khung():
         section_header("1", "Danh sách phòng thi",
                        "Số thứ tự (STT) của học sinh trong phòng phải đúng như <b>danh sách phòng đã in</b> cho giám thị. "
@@ -5913,6 +5992,16 @@ def module_ghep_diem():
         c2.download_button("📥 Tải bảng điểm theo lớp", _luoi(gd.xuat_excel, kq, td[0], td[1]),
                            "Diem_theo_lop_ma_phach.xlsx", xlsx, key="gd_tai", type="primary", width="stretch",
                            disabled=not cho_tai, on_click="ignore")
+        st.caption("📦 Xuất 3 file chuẩn từ dữ liệu đang tải (để lưu / chỉnh rồi dùng lại — dòng tô đỏ ở file ① là phòng chưa "
+                   "khớp file điểm):")
+        x1, x2, x3 = st.columns(3)
+        dshs_ = ss.gd_dshs if isinstance(ss.get("gd_dshs"), pd.DataFrame) else _gd_dshs_app()
+        x1.download_button("① DS phòng thi (chuẩn)", _luoi(gd.xuat_ds_phong_chuan, kq["ds"], dshs_), "1_DS_phong_thi.xlsx",
+                           xlsx, key="gd_x1", width="stretch", on_click="ignore")
+        x2.download_button("② Mã phách (chuẩn)", _luoi(gd.xuat_ma_phach_chuan, mp), "2_Ma_phach.xlsx", xlsx,
+                           key="gd_x2", width="stretch", on_click="ignore")
+        x3.download_button("③ Điểm theo mã phách (chuẩn)", _luoi(gd.xuat_diem_chuan, mp, diem),
+                           "3_Diem_theo_ma_phach.xlsx", xlsx, key="gd_x3", width="stretch", on_click="ignore")
         xem = (hs if chon == "Tất cả" else hs[hs["Lớp"] == chon]).reset_index(drop=True).drop(
             columns=["_nghi"], errors="ignore").copy()
         for m_ in mon:
