@@ -943,6 +943,38 @@ td.tkb-nghi{ background: var(--g-card-2) !important; }
 .app-footer{ color: var(--g-muted) !important; border-color: var(--g-line) !important; }
 [role="dialog"]{ background: var(--g-solid, #fff) !important; }
 [role="dialog"] h2{ color: var(--g-text, #1D1D1F) !important; }
+
+/* ô chọn nguồn danh sách phòng thi: lưới ma trận, mỗi ô nổi 3D, chữ nằm trong ô */
+.st-key-gd_nguon, .st-key-gd_nguon [data-testid="stButtonGroup"]{ width: 100% !important; }
+.st-key-gd_nguon [role="toolbar"]{ display: grid !important; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px !important; width: 100% !important; max-width: none !important; padding: 4px 2px 10px 2px; perspective: 900px; }
+.st-key-gd_nguon button{ height: auto !important; min-height: 104px; width: 100%; margin: 0 !important; padding: 12px 14px !important;
+  border-radius: 16px !important; text-align: left; position: relative; transform-style: preserve-3d;
+  background: light-dark(linear-gradient(160deg, #FFFFFF 0%, #F2F4F8 100%), linear-gradient(160deg, #2C2C2E 0%, #1C1C1E 100%)) !important;
+  border: 1px solid var(--g-line) !important;
+  box-shadow: inset 0 1px 0 light-dark(rgba(255,255,255,.95), rgba(255,255,255,.08)),
+              0 5px 0 light-dark(#D9DCE3, #0E0E10), 0 14px 22px -12px light-dark(rgba(0,0,0,.28), rgba(0,0,0,.9)) !important;
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease !important; }
+.st-key-gd_nguon button:hover{ transform: translateY(-3px) rotateX(5deg); border-color: var(--g-accent) !important;
+  box-shadow: inset 0 1px 0 light-dark(rgba(255,255,255,.95), rgba(255,255,255,.08)),
+              0 8px 0 light-dark(#CBD5E1, #0A0A0C), 0 20px 28px -14px light-dark(rgba(0,113,227,.45), rgba(10,132,255,.55)) !important; }
+.st-key-gd_nguon button:active{ transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255,255,255,.4),
+  0 1px 0 light-dark(#D9DCE3, #0E0E10), 0 4px 8px -6px rgba(0,0,0,.4) !important; }
+.st-key-gd_nguon button[aria-pressed="true"]{ border: 2px solid var(--g-accent) !important;
+  background: light-dark(linear-gradient(160deg, #EAF3FF 0%, #D6E8FF 100%), linear-gradient(160deg, #0B2A4A 0%, #0A1F36 100%)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 5px 0 light-dark(#9CC3F5, #05213D),
+              0 16px 26px -12px light-dark(rgba(0,113,227,.55), rgba(10,132,255,.6)) !important; }
+.st-key-gd_nguon button[aria-pressed="true"]::after{ content: "✓"; position: absolute; top: 10px; right: 12px; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--g-accent); color: #fff; font-size: .78rem; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; }
+.st-key-gd_nguon button > div, .st-key-gd_nguon button > div > span{ display: flex !important; flex-direction: column !important;
+  align-items: flex-start !important; gap: 6px; width: 100%; }
+.st-key-gd_nguon [data-testid="stIconEmoji"]{ font-size: 1.55rem !important; line-height: 1; filter: drop-shadow(0 3px 3px rgba(0,0,0,.18)); }
+.st-key-gd_nguon button p{ white-space: normal !important; text-align: left; font-size: .74rem !important; line-height: 1.4;
+  color: var(--g-muted) !important; font-weight: 500 !important; margin: 0 !important; padding-right: 20px; }
+.st-key-gd_nguon button p strong{ display: block; font-size: .92rem; font-weight: 700; color: var(--g-text) !important;
+  letter-spacing: -.01em; margin-bottom: 2px; }
+.st-key-gd_nguon button[aria-pressed="true"] p strong{ color: var(--g-accent) !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -5966,8 +5998,18 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
         ss.gd_nguon = [x for x in ss.gd_nguon if x in lua]
     if "gd_nguon" not in ss:
         ss.gd_nguon = ["chot"] if co_chot else ["in"]   # mặc định: danh sách ĐÃ IN lúc thi
-    chon = st.pills("Lấy danh sách phòng thi từ (chọn được nhiều)", lua, key="gd_nguon", selection_mode="multi",
-                    format_func=lambda x: ten[x])
+    def _o_nguon(x):   # nhãn ô 3D: biểu tượng · **tên** · dòng mô tả
+        if x in nguon:
+            bt, phan = nguon[x][0].split(" ", 1)
+            ten_o, so = (phan.rsplit(" (", 1) + [""])[:2]
+            return f"{bt} **{ten_o}** {so.rstrip(')')} · dữ liệu HIỆN TẠI, có thể khác bản in"
+        return {"chot": f"📌 **Danh sách đã chốt lúc in** ⭐ khuyên dùng · chốt {chot.get('thoi_gian', '')}"
+                        if co_chot else "",
+                "in": "🖨️ **File danh sách phòng ĐÃ IN** ⭐ khuyên dùng · file xuất từ app để in, STT đúng bản in",
+                "th": "📋 **File tổng hợp SBD & phòng** dự phòng · STT suy ra theo SBD",
+                "file": "📤 **File danh sách phòng (Excel)** mẫu chuẩn ① · Phòng · STT · Họ tên · Lớp"}[x]
+    chon = st.pills("Lấy danh sách phòng thi từ — bấm chọn 1 hoặc nhiều ô", lua, key="gd_nguon", selection_mode="multi",
+                    format_func=_o_nguon)
     phan = [nguon[x][1].reindex(columns=cot) for x in chon or [] if x in nguon]
     if "chot" in (chon or []) and co_chot:   # bản chốt lúc in: STT như bản in (giữ thông tin trang gộp 2 môn)
         dc = chot["ds"].reindex(columns=cot + [c for c in ("_nhom", "_stt_chung", "_stt_nguoc") if c in chot["ds"].columns])
@@ -6057,8 +6099,8 @@ def _gd_tab_du_lieu():
                        "chốt lúc in hoặc 🖨️ file danh sách đã in.")
         ds, ten_nguon = _gd_nguon_phong()
         if ds.empty:
-            st.info("Chưa có danh sách phòng: chọn **🖨️ Tải file danh sách phòng ĐÃ IN** ở trên, hoặc xếp phòng ở 🪑 Xếp "
-                    "Phòng Thi.")
+            st.info("Chưa có danh sách phòng: bấm ô **🖨️ File danh sách phòng ĐÃ IN** ở trên rồi tải file lên, hoặc xếp "
+                    "phòng ở 🪑 Xếp Phòng Thi.")
         else:
             st.markdown(f"✅ **{ds['Phòng'].nunique()} phòng · {ds.drop_duplicates(['Lớp', 'Họ và tên', 'SBD']).shape[0]} "
                         f"học sinh · {len(ds)} lượt thi** — nguồn: {ten_nguon}.")
