@@ -4781,6 +4781,53 @@ def bao_cao_ky_thi(bang_hs: pd.DataFrame, mon_theo_khoi: dict) -> dict:
             "phong": phong, "chi_tiet": chi}
 
 
+def _ds_phong_tu_xep_phong() -> pd.DataFrame:
+    """① Danh sách phòng thi chuẩn lấy THẲNG từ kết quả module 🪑 Xếp phòng thi — STT đúng như danh sách in:
+    🏫 thi tại lớp (STT trong phòng lớp; môn thi chung khối của tab này theo Phòng chung), 🔀 Toán – Văn,
+    📚 môn lựa chọn (2+ môn thi chung phòng cùng buổi: STT THEO PHÒNG — 1 danh sách liền nhau)."""
+    ss = st.session_state
+    cot = ["Môn", "Phòng", "STT", "SBD", "Mã HS", "Họ và tên", "Lớp", "Nguồn"]
+    phan = []
+    tl, mon_tl = ss.get("tl_kq"), {int(k): v for k, v in (ss.get("tl_kq_mon") or {}).items()}
+    if isinstance(tl, dict) and isinstance(tl.get("hoc_sinh"), pd.DataFrame) and not tl["hoc_sinh"].empty:
+        h = tl["hoc_sinh"]
+        for k, ms in mon_tl.items():
+            for m in ms:
+                if m:
+                    phan.append(h[h["Khối"] == k].assign(Môn=m, Nguồn="Thi tại lớp"))
+        kh = ss.get("tl_ke_hoach")
+        chung = ({int(r["Khối"]): el.tach_ds_mon(r["Môn thi chung toàn khối"]) for _, r in kh.iterrows()
+                  if str(r["Khối"]).strip().isdigit()} if isinstance(kh, pd.DataFrame) else {})
+        if "Phòng chung" in h.columns:
+            for k, ms in chung.items():
+                hc = h[(h["Khối"] == k) & (h["Phòng chung"].astype(str).str.strip() != "")].copy()
+                if hc.empty:
+                    continue
+                hc["STT"] = hc.groupby("Phòng chung").cumcount() + 1   # như trang in phòng chung (thứ tự danh sách)
+                hc["Phòng"] = hc["Phòng chung"]
+                for m in ms:
+                    phan.append(hc.assign(Môn=m, Nguồn="Thi tại lớp (phòng chung khối)"))
+    for k, v in (ss.get("tv_kq") or {}).items():
+        if v and isinstance(v.get("kq", {}).get("hoc_sinh"), pd.DataFrame) and not v["kq"]["hoc_sinh"].empty:
+            for m in v["mon"]:
+                phan.append(v["kq"]["hoc_sinh"].assign(Môn=m, Nguồn=f"Toán – Văn khối {k}"))
+    lc = ss.get("lcl_kq")
+    if isinstance(lc, dict) and isinstance(lc.get("hoc_sinh"), pd.DataFrame) and not lc["hoc_sinh"].empty:
+        d = gd.ds_tu_mon_lua_chon(lc)
+        if not d.empty:
+            co = d["_nhom"].fillna("") != ""
+            d["STT"] = d["STT"].astype("Int64")
+            d.loc[co, "STT"] = d.loc[co, "_stt_chung"].astype(int).values   # 2+ môn chung phòng: STT theo phòng
+            phan.append(d.assign(Nguồn="Môn lựa chọn"))
+    if not phan:
+        return pd.DataFrame(columns=cot)
+    out = pd.concat([x.reindex(columns=cot) for x in phan], ignore_index=True)
+    for c in ("Môn", "Phòng", "SBD", "Mã HS", "Họ và tên", "Lớp"):
+        out[c] = out[c].map(gd._gon)
+    out["STT"] = pd.to_numeric(out["STT"], errors="coerce").astype("Int64")
+    return out
+
+
 def module_tong_hop_thi():
     """Bảng tổng quát sau khi xếp xong: mỗi học sinh — SBD, lớp và phòng thi của TỪNG môn (theo lịch), gom từ
     🏫 Thi tại lớp, 🔀 Toán – Văn chung khối, 📚 Môn lựa chọn."""
@@ -4881,6 +4928,15 @@ def module_tong_hop_thi():
                            "tong_hop_sbd_phong_thi.xlsx",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary",
                            width="stretch", key="th_xls", on_click="ignore")
+        ds_xp = _ds_phong_tu_xep_phong()
+        dshs_xp = _gd_dshs_app()
+        st.download_button(f"① Tải DS phòng thi CHUẨN có STT ({len(ds_xp)} lượt thi) — dùng cho 🔐 Ghép điểm mã phách",
+                           _luoi(gd.xuat_ds_phong_chuan, ds_xp, dshs_xp), "1_DS_phong_thi.xlsx",
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
+                           key="th_ds_chuan", on_click="ignore", disabled=ds_xp.empty,
+                           help="Mỗi dòng 1 học sinh thi 1 môn: Môn · Khối · Phòng · STT · SBD · Mã HS · Họ và tên · Lớp. STT "
+                                "lấy từ kết quả xếp phòng = đúng danh sách in (2 môn thi chung phòng: STT theo phòng). "
+                                "Xếp lại phòng sau khi in thì STT sẽ khác bản đã in.")
     # ---------------- báo cáo tổng quát + lịch thi chính + bảng phòng bao quát ----------------
     bc = bao_cao_ky_thi(bang.fillna(""), mon_theo_khoi)
     xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -5780,7 +5836,8 @@ def module_ghep_diem():
         st.markdown(
             "**3 file đầu vào** (mẫu cố định — app đọc chắc chắn):\n"
             "1. **① DS_phong_thi.xlsx** — mỗi dòng 1 học sinh thi 1 môn: *Môn · Khối · Phòng · STT · SBD · Mã HS · Họ và "
-            "tên · Lớp*. **STT = thứ tự trong danh sách phòng ĐÃ IN** (2 môn thi chung phòng: STT theo phòng).\n"
+            "tên · Lớp*. **STT = thứ tự trong danh sách phòng ĐÃ IN** (2 môn thi chung phòng: STT theo phòng). Lấy thẳng "
+            "từ module 🪑 Xếp phòng thi → tab 📋 Tổng hợp SBD & phòng → nút **① Tải DS phòng thi CHUẨN có STT**.\n"
             "2. **② Ma_phach.xlsx** — mỗi dòng 1 phòng của 1 khối: *Khối · Phòng · mỗi môn 1 cột mã phách*.\n"
             "3. **③ Diem_theo_ma_phach.xlsx** — mỗi môn 1 sheet: dòng mã phách, cột STT; giáo viên nhập điểm (dấu chấm), "
             "vắng = bỏ trống / *Vắng*.\n\n"
