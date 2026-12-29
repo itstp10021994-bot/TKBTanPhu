@@ -3609,9 +3609,37 @@ def _buoc_thi_html(cac_buoc: list[tuple]) -> str:
     return "<div class='thanh-buoc'>" + "<div class='noi'></div>".join(o) + "</div>"
 
 
+def _gop_cac_sheet(xl: dict) -> pd.DataFrame:
+    """File nhiều sheet cùng mẫu (VD DSHS vnEdu: mỗi lớp 1 sheet có dòng tiêu đề 'Họ và tên' · 'Lớp') -> 1 bảng:
+    tiêu đề của sheet đầu + dòng dữ liệu mọi sheet (khớp cột theo tên tiêu đề). Chỉ 1 sheet hợp lệ -> sheet đầu."""
+    def _dau(df):
+        for i in range(min(len(df), 25)):
+            k = [gd._bo_dau(gd._gon(v)).lower() for v in df.iloc[i]]
+            if any(x in ("ho va ten", "ho ten") for x in k) and any(x.startswith("lop") for x in k):
+                return i
+        return None
+    hop = [(df, _dau(df)) for df in xl.values()]
+    hop = [(df, i) for df, i in hop if i is not None]
+    if len(hop) < 2:
+        return next(iter(xl.values()))
+    df0, i0 = hop[0]
+    tieu0 = [gd._bo_dau(gd._gon(v)).lower() for v in df0.iloc[i0]]
+    phan = [df0.iloc[:i0 + 1]]
+    for df, i in hop:
+        tieu = [gd._bo_dau(gd._gon(v)).lower() for v in df.iloc[i]]
+        vt = {t: j for j, t in reversed(list(enumerate(tieu))) if t}
+        du = df.iloc[i + 1:]
+        cot = [du.iloc[:, vt[t]] if t and t in vt else pd.Series([None] * len(du), index=du.index) for t in tieu0]
+        phan.append(pd.DataFrame(dict(zip(range(len(tieu0)), cot))))
+    phan[0].columns = range(phan[0].shape[1])
+    return pd.concat(phan, ignore_index=True)
+
+
 def _doc_file_bang(up, ham_doc):
-    raw = (pd.read_csv(up, header=None, dtype=str, encoding="utf-8-sig", sep=None, engine="python")
-           if up.name.lower().endswith(".csv") else pd.read_excel(up, header=None, dtype=str))
+    if up.name.lower().endswith(".csv"):
+        raw = pd.read_csv(up, header=None, dtype=str, encoding="utf-8-sig", sep=None, engine="python")
+    else:
+        raw = _gop_cac_sheet(pd.read_excel(up, header=None, dtype=str, sheet_name=None))
     return ham_doc(raw)
 
 
@@ -4026,6 +4054,14 @@ def khung_nhap_dshs_nhom_mon(boc: bool = True):
                     lc_cu = {el.khoa_hs(r[tn.COT_TEN], r[tn.COT_LOP]): r[tn.COT_LC] for _, r in cu_tn.iterrows()}
                     tn_moi[tn.COT_LC] = [lc_cu.get(el.khoa_hs(r[tn.COT_TEN], r[tn.COT_LOP]), "") or ""
                                          for _, r in tn_moi.iterrows()]
+                if (isinstance(cu_tn, pd.DataFrame) and not cu_tn.empty and not tn_moi.empty
+                        and not tn_moi[tn.COT_MON].astype(str).str.strip().ne("").any()):
+                    # file không có cột môn thi TN (VD DSHS vnEdu): GIỮ môn thi TN đã có của từng em, chỉ cập nhật mã
+                    mon_cu = {el.khoa_hs(r[tn.COT_TEN], r[tn.COT_LOP]): r[tn.COT_MON] for _, r in cu_tn.iterrows()}
+                    tn_moi[tn.COT_MON] = [mon_cu.get(el.khoa_hs(r[tn.COT_TEN], r[tn.COT_LOP]), "") or ""
+                                          for _, r in tn_moi.iterrows()]
+                    if not tn_moi[tn.COT_MON].astype(str).str.strip().ne("").any():
+                        tn_moi = cu_tn
                 ss.tn_hoc_sinh = tn_moi
                 for k_ in ("editor_tn_hoc_sinh", "editor_exam_students", "tl_kq"):
                     ss.pop(k_, None)
@@ -5652,6 +5688,15 @@ def _the_tu_chon(ds_phong, sbd_chung):
     return kq
 
 
+def _gd_dshs_app() -> pd.DataFrame | None:
+    """DSHS toàn trường đã nạp trong app (có Mã HS) — thứ tự như file đã nạp."""
+    h = st.session_state.get("tl_hoc_sinh")
+    if isinstance(h, pd.DataFrame) and not h.empty and el.COT_MA in h.columns \
+            and h[el.COT_MA].astype(str).str.strip().ne("").any():
+        return h.rename(columns={el.COT_MA: "Mã HS"})[["Lớp", "Mã HS", "Họ và tên"]].fillna("").astype(str)
+    return None
+
+
 def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
     """Danh sách phòng thi để ghép điểm: kết quả xếp phòng Toán – Văn trong app, hoặc file tải lên."""
     ss = st.session_state
@@ -5669,8 +5714,7 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
     for x in chon or []:
         if x.startswith("tv:"):
             h = nhom_tv[x[3:]]["kq"]["hoc_sinh"]
-            phan.append(h.rename(columns={"STT": "STT"})[[c for c in ("Phòng", "STT", "Họ và tên", "Lớp", "SBD")
-                                                           if c in h.columns]])
+            phan.append(h[[c for c in ("Phòng", "STT", "Họ và tên", "Lớp", "SBD", "Mã HS") if c in h.columns]])
     if "file" in (chon or []):
         c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
         f = c1.file_uploader("File danh sách phòng: cột Phòng · STT · Họ và tên · Lớp (· SBD · Mã HS)",
@@ -5708,6 +5752,23 @@ def module_ghep_diem():
             st.info("Chưa có danh sách phòng: xếp phòng ở 🪑 Xếp Phòng Thi → 🔀 Toán – Văn, hoặc chọn 📤 Tải file.")
         else:
             st.caption(f"✅ {ds['Phòng'].nunique()} phòng · {len(ds)} học sinh — nguồn: {ten_nguon}.")
+        with nhom("📋 DSHS toàn trường — thứ tự & mã học sinh", "bảng điểm xuất đúng thứ tự file này, có cột Mã học sinh",
+                  ton="dong", muc=1):
+            f_hs = st.file_uploader("DSHS theo lớp (VD file xuất từ vnEdu, mỗi lớp 1 sheet) — .xls / .xlsx",
+                                    type=["xls", "xlsx"], key="gd_up_dshs")
+            if f_hs is not None and ss.get("gd_dshs_ten") != (f_hs.name, f_hs.size):
+                try:
+                    ss.gd_dshs, gc_ = gd.doc_dshs(f_hs.getvalue(), f_hs.name)
+                    ss.gd_dshs_ten, ss.gd_dshs_gc = (f_hs.name, f_hs.size), gc_
+                except Exception as e:  # noqa: BLE001
+                    st.error(f"Không đọc được DSHS: {e}")
+            if isinstance(ss.get("gd_dshs"), pd.DataFrame):
+                st.caption(f"✅ {ss.gd_dshs_ten[0]}: " + " · ".join(ss.get("gd_dshs_gc") or []))
+            elif _gd_dshs_app() is not None:
+                st.caption(f"✅ Dùng DSHS đã nạp trong app (⚙️ Thiết lập chung → 📥 DSHS): {len(_gd_dshs_app())} học sinh, "
+                           "giữ thứ tự & mã học sinh như file đã nạp.")
+            else:
+                st.caption("Chưa tải: bảng điểm xếp theo lớp rồi theo tên (vần ABC), không có cột mã học sinh.")
     with the_khung():
         section_header("2", "File mã phách & file điểm",
                        "Mã phách: mỗi phòng 1 mã cho mỗi môn (Word / Excel). File điểm: mỗi cột 1 mã phách, mỗi dòng = "
@@ -5766,7 +5827,8 @@ def module_ghep_diem():
         chua = [p for p, v in ss.gd_ghep.items() if not v]
         if chua:
             st.warning("Chưa ghép: " + ", ".join(chua))
-    kq = gd.ghep(mp, diem, ds, ss.gd_ghep)
+    kq = gd.ghep(mp, diem, ds, ss.gd_ghep,
+                 ss.gd_dshs if isinstance(ss.get("gd_dshs"), pd.DataFrame) else _gd_dshs_app())
     kt = cb_d + kq["kiem_tra"]
     kt = sorted(dict.fromkeys(kt), key=lambda x: {gd.LOI: 0, gd.CANH_BAO: 1, gd.LUU_Y: 2}[x[0]])
     kq["kiem_tra"] = kt

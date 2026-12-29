@@ -304,7 +304,8 @@ def tu_dong_ghep_phong(phong_mp: list[str], phong_ds: list[str]) -> dict:
     return {p: theo.get(chuan_phong(p)) or theo2.get(_bo_dau(chuan_phong(p))) for p in phong_mp}
 
 
-def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict) -> dict:
+def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
+         dshs: pd.DataFrame | None = None) -> dict:
     """ma_phach: Khối · Phòng · <môn>… ; diem: kết quả doc_file_diem ; ds: Phòng · STT · Họ và tên · Lớp (· SBD · Mã HS);
     ghep_phong: phòng mã phách -> phòng danh sách.
     -> {"hoc_sinh": bảng điểm từng em, "doi_soat": theo phòng & môn, "kiem_tra": [(mức, nội dung)], "mon": [...]}."""
@@ -453,11 +454,18 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict)
         ghi.append(("Vắng " + ", ".join(v)) if v else "")
     hs["Ghi chú"] = ghi
     hs["Phòng"] = hs["_p"].map(lambda p: mp_nguoc.get(p, p))
-    cot = ["Lớp", "Họ và tên"] + [c for c in ("Mã HS", "SBD") if c in hs.columns] + ["Phòng", "STT"] + mon + ["Ghi chú"]
-    hs = hs[cot]
-    from exam_tn import khoa_ten_vn
-    hs = hs.assign(_k=hs["Họ và tên"].map(khoa_ten_vn)).sort_values(
-        ["Lớp", "_k"], key=lambda s: s if s.name == "_k" else s.map(_khoa_lop)).drop(columns="_k").reset_index(drop=True)
+    if dshs is not None and not dshs.empty:   # thứ tự & mã học sinh theo DSHS (VD vnEdu)
+        hs = _theo_dshs(hs, dshs, mon, kt)
+    else:
+        from exam_tn import khoa_ten_vn
+        hs = hs.assign(_k=hs["Họ và tên"].map(khoa_ten_vn)).sort_values(
+            ["Lớp", "_k"], key=lambda s: s if s.name == "_k" else s.map(_khoa_lop)).drop(columns="_k").reset_index(drop=True)
+    if "Mã HS" in hs.columns and not hs["Mã HS"].map(_gon).ne("").any():
+        hs = hs.drop(columns="Mã HS")
+    cot = ["Lớp"] + [c for c in ("Mã HS",) if c in hs.columns] + ["Họ và tên"] + [c for c in ("SBD",) if c in hs.columns] \
+        + ["Phòng", "STT"] + mon + ["Ghi chú"]
+    hs = hs[cot].rename(columns={"Mã HS": "Mã học sinh", "STT": "STT phòng"})
+    hs["STT phòng"] = pd.to_numeric(hs["STT phòng"], errors="coerce").astype("Int64")
     thu_tu = {LOI: 0, CANH_BAO: 1, LUU_Y: 2}
     kt = sorted(dict.fromkeys(kt), key=lambda x: thu_tu[x[0]])
     return {"hoc_sinh": hs, "doi_soat": pd.DataFrame(doi_soat), "kiem_tra": kt, "mon": mon}
@@ -466,6 +474,117 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict)
 def _khoa_lop(lop):
     m = re.match(r"\s*(\d+)\s*(.*)", str(lop or ""))
     return (int(m.group(1)), m.group(2)) if m else (999, str(lop))
+
+
+# ---------------------------------------------------------------------
+# DSHS toàn trường (VD xuất từ vnEdu: mỗi lớp 1 sheet) — THỨ TỰ & MÃ HỌC SINH cho bảng điểm
+# ---------------------------------------------------------------------
+def _k_lop(v) -> str:
+    return re.sub(r"[\s./\\_-]", "", _gon(v).lower())
+
+
+def _k_ten(v) -> str:
+    return _gon(v).lower()
+
+
+def doc_dshs(data: bytes, ten: str) -> tuple[pd.DataFrame, list[str]]:
+    """Đọc DSHS theo đúng thứ tự trong file (các sheet lớp lần lượt, trong sheet theo dòng).
+    Chỉ lấy Lớp · Mã HS · Họ và tên · Ngày sinh. -> (bảng, ghi chú)."""
+    xl = pd.read_excel(io.BytesIO(data), header=None, sheet_name=None, dtype=object,
+                       engine="xlrd" if ten.lower().endswith(".xls") else None)
+    dong, gc, bo_qua = [], [], []
+    for sh, df in xl.items():
+        dau = None
+        for i in range(min(len(df), 25)):
+            k = [_bo_dau(_gon(v)).lower() for v in df.iloc[i]]
+            if any(x in ("ho va ten", "ho ten") for x in k) and any(x.startswith("lop") for x in k):
+                dau = i
+                break
+        if dau is None:
+            bo_qua.append(str(sh))
+            continue
+        k = [_bo_dau(_gon(v)).lower() for v in df.iloc[dau]]
+        c_ten = next(j for j, x in enumerate(k) if x in ("ho va ten", "ho ten"))
+        c_lop = next(j for j, x in enumerate(k) if x.startswith("lop"))
+        c_ma = next((j for j, x in enumerate(k) if x in ("ma hoc sinh", "ma hs", "ma vnedu", "ma dinh danh", "mshs")), None)
+        c_ns = next((j for j, x in enumerate(k) if x.startswith("ngay sinh")), None)
+        n0 = len(dong)
+        for i in range(dau + 1, len(df)):
+            r = df.iloc[i]
+            t, lop = _gon(r.iloc[c_ten]), _gon(r.iloc[c_lop])
+            if not t or not lop or _khoi(lop) is None:
+                continue
+            ns = r.iloc[c_ns] if c_ns is not None else ""
+            if hasattr(ns, "strftime"):
+                ns = ns.strftime("%d/%m/%Y")
+            dong.append({"Lớp": lop, "Mã HS": _gon(r.iloc[c_ma]) if c_ma is not None else "", "Họ và tên": t,
+                         "Ngày sinh": _gon(ns)})
+        if len(dong) == n0:
+            bo_qua.append(str(sh))
+    out = pd.DataFrame(dong, columns=["Lớp", "Mã HS", "Họ và tên", "Ngày sinh"])
+    if out.empty:
+        raise ValueError("Không tìm thấy học sinh (cần dòng tiêu đề có 'Họ và tên' và 'Lớp').")
+    gc.append(f"{len(out)} học sinh · {out['Lớp'].nunique()} lớp"
+              + (f" · {int((out['Mã HS'] == '').sum())} em chưa có mã" if (out["Mã HS"] == "").any() else ""))
+    trung = out[(out["Mã HS"] != "") & out["Mã HS"].duplicated(keep=False)]
+    if len(trung):
+        gc.append(f"⚠️ Mã học sinh trùng: {', '.join(sorted(set(trung['Mã HS'])))}")
+    return out, gc
+
+
+def _theo_dshs(hs: pd.DataFrame, dshs: pd.DataFrame, mon: list[str], kt: list) -> pd.DataFrame:
+    """Gắn Mã HS + xếp theo thứ tự DSHS; thêm học sinh của lớp có trong DSHS mà không có trong danh sách phòng."""
+    d = dshs.reset_index(drop=True)
+    theo_ma = {m: i for i, m in enumerate(d["Mã HS"]) if m}
+    theo_ten: dict = {}
+    for i, (l_, t_) in enumerate(zip(d["Lớp"], d["Họ và tên"])):
+        theo_ten.setdefault((_k_lop(l_), _k_ten(t_)), []).append(i)
+    vi_tri, da, mo_ho = [], {}, set()
+    hs = hs.copy()
+    for j, r in hs.iterrows():
+        ma = _gon(r.get("Mã HS")) if "Mã HS" in hs.columns else ""
+        i = theo_ma.get(ma) if ma else None
+        if i is not None and _k_ten(d.at[i, "Họ và tên"]) != _k_ten(r["Họ và tên"]):
+            kt.append((CANH_BAO, f"Mã {ma}: danh sách phòng ghi '{r['Họ và tên']}', DSHS ghi '{d.at[i, 'Họ và tên']}'."))
+        if i is None:
+            ung = theo_ten.get((_k_lop(r["Lớp"]), _k_ten(r["Họ và tên"])), [])
+            if len(ung) == 1:
+                i = ung[0]
+            elif len(ung) > 1:
+                mo_ho.update(ung)
+                hs.at[j, "Ghi chú"] = ((_gon(hs.at[j, "Ghi chú"]) + " · ") if _gon(hs.at[j, "Ghi chú"]) else "") \
+                    + "Trùng tên trong lớp — chưa xác định mã"
+                kt.append((LOI, f"{r['Họ và tên']} ({r['Lớp']}, phòng {r['Phòng']}, STT {r['STT']}): DSHS có {len(ung)} em "
+                                "cùng tên trong lớp — không xác định được mã học sinh (dùng danh sách phòng có cột Mã HS)."))
+            else:
+                kt.append((LOI, f"{r['Họ và tên']} ({r['Lớp']}, phòng {r['Phòng']}, STT {r['STT']}): KHÔNG có trong DSHS "
+                                "— kiểm tra họ tên / lớp."))
+        if i is not None and i in da:
+            kt.append((LOI, f"{r['Họ và tên']} ({r['Lớp']}): 2 dòng trong danh sách phòng cùng ứng với 1 học sinh DSHS "
+                            f"(phòng {hs.at[da[i], 'Phòng']} và {r['Phòng']})."))
+        if i is not None:
+            da.setdefault(i, j)
+        vi_tri.append(i)
+    ten_vt = {(_k_lop(d.at[i, "Lớp"]), _k_ten(d.at[i, "Họ và tên"])): i for i in sorted(mo_ho, reverse=True)}
+    hs["_tt"] = [(ten_vt.get((_k_lop(r["Lớp"]), _k_ten(r["Họ và tên"])), len(d) + j) - 0.5 if i is None else i)
+                 for j, (i, (_, r)) in enumerate(zip(vi_tri, hs.iterrows()))]
+    hs["Mã HS"] = [d.at[i, "Mã HS"] if i is not None else (_gon(hs.at[j, "Mã HS"]) if "Mã HS" in hs.columns else "")
+                   for j, i in zip(hs.index, vi_tri)]
+    hs["Lớp"] = [d.at[i, "Lớp"] if i is not None else hs.at[j, "Lớp"] for j, i in zip(hs.index, vi_tri)]
+    lop_thi = {_k_lop(l_) for l_ in hs["Lớp"]}
+    thieu = [i for i in range(len(d)) if i not in da and i not in mo_ho and _k_lop(d.at[i, "Lớp"]) in lop_thi]
+    if thieu:
+        them = pd.DataFrame([{"Lớp": d.at[i, "Lớp"], "Mã HS": d.at[i, "Mã HS"], "Họ và tên": d.at[i, "Họ và tên"],
+                              "Ghi chú": "Không có trong danh sách phòng thi", "_tt": i, **{m: None for m in mon}}
+                             for i in thieu])
+        hs = pd.concat([hs, them], ignore_index=True)
+        theo_lop: dict = {}
+        for i in thieu:
+            theo_lop.setdefault(d.at[i, "Lớp"], []).append(d.at[i, "Họ và tên"])
+        for l_, ds_ in theo_lop.items():
+            kt.append((CANH_BAO, f"Lớp {l_}: {len(ds_)} em có trong DSHS nhưng KHÔNG có trong danh sách phòng thi (chưa có "
+                                 f"điểm): {', '.join(ds_)}."))
+    return hs.sort_values("_tt", kind="stable").drop(columns="_tt").reset_index(drop=True)
 
 
 # ---------------------------------------------------------------------
