@@ -6021,8 +6021,8 @@ def module_ghep_diem():
         if chua:
             st.caption(f"⏭️ {len(chua)} phòng không có trong danh sách đã chọn → bỏ qua (không ghép điểm): "
                        + ", ".join(chua))
-    kq = gd.ghep(mp, diem, ds, ss.gd_ghep,
-                 ss.gd_dshs if isinstance(ss.get("gd_dshs"), pd.DataFrame) else _gd_dshs_app())
+    dshs_g = ss.gd_dshs if isinstance(ss.get("gd_dshs"), pd.DataFrame) else _gd_dshs_app()
+    kq = gd.ghep(mp, diem, ds, ss.gd_ghep, dshs_g, ss.get("gd_gan_ma") or {})
     mon = kq["mon"]   # tên môn chuẩn (VD Vật lí, Tiếng Anh) — khác tên cột trong file mã phách
     kt = cb_d + ((ss.get("gd_th_cb") or []) if "th" in (ss.get("gd_nguon") or []) else []) \
         + ((ss.get("gd_in_cb") or []) if "in" in (ss.get("gd_nguon") or []) else []) + kq["kiem_tra"]
@@ -6047,6 +6047,20 @@ def module_ghep_diem():
             st.warning(f"⚠️ Không có lỗi · {n_cb} cảnh báo (vắng thi…) — đối chiếu biên bản coi thi trước khi dùng.")
         else:
             st.success("✅ Khớp 100%: mọi phòng, mọi mã phách, mọi học sinh đều có điểm.")
+        tt_ = gd.hs_trung_ten(kq, dshs_g)
+        if not tt_.empty:
+            with nhom("👥 Gán mã cho học sinh TRÙNG TÊN trong lớp", "chọn mã học sinh theo SBD (xem ngày sinh)", ton="dong",
+                      muc=2):
+                ma_chon = sorted({x.split(" – ")[0] for v in tt_["Ứng viên"] for x in v.split(" | ")})
+                sua_ = st.data_editor(tt_, hide_index=True, width="stretch", key="gd_gan_ma_ed",
+                                      disabled=["Lớp", "Họ và tên", "SBD", "Ứng viên"],
+                                      column_config={"Mã học sinh": st.column_config.SelectboxColumn(
+                                          options=[""] + ma_chon, help="Chọn mã đúng với em có SBD này")})
+                moi = {(gd._k_lop(r["Lớp"]), gd._k_ten(r["Họ và tên"]), gd._gon(r["SBD"])): gd._gon(r["Mã học sinh"])
+                       for _, r in sua_.iterrows() if gd._gon(r["Mã học sinh"])}
+                if moi != (ss.get("gd_gan_ma") or {}):
+                    ss.gd_gan_ma = moi
+                    st.rerun()
         if kt:
             st.dataframe(pd.DataFrame(kt, columns=["Mức", "Nội dung"]), hide_index=True, width="stretch",
                          height=min(35 * (len(kt) + 1) + 3, 420),
@@ -6098,6 +6112,86 @@ def module_ghep_diem():
             xem[m_] = xem[m_].map(lambda v: "" if v is None or (isinstance(v, float) and pd.isna(v))
                                   else f"{v:g}" if isinstance(v, float) else str(v))
         st.dataframe(xem, hide_index=True, width="stretch", height=min(35 * (len(xem) + 1) + 3, 560))
+
+    _khung_tu_kiem_tra(kq, diem, mp)
+
+
+def _khung_tu_kiem_tra(kq: dict, diem: dict, mp: pd.DataFrame):
+    """⑥ Tự kiểm tra sau khi ghép + dashboard biểu đồ."""
+    import altair as alt
+    xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    try:
+        tk = gd.tu_kiem_tra(kq, diem, mp)
+    except Exception as e:  # noqa: BLE001
+        st.warning(f"Không chạy được tự kiểm tra: {e}")
+        return
+    t = tk["tong"]
+    with the_khung():
+        section_header("6", "Tự kiểm tra & dashboard",
+                       "App đối chiếu lại TỪNG Ô điểm với file điểm gốc, kiểm tra các file khớp nhau và tìm điểm bất hợp lý.")
+        hien_o_so_lieu([
+            ("mint", "🎯", f"{(t['khop'] / t['luot'] * 100 if t['luot'] else 0):.2f}%".replace(".", ","),
+             "Ô điểm đối chiếu khớp", f"{t['khop']:,} / {t['luot']:,} lượt".replace(",", ".")),
+            ("sky", "🏫", t["ok"], "Phòng – môn đủ điểm", f"{t['vang']} có vắng · {t['loi']} lỗi"),
+            ("yellow", "🕳️", t["thieu"], "Lượt thiếu điểm", "có thi nhưng chưa có điểm"),
+            ("coral", "🚩", t["bat_loi"] + t["bat_cb"], "Điểm bất thường", f"{t['bat_loi']} ❌ · {t['bat_cb']} ⚠️"),
+        ])
+        if t["lech"]:
+            st.error(f"❌ {t['lech']} ô điểm KHÔNG khớp khi đối chiếu lại — xem sheet 'O lech' trong báo cáo.")
+        st.dataframe(tk["hang_muc"], hide_index=True, width="stretch",
+                     column_config={"Trạng thái": st.column_config.TextColumn(width="small"),
+                                    "Chi tiết": st.column_config.TextColumn(width="large")})
+        td = _tieu_de_mau()
+        st.download_button("📥 Tải báo cáo tự kiểm tra (Excel)", _luoi(gd.xuat_bao_cao_kiem_tra, tk, td[0], td[1]),
+                           "Bao_cao_tu_kiem_tra_ghep_diem.xlsx", xlsx, key="gd_tai_kt", width="stretch",
+                           on_click="ignore")
+        tb1, tb2, tb3, tb4 = st.tabs(["📊 Trạng thái phòng – môn", "📈 Phân bố điểm", "🏫 Điểm TB từng phòng",
+                                      f"🚩 Điểm bất thường ({len(tk['bat_thuong'])})"])
+        pm = tk["phong_mon"]
+        with tb1:
+            if not pm.empty:
+                x = pm.assign(Nhóm=pm["Trạng thái"].map(lambda v: "✅ Đủ điểm" if v.startswith("✅") else "⚠️ Có vắng"
+                                                        if v.startswith("⚠️") else "❌ Lỗi" if v.startswith("❌")
+                                                        else "— Bỏ qua"),
+                              Khối=pm["Khối"].astype(str))
+                st.altair_chart(alt.Chart(x).mark_bar().encode(
+                    x=alt.X("Khối:N", title="Khối"), y=alt.Y("count():Q", title="Số phòng – môn"),
+                    color=alt.Color("Nhóm:N", scale=alt.Scale(domain=["✅ Đủ điểm", "⚠️ Có vắng", "❌ Lỗi", "— Bỏ qua"],
+                                                               range=["#2E7D32", "#F9A825", "#C62828", "#B0BEC5"])),
+                    tooltip=["Khối", "Nhóm", "count()"]).properties(height=280), width="stretch")
+                st.dataframe(pm, hide_index=True, width="stretch", height=280)
+        dd = tk["diem_dai"]
+        ds_mon = sorted(dd["Môn"].unique()) if not dd.empty else []
+        with tb2:
+            if ds_mon:
+                m_ = st.selectbox("Môn", ds_mon, key="gd_kt_mon")
+                g = dd[dd["Môn"] == m_]
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Số bài", len(g))
+                c2.metric("Điểm TB", f"{g['Điểm'].mean():.2f}")
+                c3.metric("Dưới 5", f"{int((g['Điểm'] < 5).sum())} ({(g['Điểm'] < 5).mean() * 100:.0f}%)")
+                st.altair_chart(alt.Chart(g).mark_bar(color="#1E3A5F").encode(
+                    x=alt.X("Điểm:Q", bin=alt.Bin(step=0.5, extent=[0, 10.5]), title="Điểm"),
+                    y=alt.Y("count():Q", title="Số bài"), tooltip=["count()"]).properties(height=280), width="stretch")
+        with tb3:
+            tp = tk["tb_phong"]
+            if not tp.empty:
+                m2 = st.selectbox("Môn", sorted(tp["Môn"].unique()), key="gd_kt_mon2")
+                g = tp[tp["Môn"] == m2].assign(Nhãn=lambda x: x["Phòng"].astype(str) + " (" + x["Khối"].astype(str) + ")")
+                st.altair_chart(alt.Chart(g).mark_bar().encode(
+                    x=alt.X("Nhãn:N", sort=None, title="Phòng (khối)"), y=alt.Y("Điểm TB:Q", scale=alt.Scale(domain=[0, 10])),
+                    color=alt.condition(alt.datum["Lệch nhiều"], alt.value("#C62828"), alt.value("#1E3A5F")),
+                    tooltip=["Phòng", "Khối", "Mã phách", alt.Tooltip("Điểm TB:Q", format=".2f"), "Số bài"])
+                    .properties(height=300), width="stretch")
+                st.caption("Cột đỏ: điểm TB phòng lệch nhiều so với cả môn (> 2 độ lệch chuẩn và > 1 điểm) — xem lại mã phách "
+                           "/ thang điểm.")
+        with tb4:
+            bt = tk["bat_thuong"]
+            if bt.empty:
+                st.success("✅ Không có điểm bất hợp lý.")
+            else:
+                muc = st.multiselect("Mức", ["❌", "⚠️", "ℹ️"], default=["❌", "⚠️"], key="gd_kt_muc")
+                st.dataframe(bt[bt["Mức"].isin(muc)] if muc else bt, hide_index=True, width="stretch", height=360)
 
 
 if module == "📅 Xếp Thời Khoá Biểu":
