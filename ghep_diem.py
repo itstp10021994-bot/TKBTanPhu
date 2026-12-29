@@ -509,14 +509,16 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
     thu_tu_mon: list = []
     dung_ds = set()
     doi_soat = []
+    bo_qua: dict = {}
+    bo_qua_mon: dict = {}
     for _, r in ma_phach.iterrows():
         pm, nhan = _gon(r["Phòng"]), _gon(r.get("Khối"))
         pd_ = ghep_phong.get(pm)
         co_ma = [c for c in cot_mon if _gon(r.get(c))]
         if not co_ma:
             continue
-        if not pd_:
-            kt.append((LOI, f"Phòng {pm} (mã phách khối {nhan}) chưa ghép được với phòng nào trong danh sách phòng thi."))
+        if not pd_:   # phòng không có trong danh sách nào (VD thi tại lớp — không ghép điểm) -> bỏ qua, báo gộp
+            bo_qua.setdefault(nhan or "?", []).append(pm)
             continue
         for c in co_ma:
             v = _gon(r.get(c))
@@ -554,12 +556,14 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
                     "Điểm thừa": 0, "Lỗi ô": 0, "Trạng thái": ""}
             if g.empty:
                 khac_khoi = ds[(ds["_p"] == pd_) & (ds["_km"].isin(alt) | (ds["_km"] == "*"))]
-                if kd is not None and kd["diem"]:
-                    kt.append((LOI, f"Phòng {pm} khối {nhan} – {c} (mã {v}): file điểm có {len(kd['diem'])} bài nhưng danh "
-                                    f"sách phòng {pd_} không có học sinh khối {nhan} thi môn này"
-                                    + (f" (chỉ có khối {', '.join(map(str, sorted(set(khac_khoi['_k'].dropna().astype(int)))))})"
-                                       if len(khac_khoi) else "") + " — kiểm tra danh sách / ghép phòng."))
-                    dong["Trạng thái"] = "❌ Không có danh sách"
+                if len(khac_khoi):   # có danh sách môn này nhưng KHÁC khối -> sai phòng / buổi
+                    kt.append((LOI, f"Phòng {pm} khối {nhan} – {c} (mã {v}): danh sách phòng {pd_} môn này chỉ có học sinh "
+                                    f"khối {', '.join(map(str, sorted(set(khac_khoi['_k'].dropna().astype(int)))))} — kiểm "
+                                    "tra danh sách / ghép phòng."))
+                    dong["Trạng thái"] = "❌ Sai khối"
+                elif kd is not None and kd["diem"]:   # không có danh sách môn này (VD thi tại lớp) -> bỏ qua
+                    bo_qua_mon.setdefault((pm, nhan), []).append(c)
+                    dong["Trạng thái"] = "⏭️ Bỏ qua (không có danh sách)"
                 else:
                     dong["Trạng thái"] = "— Chưa có điểm & danh sách"
                 doi_soat.append(dong)
@@ -623,6 +627,15 @@ def ghep(ma_phach: pd.DataFrame, diem: dict, ds: pd.DataFrame, ghep_phong: dict,
             dong["Trạng thái"] = ("❌ Lỗi" if thua or dong["Lỗi ô"] or not dong["Có điểm"] else
                                   "⚠️ Có vắng" if dong["Vắng"] else "✅ Đủ điểm")
             doi_soat.append(dong)
+    for nhan_, ps in bo_qua.items():
+        kt.append((CANH_BAO, f"Bỏ qua {len(ps)} phòng khối {nhan_} trong file mã phách vì KHÔNG có trong danh sách phòng thi "
+                             f"đã chọn (VD phòng thi tại lớp — không ghép điểm): {', '.join(ps)}. Nếu phòng nào cần ghép: "
+                             "chọn phòng tương ứng ở bước ③ hoặc thêm nguồn danh sách ở bước ①."))
+    if bo_qua_mon:
+        kt.append((CANH_BAO, f"Bỏ qua {sum(map(len, bo_qua_mon.values()))} bài ở {len(bo_qua_mon)} phòng: file điểm có điểm "
+                             "nhưng danh sách phòng đã chọn KHÔNG có học sinh thi môn đó (VD môn thi tại lớp — không ghép "
+                             "điểm): " + "; ".join(f"{p_} (khối {k_}): {', '.join(ms)}" for (p_, k_), ms in bo_qua_mon.items())
+                             + "."))
     chua_dung = ds[~ds.index.isin(dung_ds)]
     for (p, km), g in chua_dung.groupby(["_p", "_km"]):
         kt.append((CANH_BAO, f"Danh sách phòng {p}" + (f" môn {ten_mon_hien(km, km)}" if km != "*" else "")
