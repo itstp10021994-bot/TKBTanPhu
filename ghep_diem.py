@@ -1621,3 +1621,100 @@ def file_mau_ds_phong() -> bytes:
     with pd.ExcelWriter(b, engine="openpyxl") as w:
         df.to_excel(w, index=False, sheet_name="DS_phong")
     return b.getvalue()
+
+
+def xuat_theo_mon(kq: dict, ten_truong: str = "", ky_thi: str = "", chi_mon: list | None = None) -> dict:
+    """Mỗi môn 1 file toàn trường -> {môn: (tên file, bytes, số học sinh)}.
+    File: sheet 'Toan truong' (mọi lớp, theo thứ tự lớp – DSHS) + mỗi lớp 1 sheet; cột TT · Lớp · Mã học sinh · Họ và tên ·
+    Ngày sinh · SBD · Phòng · STT · Điểm. Gồm em có điểm và em có thi nhưng thiếu điểm / vắng."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    hs = kq["hoc_sinh"]
+    if hs is None or hs.empty:
+        return {}
+    th = kq.get("thieu")
+    cot_pst = "Phòng / STT theo môn" if "Phòng / STT theo môn" in hs.columns else None
+    mong = Side(style="thin", color="94A3B8")
+    vien = Border(left=mong, right=mong, top=mong, bottom=mong)
+    nen = PatternFill("solid", fgColor="1E3A5F")
+    vang = PatternFill("solid", fgColor="FEF3C7")
+
+    def _phong_stt(r, m):
+        if cot_pst:
+            g = re.search(rf"(?:^|;\s*){re.escape(m)}:\s*([^/;]+)/([^;]+)", _gon(r.get(cot_pst)))
+            return (g.group(1).strip(), g.group(2).strip()) if g else ("", "")
+        return (_gon(r.get("Phòng")), _gon(r.get("STT phòng")))
+
+    ra = {}
+    for m in (chi_mon or kq["mon"]):
+        thieu_k = set()
+        if isinstance(th, pd.DataFrame) and not th.empty and "Môn" in th.columns:
+            for _, t in th[th["Môn"] == m].iterrows():
+                thieu_k.add((_gon(t.get("Lớp")), _gon(t.get("Họ và tên"))))
+        dong = []
+        for _, r in hs.iterrows():
+            v = r.get(m)
+            co = not (v is None or (isinstance(v, float) and pd.isna(v)) or _gon(v) == "")
+            p, s = _phong_stt(r, m)
+            if not (co or p or (_gon(r["Lớp"]), _gon(r["Họ và tên"])) in thieu_k):
+                continue
+            try:
+                s = int(s)
+            except (TypeError, ValueError):
+                pass
+            dong.append({"Lớp": r["Lớp"], "Mã học sinh": r.get("Mã học sinh", ""), "Họ và tên": r["Họ và tên"],
+                         "Ngày sinh": r.get("Ngày sinh", ""), "SBD": r.get("SBD", ""), "Phòng": p, "STT": s,
+                         "Điểm": v if co else None, "Ghi chú": "" if co else "Thiếu điểm"})
+        if not dong:
+            continue
+        df = pd.DataFrame(dong)
+        df = df[[c for c in df.columns if c in ("Lớp", "Họ và tên", "Điểm", "Ghi chú")
+                 or df[c].map(_gon).ne("").any()]]
+        wb = Workbook()
+
+        def bang(ws, d, tieu):
+            ws["A1"], ws["A1"].font = ten_truong, Font(bold=True, size=11)
+            ws["A2"], ws["A2"].font = tieu, Font(bold=True, size=13, color="1E3A5F")
+            d = d.reset_index(drop=True)
+            d.insert(0, "TT", range(1, len(d) + 1))
+            for j, c in enumerate(d.columns, 1):
+                o = ws.cell(4, j, c)
+                o.font, o.fill, o.border = Font(bold=True, color="FFFFFF"), nen, vien
+                o.alignment = Alignment(horizontal="center", vertical="center")
+            for i, rr in enumerate(d.itertuples(index=False), 5):
+                for j, x in enumerate(rr, 1):
+                    o = ws.cell(i, j, None if x is None or (isinstance(x, float) and pd.isna(x)) else x)
+                    o.border = vien
+                    if d.columns[j - 1] == "Điểm":
+                        o.alignment = Alignment(horizontal="center")
+                        if isinstance(x, float) and not pd.isna(x):
+                            o.number_format = "0.0#"
+                        elif x is None or _gon(x) in ("", VANG):
+                            o.fill = vang
+            for j, c in enumerate(d.columns, 1):
+                w = max([len(str(c))] + [len(str(x)) for x in d[c].head(300)]) + 2
+                ws.column_dimensions[get_column_letter(j)].width = min(max(w, 6), 40)
+            ws.freeze_panes = "A5"
+
+        ws = wb.active
+        ws.title = "Toan truong"
+        tieu = f"ĐIỂM MÔN {m.upper()}{(' — ' + ky_thi) if ky_thi else ''}"
+        bang(ws, df, f"{tieu} — TOÀN TRƯỜNG ({len(df)} học sinh)")
+        for lop, g in df.groupby("Lớp", sort=False):
+            bang(wb.create_sheet(re.sub(r"[\\/*?:\[\]]", "_", str(lop))[:31] or "Lop"), g.drop(columns=["Lớp"]),
+                 f"{tieu} — LỚP {lop}")
+        b = io.BytesIO()
+        wb.save(b)
+        slug = re.sub(r"[^A-Za-z0-9]+", "_", _bo_dau(m)).strip("_")
+        ra[m] = (f"Diem_{slug}_toan_truong.xlsx", b.getvalue(), len(df))
+    return ra
+
+
+def zip_theo_mon(kq: dict, ten_truong: str = "", ky_thi: str = "") -> bytes:
+    import zipfile
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        for tf, dl, _ in xuat_theo_mon(kq, ten_truong, ky_thi).values():
+            zf.writestr(tf, dl)
+    return z.getvalue()
