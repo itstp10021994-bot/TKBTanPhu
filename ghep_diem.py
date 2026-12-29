@@ -715,11 +715,23 @@ def ds_tu_mon_lua_chon(kq: dict) -> pd.DataFrame:
         if khoa in da:   # nhiều dòng phòng ra cùng 1 trang in
             continue
         da.add(khoa)
+        mon_co = list(dict.fromkeys(h_["Môn"]))
+        nhom = f"{p['Khối']}|{p['Phòng']}|{_gon(p.get('Ngày'))}|{' + '.join(mon_co)}" if len(mon_co) > 1 else ""
+        # 2+ môn chung trang: STT in chung (như app in) — nhưng giáo viên có thể đánh STT RIÊNG từng môn -> lưu cả 3
+        # cách, ghép() chọn cách khớp file điểm
+        dem: dict = {}
+        sau = {m: i for i, m in enumerate(mon_co[::-1])}
+        so_mon = {m: int((h_["Môn"] == m).sum()) for m in mon_co}
         for stt, (_, h) in enumerate(h_.iterrows(), 1):
-            dong.append({"Môn": h["Môn"], "Phòng": h["Phòng"], "STT": stt, "Họ và tên": h["Họ và tên"], "Lớp": h["Lớp"],
-                         "SBD": h.get("SBD", ""), "Mã HS": h.get("Mã HS", ""), "Nguồn": "Môn lựa chọn",
+            m = h["Môn"]
+            dem[m] = dem.get(m, 0) + 1
+            truoc_nguoc = sum(so_mon[x] for x in mon_co[::-1] if sau[x] < sau[m])
+            dong.append({"Môn": m, "Phòng": h["Phòng"], "STT": dem[m] if nhom else stt, "Họ và tên": h["Họ và tên"],
+                         "Lớp": h["Lớp"], "SBD": h.get("SBD", ""), "Mã HS": h.get("Mã HS", ""), "Nguồn": "Môn lựa chọn",
                          "Buổi": " ".join(_gon(x) for x in (p.get("Ngày"),) if _gon(x)) + f" · trang {p['Phòng']} — "
-                                 + " + ".join(mons_)})
+                                 + " + ".join(mons_),
+                         "_nhom": nhom, "_stt_chung": stt if nhom else None,
+                         "_stt_nguoc": (truoc_nguoc + dem[m]) if nhom else None})
     return pd.DataFrame(dong)
 
 
@@ -811,7 +823,7 @@ def _chon_cach_in(ds, ma_phach, cot_mon, khoa_cot, diem, ghep_phong, kt) -> pd.D
                     for km in khoa_cot[c]:
                         ma_mon[km] = diem[chuan_ma(v)]
         diem_cach = {}
-        for cach, cot in (("in riêng từng môn", "STT"), ("in chung 1 trang", "_stt_chung"), ("in chung (thứ tự ngược)", "_stt_nguoc")):
+        for cach, cot in (("đánh riêng từng môn", "STT"), ("chung 1 trang", "_stt_chung"), ("chung 1 trang (thứ tự môn ngược)", "_stt_nguoc")):
             hop, khop_cuoi = True, 0
             for km, x in g.groupby("_km"):
                 kd = ma_mon.get(km)
@@ -826,21 +838,21 @@ def _chon_cach_in(ds, ma_phach, cot_mon, khoa_cot, diem, ghep_phong, kt) -> pd.D
                 diem_cach[cach] = (khop_cuoi, cot)
         ten = f"phòng {p_ds} khối {k} ngày {nh.split('|')[2]} {nh.split('|')[3]} ({', '.join(dict.fromkeys(g['Môn']))})"
         if not diem_cach:
-            kt.append((LOI, f"File tổng hợp — {ten}: không cách in nào (riêng / chung) khớp STT trong file điểm → danh sách "
-                            "khác bản đã in."))
+            kt.append((LOI, f"{g['Nguồn'].iloc[0]} — {ten}: không cách đánh STT nào (riêng từng môn / chung trang) khớp "
+                            "file điểm → danh sách khác bản đã in."))
             continue
         tot = max(diem_cach.values())[0]
         chon = [c for c, v in diem_cach.items() if v[0] == tot]
         cac_stt = {tuple(g[diem_cach[c][1]].astype(int)) for c in chon}
         if len(cac_stt) > 1:
-            kt.append((LOI, f"File tổng hợp — {ten}: không xác định được danh sách in riêng hay chung trang ("
+            kt.append((LOI, f"{g['Nguồn'].iloc[0]} — {ten}: không xác định được STT đánh riêng từng môn hay chung trang ("
                             + " / ".join(chon) + " đều khớp file điểm) → dùng danh sách phòng đã in (có STT)."))
             continue
         cot = diem_cach[chon[0]][1]
         ds.loc[g.index, "STT"] = g[cot].astype(int).values
         ds.loc[g.index, "Buổi"] = g["Buổi"] + f" · {chon[0]}"
-        if cot != "STT":
-            kt.append((LUU_Y, f"File tổng hợp — {ten}: {chon[0]} (theo STT trong file điểm)."))
+        kt.append((LUU_Y, f"{g['Nguồn'].iloc[0]} — {ten}: {len(set(g['Môn']))} môn cùng phòng cùng buổi → STT {chon[0]} "
+                          "(chọn theo STT có điểm trong file điểm)."))
     return ds
 
 
