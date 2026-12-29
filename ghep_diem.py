@@ -836,8 +836,12 @@ def _chon_cach_in(ds, ma_phach, cot_mon, khoa_cot, diem, ghep_phong, kt) -> pd.D
                 if v and chuan_ma(v) in diem:
                     for km in khoa_cot[c]:
                         ma_mon[km] = diem[chuan_ma(v)]
-        diem_cach = {}
-        for cach, cot in (("đánh riêng từng môn", "STT"), ("chung 1 trang", "_stt_chung"), ("chung 1 trang (thứ tự môn ngược)", "_stt_nguoc")):
+        # quy tắc: 2+ môn thi chung 1 phòng -> STT THEO PHÒNG (1 danh sách liền nhau). Chỉ khi file điểm không khớp
+        # cách đó mới thử STT riêng từng môn (báo cảnh báo).
+        thu = (("theo phòng (chung 1 danh sách)", "_stt_chung"), ("theo phòng (thứ tự môn ngược)", "_stt_nguoc"),
+               ("riêng từng môn", "STT"))
+        hop_le = []
+        for cach, cot in thu:
             hop, khop_cuoi = True, 0
             for km, x in g.groupby("_km"):
                 kd = ma_mon.get(km)
@@ -849,24 +853,22 @@ def _chon_cach_in(ds, ma_phach, cot_mon, khoa_cot, diem, ghep_phong, kt) -> pd.D
                     break
                 khop_cuoi += int(max(kd["diem"]) == max(co))
             if hop:
-                diem_cach[cach] = (khop_cuoi, cot)
-        ten = f"phòng {p_ds} khối {k} ngày {nh.split('|')[2]} {nh.split('|')[3]} ({', '.join(dict.fromkeys(g['Môn']))})"
-        if not diem_cach:
-            kt.append((LOI, f"{g['Nguồn'].iloc[0]} — {ten}: không cách đánh STT nào (riêng từng môn / chung trang) khớp "
-                            "file điểm → danh sách khác bản đã in."))
+                hop_le.append((cach, cot, khop_cuoi))
+        ten = f"phòng {p_ds} khối {k} ngày {nh.split('|')[2]} ({', '.join(dict.fromkeys(g['Môn']))})"
+        if not hop_le:
+            kt.append((LOI, f"{g['Nguồn'].iloc[0]} — {ten}: thi chung phòng nhưng STT trong file điểm không khớp cả cách "
+                            "theo phòng lẫn riêng từng môn → danh sách khác bản đã in."))
             continue
-        tot = max(diem_cach.values())[0]
-        chon = [c for c, v in diem_cach.items() if v[0] == tot]
-        cac_stt = {tuple(g[diem_cach[c][1]].astype(int)) for c in chon}
-        if len(cac_stt) > 1:
-            kt.append((LOI, f"{g['Nguồn'].iloc[0]} — {ten}: không xác định được STT đánh riêng từng môn hay chung trang ("
-                            + " / ".join(chon) + " đều khớp file điểm) → dùng danh sách phòng đã in (có STT)."))
-            continue
-        cot = diem_cach[chon[0]][1]
+        tot = max(x[2] for x in hop_le)
+        cach, cot, _ = next(x for x in hop_le if x[2] == tot)   # ưu tiên theo phòng
         ds.loc[g.index, "STT"] = g[cot].astype(int).values
-        ds.loc[g.index, "Buổi"] = g["Buổi"] + f" · {chon[0]}"
-        kt.append((LUU_Y, f"{g['Nguồn'].iloc[0]} — {ten}: {len(set(g['Môn']))} môn cùng phòng cùng buổi → STT {chon[0]} "
-                          "(chọn theo STT có điểm trong file điểm)."))
+        ds.loc[g.index, "Buổi"] = g["Buổi"] + f" · STT {cach}"
+        if cot == "STT":
+            kt.append((CANH_BAO, f"{g['Nguồn'].iloc[0]} — {ten}: {len(set(g['Môn']))} môn thi chung phòng nhưng file điểm "
+                                 "đánh STT RIÊNG từng môn (mỗi môn bắt đầu từ 1), không theo phòng → app ghép theo STT riêng. "
+                                 "Kiểm tra lại: 2 môn có thật thi chung phòng không / giáo viên đánh STT thế nào."))
+        else:
+            kt.append((LUU_Y, f"{g['Nguồn'].iloc[0]} — {ten}: {len(set(g['Môn']))} môn thi chung phòng → STT {cach}."))
     return ds
 
 
