@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "2.62.0"
+PHIEN_BAN = "3.0.0"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("3.0.0", "29/12/2026", ["🎨 Giao diện mới kiểu Apple: thẻ kính mờ, chữ SF / Inter, màu xanh Apple; có NỀN TỐI (⋮ → Settings → Choose app theme → Dark / System) — bảng, ô nhập, biểu đồ đổi màu theo.", "🔐 Ghép điểm mã phách sắp xếp lại theo quy trình 4 tab: ① Dữ liệu vào → ② Kiểm tra → ③ Xuất điểm → ④ Đưa điểm lên vnEdu, có thanh tiến độ ở đầu. Gộp 2 hàng chỉ số trùng nhau thành 1; lỗi / cảnh báo lọc được; bảng ghép phòng thu gọn (chỉ mở khi cần sửa); mẫu 3 file chuẩn chuyển về tab ①; bảng điểm theo lớp + theo môn ở tab ③.", "📤 Điền điểm CK vnEdu thành tab ④ của Ghép điểm (bỏ mục riêng trên thanh bên), dùng thẳng kết quả vừa ghép; bỏ phần gộp file vnEdu theo môn (đã có xuất theo môn ở tab ③)."]),
     ("2.62.0", "29/12/2026", ["🔐 Ghép điểm mã phách — bước ⑤: 📚 Xuất theo MÔN — mỗi môn 1 file toàn trường (VD Diem_Toan_toan_truong.xlsx): sheet Toan truong (mọi lớp, đúng thứ tự lớp – DSHS) + mỗi lớp 1 sheet, cột TT · Lớp · Mã học sinh · Họ và tên · Ngày sinh · SBD · Phòng · STT · Điểm (em thiếu điểm tô vàng); tải từng môn hoặc .zip tất cả.", "📤 Điền điểm CK vnEdu: 📚 Xuất theo môn — mỗi môn 1 file toàn trường (VD Diem_CK_Toan_toan_truong.xlsx) gộp các lớp của mọi khối đã tải lên, mỗi lớp 1 sheet giữ nguyên mẫu vnEdu, sắp theo khối – lớp; tải từng môn hoặc .zip tất cả.", "Báo ⚠️ khi mã học sinh khớp nhưng bảng điểm ghi lớp khác."]),
     ("2.61.1", "29/12/2026", ["📤 Điền điểm CK vnEdu: file xuất ra chỉ mang điểm CK — cột ĐTB môn học kì để trống (vnEdu tự tính), không còn hiện TBM cũ / tạm tính."]),
     ("2.61.0", "29/12/2026", ["📤 Module mới Điền điểm CK vnEdu: tải file sổ điểm xuất từ vnEdu (mỗi lớp 1 sheet, .xls/.xlsx, nhiều file một lần) → app lấy điểm thi của môn đó (kết quả 🔐 Ghép điểm mã phách trong phiên hoặc file Bảng điểm theo lớp đã xuất) điền vào cột ĐĐGck theo Mã học sinh (dự phòng: họ tên + lớp + ngày sinh). Chỉ ghi ô ĐĐGck còn trống — điểm TX, GK, nhận xét, công thức, bố cục giữ nguyên; ô CK đã có điểm khác được giữ và báo ⚠️ (tuỳ chọn ghi đè). Báo cáo từng em: đã điền / vắng / chưa có điểm / không có trong file; tải file đã điền (.xlsx) để nhập lại vnEdu."]),
