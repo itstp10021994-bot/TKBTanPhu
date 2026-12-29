@@ -2,7 +2,6 @@
 tiết cố định trùng nhau, và thử nới từng ràng buộc tuỳ chọn để tìm ràng buộc gây vướng."""
 from __future__ import annotations
 
-import math
 from collections import defaultdict
 
 from models import TimetableInput
