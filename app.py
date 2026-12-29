@@ -6066,6 +6066,22 @@ def module_ghep_diem():
         c2.download_button("📥 Tải bảng điểm theo lớp", _luoi(gd.xuat_excel, kq, td[0], td[1]),
                            "Diem_theo_lop_ma_phach.xlsx", xlsx, key="gd_tai", type="primary", width="stretch",
                            disabled=not cho_tai, on_click="ignore")
+        th_ = kq.get("thieu")
+        with st.expander(f"🕳️ Học sinh CÓ THI nhưng THIẾU ĐIỂM ({0 if th_ is None else len(th_)} lượt)",
+                         expanded=bool(th_ is not None and len(th_))):
+            if th_ is None or th_.empty:
+                st.success("✅ Mọi học sinh có tên trong danh sách phòng đều đã có điểm.")
+            else:
+                st.caption("Có tên trong danh sách phòng thi nhưng: ô điểm bỏ trống · ghi Vắng · điểm không hợp lệ · file "
+                           "điểm chưa có cột mã phách — gửi giáo viên bộ môn / đối chiếu biên bản coi thi.")
+                t1, t2 = st.columns([1, 3], vertical_alignment="bottom")
+                ly_ = t1.multiselect("Lọc lý do", sorted(th_["Lý do"].map(lambda x: x.split(":")[0]).unique()),
+                                     key="gd_thieu_ly")
+                t2.download_button("📥 Tải danh sách thiếu điểm (tổng + mỗi lớp 1 sheet)",
+                                   _luoi(gd.xuat_thieu_diem, kq, td[0], td[1]), "Hoc_sinh_thieu_diem.xlsx", xlsx,
+                                   key="gd_tai_thieu", width="stretch", on_click="ignore")
+                x_ = th_[th_["Lý do"].map(lambda x: x.split(":")[0]).isin(ly_)] if ly_ else th_
+                st.dataframe(x_, hide_index=True, width="stretch", height=min(35 * (len(x_) + 1) + 3, 420))
         st.caption("📦 Xuất 3 file chuẩn từ dữ liệu đang tải (để lưu / chỉnh rồi dùng lại — dòng tô đỏ ở file ① là phòng chưa "
                    "khớp file điểm):")
         x1, x2, x3 = st.columns(3)
