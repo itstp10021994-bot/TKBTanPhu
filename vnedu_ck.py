@@ -279,19 +279,20 @@ def dien_ck(data: bytes, bang: pd.DataFrame, ghi_de: bool = False, ten_file: str
             i = theo_ma.get(h["ma"]) if h["ma"] else None
             cach = "mã HS"
             if i is None:
-                ung = theo_ten.get((_lop(sh["lop"]), _k(h["ten"])), [])
+                ung0 = theo_ten.get((_lop(sh["lop"]), _k(h["ten"])), [])
+                if h["ma"]:   # không lấy em trùng tên đã có MÃ KHÁC
+                    ung0 = [j for j in ung0 if not b.at[j, "_ma"] or b.at[j, "_ma"] == h["ma"]]
+                ung = ung0
                 if len(ung) > 1 and h["ngay"]:
-                    ung = [j for j in ung if b.at[j, "_ngay"] == h["ngay"]]
+                    ung = [j for j in ung if b.at[j, "_ngay"] == h["ngay"]] or ung
                 i = ung[0] if len(ung) == 1 else None
-                cach = "tên + lớp" if i is not None else ""
-                if len(ung) > 1:
-                    cach = "trùng"
+                cach = "tên + lớp" if i is not None else ("trùng" if len(ung0) > 1 else "")
             o = ws.cell(h["dong"], sh["cot"]["ck"])
             cu = o.value
             dong = dict(Sheet=ws.title, Lớp=sh["lop"], Môn=sh["mon"], STT=h["stt"],
                         **{"Mã học sinh": h["ma"], "Họ và tên": h["ten"], "Điểm CK": None, "Kết quả": ""})
             if i is None:
-                dong["Kết quả"] = ("⚠️ Trùng tên trong lớp, không có mã HS khớp — chưa điền" if cach == "trùng"
+                dong["Kết quả"] = ("⚠️ Trùng tên trong lớp — chọn mã ở bảng 👥 Chọn mã vnEdu cho học sinh trùng tên" if cach == "trùng"
                                    else "⚠️ Không có trong bảng điểm — chưa điền")
                 bc.append(dong)
                 continue

@@ -6314,7 +6314,35 @@ def module_ghep_diem():
         else:
             _gd_tab_xuat(kq, mp, diem, n_loi, dshs_g)
     with t4:
-        _gd_tab_vnedu(kq, n_loi)
+        _gd_tab_vnedu(kq, n_loi, dshs_g if vao else None)
+
+
+def _gd_khung_gan_ma(kq: dict, dshs_g, key: str):
+    """👥 Chọn mã học sinh (vnEdu) cho các em TRÙNG TÊN trong lớp — dùng ở tab ② và tab ④ (cùng 1 dữ liệu gd_gan_ma)."""
+    ss = st.session_state
+    tt_ = gd.hs_trung_ten(kq, dshs_g)
+    if tt_.empty:
+        return
+    tt_ = tt_.fillna("")
+    chua = int((tt_["Mã học sinh"].map(gd._gon) == "").sum())
+    with nhom("👥 Chọn mã vnEdu cho học sinh TRÙNG TÊN" + (f" — còn {chua} em chưa chọn" if chua else " — ✅ đã chọn đủ"),
+              "DSHS có 2+ em cùng tên trong lớp: chọn <b>mã học sinh</b> đúng với từng SBD (xem ngày sinh)",
+              ton="dong", muc=2 if chua else 1):
+        ma_chon = sorted({x.split(" – ")[0] for v in tt_["Ứng viên"] for x in v.split(" | ")})
+        sua_ = st.data_editor(tt_, hide_index=True, width="stretch", key=key,
+                              disabled=["Lớp", "Họ và tên", "SBD", "Ứng viên"],
+                              column_config={"Mã học sinh": st.column_config.SelectboxColumn(
+                                  options=[""] + ma_chon, help="Chọn mã đúng với em có SBD này")})
+        moi = {(gd._k_lop(r["Lớp"]), gd._k_ten(r["Họ và tên"]), gd._gon(r["SBD"])): gd._gon(r["Mã học sinh"])
+               for _, r in sua_.iterrows() if gd._gon(r["Mã học sinh"])}
+        trung = [m for m in moi.values() if list(moi.values()).count(m) > 1]
+        if trung:
+            st.error(f"❌ Mã {', '.join(sorted(set(trung)))} đang gán cho 2 em — mỗi em 1 mã khác nhau.")
+        elif moi != (ss.get("gd_gan_ma") or {}):
+            ss.gd_gan_ma = moi
+            for k_ in ("gd_gan_ma_ed", "ck_gan_ma_ed"):   # 2 bảng (tab ② · ④) cùng dữ liệu: làm mới cả hai
+                ss.pop(k_, None)
+            st.rerun()
 
 
 def _gd_tab_kiem_tra(kq: dict, tk: dict | None, n_loi: int, n_cb: int, dshs_g):
@@ -6342,21 +6370,7 @@ def _gd_tab_kiem_tra(kq: dict, tk: dict | None, n_loi: int, n_cb: int, dshs_g):
     ])
     if t.get("lech"):
         st.error(f"❌ **{t['lech']} ô điểm KHÔNG khớp** khi đối chiếu lại — xem sheet 'O lech' trong báo cáo.")
-    tt_ = gd.hs_trung_ten(kq, dshs_g)
-    if not tt_.empty:
-        tt_ = tt_.fillna("")
-        with nhom("👥 Cần làm: gán mã cho học sinh TRÙNG TÊN", "chọn <b>mã học sinh</b> theo SBD (xem ngày sinh)",
-                  ton="dong", muc=2):
-            ma_chon = sorted({x.split(" – ")[0] for v in tt_["Ứng viên"] for x in v.split(" | ")})
-            sua_ = st.data_editor(tt_, hide_index=True, width="stretch", key="gd_gan_ma_ed",
-                                  disabled=["Lớp", "Họ và tên", "SBD", "Ứng viên"],
-                                  column_config={"Mã học sinh": st.column_config.SelectboxColumn(
-                                      options=[""] + ma_chon, help="Chọn mã đúng với em có SBD này")})
-            moi = {(gd._k_lop(r["Lớp"]), gd._k_ten(r["Họ và tên"]), gd._gon(r["SBD"])): gd._gon(r["Mã học sinh"])
-                   for _, r in sua_.iterrows() if gd._gon(r["Mã học sinh"])}
-            if moi != (ss.get("gd_gan_ma") or {}):
-                ss.gd_gan_ma = moi
-                st.rerun()
+    _gd_khung_gan_ma(kq, dshs_g, "gd_gan_ma_ed")
     c1, c2 = st.columns([1.15, 1])
     with c1:
         with the_khung():
@@ -6511,7 +6525,7 @@ def _gd_tab_xuat(kq: dict, mp: pd.DataFrame, diem: dict, n_loi: int, dshs_g):
                            "3_Diem_theo_ma_phach.xlsx", xlsx, key="gd_x3", width="stretch", on_click="ignore")
 
 
-def _gd_tab_vnedu(kq: dict | None, n_loi: int):
+def _gd_tab_vnedu(kq: dict | None, n_loi: int, dshs_g=None):
     """Tab ④ — điền điểm thi vào cột ĐĐGck của file sổ điểm xuất từ vnEdu, giữ nguyên mọi điểm khác."""
     ss = st.session_state
     xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -6528,6 +6542,7 @@ def _gd_tab_vnedu(kq: dict | None, n_loi: int):
                         "môn: " + ", ".join(vnedu_ck.cot_mon(bang).values()))
             if n_loi:
                 st.warning(f"⚠️ Kết quả ghép còn **{n_loi} lỗi** (tab ②) — điểm của các phòng lỗi có thể thiếu.")
+            _gd_khung_gan_ma(kq, dshs_g, "ck_gan_ma_ed")
         elif luu is not None:
             bang = luu["hs"]
             st.markdown(f"✅ **Tự lấy bảng điểm đã ghép lúc {luu.get('thoi_gian', '')}** — **{len(bang)} học sinh · "
