@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "3.1.1"
+PHIEN_BAN = "3.2.0"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("3.2.0", "30/12/2026", ["🔐 Ghép điểm LƯU LẠI toàn bộ dữ liệu đầu vào (danh sách phòng đã in, DSHS, mã phách, file điểm, ghép phòng, mã gán cho học sinh trùng tên) cùng bản nháp trên máy chủ / SharePoint → mở app hôm sau là có ngay kết quả ghép, không phải tải lại file.", "④ Đưa điểm lên vnEdu TỰ LẤY điểm đã ghép trong app (không cần chọn / tải bảng điểm) — chỉ cần tải file sổ điểm vnEdu; tải file bảng điểm khác chuyển vào mục không bắt buộc."]),
     ("3.1.1", "30/12/2026", ["🔐 Ghép điểm → ④ Đưa điểm lên vnEdu: ô ② File sổ điểm vnEdu LUÔN hiện; tải nhầm file sổ điểm vnEdu vào ô bảng điểm → app báo rõ tải nhầm ô (trước báo 'Không thấy bảng điểm').", "Bảng điểm đã ghép được LƯU cùng dữ liệu (máy chủ / SharePoint) → hôm sau vào tab ④ chọn 📌 Bảng điểm đã ghép lần trước, không phải ghép lại.", "Môn lựa chọn (VD GDKT&PL khối 12): em không học môn đó báo ℹ️ Không thi môn này (để trống), không còn báo ⚠️ 'không có điểm thi'; chỉ em CÓ thi mà thiếu điểm mới báo ⚠️."]),
     ("3.1.0", "29/12/2026", ["🔐 Ghép điểm → ① Danh sách phòng thi: chọn nguồn bằng LƯỚI Ô 3D (ma trận) — mỗi ô có biểu tượng, tên in đậm và dòng mô tả nằm bên trong; ô đang chọn viền xanh + dấu ✓; nguồn khuyên dùng gắn ⭐ (📌 danh sách đã chốt lúc in, 🖨️ file danh sách ĐÃ IN)."]),
     ("3.0.1", "29/12/2026", ["🧹 Dọn mã: bỏ bản thử FastAPI + React cũ (backend/, frontend/) và dữ liệu mẫu không dùng; bỏ 15 hàm không còn được gọi (bộ xếp phòng thi kiểu cũ, xuất PDF / Excel phòng thi kiểu cũ, sơ đồ chỗ ngồi cũ…) và các import thừa; README viết lại theo đúng 7 module hiện có. Không đổi chức năng."]),
