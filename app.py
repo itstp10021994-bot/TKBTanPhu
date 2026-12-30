@@ -6207,12 +6207,75 @@ def _gd_tab_du_lieu():
     return ds, mp, diem, cb_d, dshs_g
 
 
+def _gd_khoi_phuc():
+    """Phiên mới: nạp lại dữ liệu ghép điểm đã lưu (danh sách phòng đã in, DSHS, mã phách, file điểm, ghép phòng, gán
+    mã) -> mở module là có kết quả ghép, tab ④ tự lấy điểm."""
+    ss = st.session_state
+    v = ss.get("gd_luu_vao")
+    if ss.get("_gd_da_khoi_phuc") or not isinstance(v, dict):
+        return
+    ss._gd_da_khoi_phuc = True
+    bo = lambda x: tuple(tuple(y) if isinstance(y, list) else y for y in (x or []))   # noqa: E731
+    try:
+        for k in ("gd_mp", "gd_in", "gd_dshs", "gd_th", "gd_ds_file"):
+            if k not in ss and isinstance(v.get(k), pd.DataFrame):
+                ss[k] = v[k]
+                if k in ("gd_in", "gd_th", "gd_ds_file") and "STT" in ss[k].columns:
+                    ss[k]["STT"] = pd.to_numeric(ss[k]["STT"], errors="coerce").astype("Int64")
+        for k in ("gd_mp_ten", "gd_in_ten"):
+            if k not in ss and v.get(k):
+                ss[k] = bo(v[k])
+        for k in ("gd_dshs_ten", "gd_th_ten"):
+            if k not in ss and v.get(k):
+                ss[k] = tuple(v[k])
+        for k in ("gd_mp_cb", "gd_in_cb", "gd_th_cb"):
+            if k not in ss and v.get(k) is not None:
+                ss[k] = [tuple(x) for x in v[k]]
+        if "gd_dshs_gc" not in ss and v.get("gd_dshs_gc") is not None:
+            ss.gd_dshs_gc = list(v["gd_dshs_gc"])
+        if "gd_diem_file" not in ss and v.get("diem_b64"):
+            ss.gd_diem_file = (v.get("diem_ten") or "diem.xlsx", base64.b64decode(v["diem_b64"]))
+        if "gd_nguon" not in ss and v.get("gd_nguon"):
+            ss.gd_nguon = list(v["gd_nguon"])
+        if "gd_ghep" not in ss and isinstance(v.get("gd_ghep"), dict):
+            ss.gd_ghep = dict(v["gd_ghep"])
+        if "gd_gan_ma" not in ss and v.get("gd_gan_ma"):
+            ss.gd_gan_ma = {(a_, b_, c_): d_ for a_, b_, c_, d_ in v["gd_gan_ma"]}
+    except Exception:  # noqa: BLE001  (bản lưu hỏng không được làm sập module)
+        pass
+
+
+def _gd_luu_vao():
+    """Gói dữ liệu đầu vào ghép điểm để lưu cùng bản nháp (máy chủ / SharePoint). Chỉ ghi lại khi có thay đổi."""
+    ss = st.session_state
+    v = {k: ss.get(k) for k in ("gd_mp", "gd_mp_ten", "gd_mp_cb", "gd_in", "gd_in_ten", "gd_in_cb", "gd_dshs",
+                                "gd_dshs_ten", "gd_dshs_gc", "gd_th", "gd_th_ten", "gd_th_cb", "gd_ds_file", "gd_nguon",
+                                "gd_ghep") if ss.get(k) is not None}
+    if ss.get("gd_diem_file"):
+        v["diem_ten"], v["diem_b64"] = ss.gd_diem_file[0], base64.b64encode(ss.gd_diem_file[1]).decode()
+    if ss.get("gd_gan_ma"):
+        v["gd_gan_ma"] = [list(k) + [m] for k, m in ss.gd_gan_ma.items()]
+    if not v:
+        return
+    h = hashlib.md5()
+    for k in sorted(v):
+        x = v[k]
+        h.update(k.encode())
+        h.update((x.to_json() if isinstance(x, pd.DataFrame) else repr(x)).encode())
+    ky = h.hexdigest()
+    if (ss.get("gd_luu_vao") or {}).get("ky") != ky:
+        v["ky"] = ky
+        ss.gd_luu_vao = v
+
+
 def module_ghep_diem():
     ss = st.session_state
+    _gd_khoi_phuc()
     thanh = st.empty()
     t1, t2, t3, t4 = st.tabs(["① Dữ liệu vào", "② Kiểm tra", "③ Xuất điểm", "④ Đưa điểm lên vnEdu"])
     with t1:
         vao = _gd_tab_du_lieu()
+    _gd_luu_vao()
     kq = tk = None
     n_loi = n_cb = 0
     if vao:
@@ -6456,41 +6519,37 @@ def _gd_tab_vnedu(kq: dict | None, n_loi: int):
                 "về và **nhập lại vnEdu**. 🔒 Chỉ ghi ô ĐĐGck còn trống — điểm TX, GK, nhận xét và bố cục giữ nguyên; cột "
                 "ĐTB để trống (vnEdu tự tính).")
     luu = ss.get("gd_bang_luu") if isinstance((ss.get("gd_bang_luu") or {}).get("hs"), pd.DataFrame) else None
-    nguon = {}
-    if kq is not None and not kq["hoc_sinh"].empty:
-        nguon["kq"] = "🔐 Kết quả vừa ghép ở tab ①" + (f" ({n_loi} lỗi)" if n_loi else "")
-    if luu is not None and "kq" not in nguon:
-        nguon["luu"] = f"📌 Bảng điểm đã ghép lần trước ({luu.get('thoi_gian', '')})"
-    nguon["file"] = "📤 Tải file Bảng điểm theo lớp (đã xuất ở tab ③)"
     bang = None
     with the_khung():
-        section_header("1", "Điểm thi lấy từ", "Bảng điểm theo lớp do app ghép — <b>không phải</b> file vnEdu.")
-        chon = st.radio("Nguồn điểm", list(nguon), format_func=nguon.get, key="ck_nguon_diem", horizontal=True,
-                        label_visibility="collapsed")
-        if chon == "kq":
+        section_header("1", "Điểm thi", "App <b>tự lấy</b> điểm đã ghép ở tab ① — không cần tải gì thêm.")
+        if kq is not None and not kq["hoc_sinh"].empty:
             bang = kq["hoc_sinh"]
-        elif chon == "luu":
+            st.markdown(f"✅ **Tự lấy từ kết quả ghép điểm** — **{len(bang)} học sinh · {bang['Lớp'].nunique()} lớp** · "
+                        "môn: " + ", ".join(vnedu_ck.cot_mon(bang).values()))
+            if n_loi:
+                st.warning(f"⚠️ Kết quả ghép còn **{n_loi} lỗi** (tab ②) — điểm của các phòng lỗi có thể thiếu.")
+        elif luu is not None:
             bang = luu["hs"]
+            st.markdown(f"✅ **Tự lấy bảng điểm đã ghép lúc {luu.get('thoi_gian', '')}** — **{len(bang)} học sinh · "
+                        f"{bang['Lớp'].nunique()} lớp** · môn: " + ", ".join(vnedu_ck.cot_mon(bang).values()))
             if luu.get("so_loi"):
                 st.warning(f"⚠️ Lần ghép đó còn **{luu['so_loi']} lỗi** — điểm của các phòng lỗi có thể thiếu.")
         else:
-            f = st.file_uploader("File 📥 Bảng điểm theo lớp (Diem_theo_lop_ma_phach.xlsx)", type=["xlsx", "xls"],
-                                 key="ck_bang")
+            st.warning("⚠️ **Chưa có điểm đã ghép trong app** — tải danh sách phòng, mã phách, file điểm ở tab **① Dữ "
+                       "liệu vào** (app lưu lại, lần sau tự lấy).")
+        with st.expander("🔁 Dùng file bảng điểm khác (không bắt buộc)", expanded=False):
+            f = st.file_uploader("File 📥 Bảng điểm theo lớp đã xuất từ app (Diem_theo_lop_ma_phach.xlsx)",
+                                 type=["xlsx", "xls"], key="ck_bang")
             if f is not None:
                 try:
                     bang = vnedu_ck.doc_bang_diem(f.getvalue())
+                    st.caption(f"✅ Dùng file **{f.name}**: {len(bang)} học sinh · {bang['Lớp'].nunique()} lớp.")
                 except Exception as e:  # noqa: BLE001
                     if vnedu_ck.la_so_diem_vnedu(f.getvalue()):
                         st.error(f"❌ **{f.name} là file sổ điểm vnEdu** — tải file này vào ô **② File sổ điểm vnEdu** bên "
-                                 "dưới. Ô này cần **bảng điểm do app ghép** (tab ③ → 📥 Tải bảng điểm theo lớp), hoặc "
-                                 "ghép điểm lại ở tab ①.")
+                                 "dưới.")
                     else:
                         st.error(f"Không đọc được bảng điểm: {e}")
-        if chon == "kq" and n_loi:
-            st.warning(f"⚠️ Kết quả ghép còn **{n_loi} lỗi** (tab ②) — điểm của các phòng lỗi có thể thiếu.")
-        if bang is not None:
-            st.caption(f"✅ **{len(bang)} học sinh · {bang['Lớp'].nunique()} lớp** · môn: "
-                       + ", ".join(vnedu_ck.cot_mon(bang).values()))
     with the_khung():
         section_header("2", "File sổ điểm vnEdu", "Mỗi lớp 1 sheet: STT · Mã học sinh · Họ và tên · ĐĐGtx · ĐĐGgk · "
                        "<b>ĐĐGck</b>… — tải được nhiều file (nhiều môn / khối) một lần.")
@@ -6501,7 +6560,7 @@ def _gd_tab_vnedu(kq: dict | None, n_loi: int):
     if not fs:
         return
     if bang is None:
-        st.info("Chọn / tải **điểm thi** ở ô ① trước.")
+        st.info("Chưa có điểm thi — ghép điểm ở tab **① Dữ liệu vào** trước.")
         return
     kq_all, bc_all = [], []
     for f in fs:
