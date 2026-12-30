@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "3.1.0"
+PHIEN_BAN = "3.1.1"
 NGAY_PHAT_HANH = "29/12/2026"
 
 LICH_SU = [
+    ("3.1.1", "30/12/2026", ["🔐 Ghép điểm → ④ Đưa điểm lên vnEdu: ô ② File sổ điểm vnEdu LUÔN hiện; tải nhầm file sổ điểm vnEdu vào ô bảng điểm → app báo rõ tải nhầm ô (trước báo 'Không thấy bảng điểm').", "Bảng điểm đã ghép được LƯU cùng dữ liệu (máy chủ / SharePoint) → hôm sau vào tab ④ chọn 📌 Bảng điểm đã ghép lần trước, không phải ghép lại.", "Môn lựa chọn (VD GDKT&PL khối 12): em không học môn đó báo ℹ️ Không thi môn này (để trống), không còn báo ⚠️ 'không có điểm thi'; chỉ em CÓ thi mà thiếu điểm mới báo ⚠️."]),
     ("3.1.0", "29/12/2026", ["🔐 Ghép điểm → ① Danh sách phòng thi: chọn nguồn bằng LƯỚI Ô 3D (ma trận) — mỗi ô có biểu tượng, tên in đậm và dòng mô tả nằm bên trong; ô đang chọn viền xanh + dấu ✓; nguồn khuyên dùng gắn ⭐ (📌 danh sách đã chốt lúc in, 🖨️ file danh sách ĐÃ IN)."]),
     ("3.0.1", "29/12/2026", ["🧹 Dọn mã: bỏ bản thử FastAPI + React cũ (backend/, frontend/) và dữ liệu mẫu không dùng; bỏ 15 hàm không còn được gọi (bộ xếp phòng thi kiểu cũ, xuất PDF / Excel phòng thi kiểu cũ, sơ đồ chỗ ngồi cũ…) và các import thừa; README viết lại theo đúng 7 module hiện có. Không đổi chức năng."]),
     ("3.0.0", "29/12/2026", ["🎨 Giao diện mới kiểu Apple: thẻ kính mờ, chữ SF / Inter, màu xanh Apple; có NỀN TỐI (⋮ → Settings → Choose app theme → Dark / System) — bảng, ô nhập, biểu đồ đổi màu theo.", "🔐 Ghép điểm mã phách sắp xếp lại theo quy trình 4 tab: ① Dữ liệu vào → ② Kiểm tra → ③ Xuất điểm → ④ Đưa điểm lên vnEdu, có thanh tiến độ ở đầu. Gộp 2 hàng chỉ số trùng nhau thành 1; lỗi / cảnh báo lọc được; bảng ghép phòng thu gọn (chỉ mở khi cần sửa); mẫu 3 file chuẩn chuyển về tab ①; bảng điểm theo lớp + theo môn ở tab ③.", "📤 Điền điểm CK vnEdu thành tab ④ của Ghép điểm (bỏ mục riêng trên thanh bên), dùng thẳng kết quả vừa ghép; bỏ phần gộp file vnEdu theo môn (đã có xuất theo môn ở tab ③)."]),
