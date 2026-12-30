@@ -5030,7 +5030,7 @@ def _khung_chot_ds_in(ds_xp: pd.DataFrame):
                         "📌 Chốt để app lưu đúng STT lúc thi — sau này đổi môn / xếp lại phòng không ảnh hưởng ghép điểm.")
         if c2.button("📌 Chốt danh sách này" if not chot else "📌 Chốt lại", key="th_chot", width="stretch",
                      type="primary" if not chot else "secondary", disabled=ds_xp.empty):
-            ss.ds_da_in = {"thoi_gian": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            ss.ds_da_in = {"thoi_gian": datetime.now(storage.GIO_VN).strftime("%d/%m/%Y %H:%M"),
                            "ds": _ds_phong_tu_xep_phong(giu_nhom=True)}
             st.rerun()
 
@@ -6223,6 +6223,11 @@ def module_ghep_diem():
         kq["kiem_tra"] = sorted(dict.fromkeys(kt), key=lambda x: {gd.LOI: 0, gd.CANH_BAO: 1, gd.LUU_Y: 2}[x[0]])
         n_loi = sum(1 for m_, _ in kq["kiem_tra"] if m_ == gd.LOI)
         n_cb = sum(1 for m_, _ in kq["kiem_tra"] if m_ == gd.CANH_BAO)
+        _bang = kq["hoc_sinh"].drop(columns=["_nghi"], errors="ignore")
+        _ky = hash(_bang.to_json())
+        if not kq["hoc_sinh"].empty and (ss.get("gd_bang_luu") or {}).get("ky") != _ky:
+            ss.gd_bang_luu = {"hs": _bang, "ky": _ky, "so_loi": n_loi,
+                              "thoi_gian": datetime.now(storage.GIO_VN).strftime("%d/%m/%Y %H:%M")}
         try:
             tk = gd.tu_kiem_tra(kq, diem, mp)
         except Exception as e:  # noqa: BLE001
@@ -6445,37 +6450,58 @@ def _gd_tab_xuat(kq: dict, mp: pd.DataFrame, diem: dict, n_loi: int, dshs_g):
 
 def _gd_tab_vnedu(kq: dict | None, n_loi: int):
     """Tab ④ — điền điểm thi vào cột ĐĐGck của file sổ điểm xuất từ vnEdu, giữ nguyên mọi điểm khác."""
+    ss = st.session_state
     xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     st.markdown("Tải **file sổ điểm xuất từ vnEdu** → app điền điểm thi vào **cột ĐĐGck** theo **Mã học sinh** → tải file "
                 "về và **nhập lại vnEdu**. 🔒 Chỉ ghi ô ĐĐGck còn trống — điểm TX, GK, nhận xét và bố cục giữ nguyên; cột "
                 "ĐTB để trống (vnEdu tự tính).")
-    bang = None
+    luu = ss.get("gd_bang_luu") if isinstance((ss.get("gd_bang_luu") or {}).get("hs"), pd.DataFrame) else None
+    nguon = {}
     if kq is not None and not kq["hoc_sinh"].empty:
-        bang = kq["hoc_sinh"]
-        if n_loi:
-            st.warning(f"⚠️ Kết quả ghép còn **{n_loi} lỗi** (tab ②) — điểm của các phòng lỗi có thể thiếu.")
-        st.caption(f"Điểm lấy từ kết quả ghép: **{len(bang)} học sinh · {bang['Lớp'].nunique()} lớp** · môn: "
-                   + ", ".join(vnedu_ck.cot_mon(bang).values()))
-    else:
-        st.info("Chưa ghép điểm ở tab ① — có thể tải file **📥 Bảng điểm theo lớp** đã xuất trước đó:")
-        f = st.file_uploader("File bảng điểm theo lớp (.xlsx)", type=["xlsx", "xls"], key="ck_bang")
-        if f is not None:
-            try:
-                bang = vnedu_ck.doc_bang_diem(f.getvalue())
-                st.caption(f"✅ **{len(bang)} học sinh · {bang['Lớp'].nunique()} lớp** · môn: "
-                           + ", ".join(vnedu_ck.cot_mon(bang).values()))
-            except Exception as e:  # noqa: BLE001
-                st.error(f"Không đọc được bảng điểm: {e}")
-    if bang is None:
-        return
+        nguon["kq"] = "🔐 Kết quả vừa ghép ở tab ①" + (f" ({n_loi} lỗi)" if n_loi else "")
+    if luu is not None and "kq" not in nguon:
+        nguon["luu"] = f"📌 Bảng điểm đã ghép lần trước ({luu.get('thoi_gian', '')})"
+    nguon["file"] = "📤 Tải file Bảng điểm theo lớp (đã xuất ở tab ③)"
+    bang = None
     with the_khung():
-        section_header("1", "File sổ điểm vnEdu", "Mỗi lớp 1 sheet: STT · Mã học sinh · Họ và tên · ĐĐGtx · ĐĐGgk · "
+        section_header("1", "Điểm thi lấy từ", "Bảng điểm theo lớp do app ghép — <b>không phải</b> file vnEdu.")
+        chon = st.radio("Nguồn điểm", list(nguon), format_func=nguon.get, key="ck_nguon_diem", horizontal=True,
+                        label_visibility="collapsed")
+        if chon == "kq":
+            bang = kq["hoc_sinh"]
+        elif chon == "luu":
+            bang = luu["hs"]
+            if luu.get("so_loi"):
+                st.warning(f"⚠️ Lần ghép đó còn **{luu['so_loi']} lỗi** — điểm của các phòng lỗi có thể thiếu.")
+        else:
+            f = st.file_uploader("File 📥 Bảng điểm theo lớp (Diem_theo_lop_ma_phach.xlsx)", type=["xlsx", "xls"],
+                                 key="ck_bang")
+            if f is not None:
+                try:
+                    bang = vnedu_ck.doc_bang_diem(f.getvalue())
+                except Exception as e:  # noqa: BLE001
+                    if vnedu_ck.la_so_diem_vnedu(f.getvalue()):
+                        st.error(f"❌ **{f.name} là file sổ điểm vnEdu** — tải file này vào ô **② File sổ điểm vnEdu** bên "
+                                 "dưới. Ô này cần **bảng điểm do app ghép** (tab ③ → 📥 Tải bảng điểm theo lớp), hoặc "
+                                 "ghép điểm lại ở tab ①.")
+                    else:
+                        st.error(f"Không đọc được bảng điểm: {e}")
+        if chon == "kq" and n_loi:
+            st.warning(f"⚠️ Kết quả ghép còn **{n_loi} lỗi** (tab ②) — điểm của các phòng lỗi có thể thiếu.")
+        if bang is not None:
+            st.caption(f"✅ **{len(bang)} học sinh · {bang['Lớp'].nunique()} lớp** · môn: "
+                       + ", ".join(vnedu_ck.cot_mon(bang).values()))
+    with the_khung():
+        section_header("2", "File sổ điểm vnEdu", "Mỗi lớp 1 sheet: STT · Mã học sinh · Họ và tên · ĐĐGtx · ĐĐGgk · "
                        "<b>ĐĐGck</b>… — tải được nhiều file (nhiều môn / khối) một lần.")
         fs = st.file_uploader("File sổ điểm vnEdu (.xls / .xlsx)", type=["xls", "xlsx"], accept_multiple_files=True,
                               key="ck_vnedu")
         ghi_de = st.toggle("Ghi đè nếu ô ĐĐGck đã có điểm khác", value=False, key="ck_ghi_de",
                            help="Mặc định KHÔNG ghi đè: ô ĐĐGck đã có điểm được giữ nguyên và báo ⚠️ để kiểm tra.")
     if not fs:
+        return
+    if bang is None:
+        st.info("Chọn / tải **điểm thi** ở ô ① trước.")
         return
     kq_all, bc_all = [], []
     for f in fs:
@@ -6492,13 +6518,15 @@ def _gd_tab_vnedu(kq: dict | None, n_loi: int):
         return
     bc = pd.concat(bc_all, ignore_index=True)
     with the_khung():
-        section_header("2", "Kết quả & tải file", "Tải file đã điền rồi <b>nhập (import) lại lên vnEdu</b>.")
+        section_header("3", "Kết quả & tải file", "Tải file đã điền rồi <b>nhập (import) lại lên vnEdu</b>.")
         n_ok = int(bc["Kết quả"].str.startswith(("✅", "🔁")).sum())
         n_cb = int(bc["Kết quả"].str.startswith("⚠️").sum())
         n_loi_ = int(bc["Kết quả"].str.startswith("❌").sum())
+        n_kt = int(bc["Kết quả"].str.startswith("ℹ️").sum())
         n_dien = sum(x[4] for _, r in kq_all for x in r["sheet"])
         hien_o_so_lieu([("navy", "📄", f"{len(kq_all)} · {sum(len(r['sheet']) for _, r in kq_all)}", "File · lớp", ""),
                         ("mint", "✍️", n_dien, "Ô CK vừa điền", ""), ("sky", "✅", n_ok, "Học sinh có điểm", ""),
+                        ("trang", "ℹ️", n_kt, "Không thi môn này", "môn lựa chọn — để trống"),
                         ("yellow", "⚠️", n_cb, "Cần xem", "vắng / chưa có điểm / ô đã có điểm"),
                         ("coral", "❌", n_loi_, "Lỗi", "thiếu môn / thiếu tên")])
         if len(kq_all) > 1:
@@ -6520,7 +6548,7 @@ def _gd_tab_vnedu(kq: dict | None, n_loi: int):
                 c1.caption("File gốc .xls → xuất .xlsx (giữ giá trị, ô gộp, định dạng). Nếu vnEdu chỉ nhận .xls: mở bằng "
                            "Excel → Lưu thành → Excel 97-2003 (.xls).")
         loc = st.segmented_control("Xem", ["Cần xem (⚠️ ❌)", "Tất cả"], default="Cần xem (⚠️ ❌)", key="ck_loc")
-        xem = bc if loc == "Tất cả" else bc[~bc["Kết quả"].str.startswith(("✅", "🔁"))]
+        xem = bc if loc == "Tất cả" else bc[bc["Kết quả"].str.startswith(("⚠️", "❌"))]
         if xem.empty:
             st.success("✅ Mọi học sinh trong file vnEdu đều đã có điểm CK.")
         else:

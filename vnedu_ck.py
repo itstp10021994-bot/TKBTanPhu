@@ -298,6 +298,11 @@ def dien_ck(data: bytes, bang: pd.DataFrame, ghi_de: bool = False, ten_file: str
             dung.add(i)
             v = b.at[i, cot_d]
             d = _so(v)
+            if d is None and _trong(v) and "Phòng / STT theo môn" in b.columns \
+                    and f"{cot_d}:" not in gd._gon(b.at[i, "Phòng / STT theo môn"]):
+                dong["Kết quả"] = "ℹ️ Không thi môn này (không học / không đăng ký môn lựa chọn) — để trống"
+                bc.append(dong)
+                continue
             if d is None:
                 dong["Kết quả"] = ("⚠️ Vắng thi — để trống" if gd._gon(v) == gd.VANG else
                                    "⚠️ Không có điểm thi — để trống" if _trong(v) else f"⚠️ Điểm không hợp lệ '{v}' — để trống")
@@ -345,6 +350,15 @@ def dien_ck(data: bytes, bang: pd.DataFrame, ghi_de: bool = False, ten_file: str
     if not bc.empty:
         bc["STT"] = pd.to_numeric(bc["STT"], errors="coerce").astype("Int64")
     return {"file": out.getvalue(), "bao_cao": bc, "sheet": tom, "xls": la_xls}
+
+
+def la_so_diem_vnedu(data: bytes) -> bool:
+    """File có sheet sổ điểm vnEdu (dòng tiêu đề Mã học sinh · Họ và tên · ĐĐGck)?"""
+    try:
+        wb, _ = mo_so_diem(data)
+        return any(doc_sheet(ws) for ws in wb.worksheets)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def ten_file_ra(ten: str) -> str:
