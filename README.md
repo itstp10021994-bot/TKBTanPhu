@@ -11,6 +11,7 @@ Bản đang chạy: https://tkbtanphu.streamlit.app/ · lịch sử phiên bản
 |---|---|
 | 🏠 **Tổng quan** | (quản trị) chỉ số toàn hệ thống, việc cần làm tự gợi ý, đi nhanh 1 chạm. |
 | 📅 **Xếp Thời Khoá Biểu** | ① Cấu hình chung (ngày học, tiết, thời gian biểu từng khối) → ② Tổ / GV / Lớp / Phòng → ③ Môn học & phân công → ④ Ưu tiên GV → ⑤ Xếp lịch & kết quả (PDF / Excel, xếp phương án khác, 📢 công bố). |
+| 🗂️ **Đợt thi** | Mỗi kỳ thi 1 đợt: tạo · 💾 lưu · 🔒 khoá · lịch sử · 📂 mở lại để xem / ghép điểm / tra cứu. |
 | 🪑 **Xếp Phòng Thi** | Lịch kiểm tra · thi tại lớp theo khối · Toán – Văn thi chung khối · môn lựa chọn khối 10–12 · 📋 tổng hợp SBD & phòng (📌 chốt danh sách đã in, ① DS phòng thi chuẩn) · thi thử tốt nghiệp khối 12. |
 | 🔐 **Ghép điểm mã phách** | ① Dữ liệu vào (danh sách phòng đã in, DSHS vnEdu, mã phách, file điểm) → ② Kiểm tra (9 hạng mục tự kiểm tra, lỗi / cảnh báo, gán mã trùng tên, dashboard) → ③ Xuất điểm (theo lớp, theo môn toàn trường) → ④ Đưa điểm lên vnEdu (điền cột ĐĐGck của file sổ điểm vnEdu, giữ nguyên điểm đang có). |
 | 🔄 **Phân Công Dạy Thay** | Chọn ngày + giáo viên nghỉ → gợi ý giáo viên trống tiết, ưu tiên cùng môn. |
@@ -40,6 +41,7 @@ exam_tn.py       thi thử tốt nghiệp, Toán – Văn thi chung khối, in d
 ghep_diem.py     ghép điểm theo mã phách, tự kiểm tra, xuất bảng điểm
 vnedu_ck.py      điền điểm cuối kì vào file sổ điểm vnEdu
 mau_file.py      bộ mẫu file nhập liệu M01–M08 + kiểm tra đúng mẫu + chuyển file cũ
+dot_thi.py       đợt thi: chụp / khôi phục dữ liệu 1 kỳ thi, kho lịch sử đợt
 storage.py       lưu nháp, sao lưu / khôi phục, SharePoint
 auth.py · teams.py · phien_ban.py
 assets/          font tiếng Việt cho PDF, logo
