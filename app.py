@@ -34,7 +34,7 @@ import sys
 # Streamlit Cloud cập nhật code mới nhưng có thể giữ module cũ trong bộ nhớ (app.py mới gọi hàm
 # chưa có trong module cũ -> AttributeError). Nạp lại module nội bộ khi file nguồn đã đổi.
 _MODULE_NOI_BO = ("storage", "phien_ban", "auth", "teams", "scheduler", "exports", "phan_cong", "chan_doan",
-                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "ghep_diem", "vnedu_ck")
+                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "ghep_diem", "vnedu_ck", "giao_dien")
 for _ten in _MODULE_NOI_BO:
     _m = sys.modules.get(_ten)
     try:
@@ -61,6 +61,7 @@ import exam_tn as tn
 import exam_lop as el
 import ghep_diem as gd
 import vnedu_ck
+import giao_dien as gv
 import exam_lich as lk
 import storage
 import teams
@@ -188,18 +189,10 @@ def khung_ds_phong_truong(boc: bool = True):
                                        num_rows="dynamic", width="stretch", key="editor_phong_truong", height=230)
 
 
-_DEM_NHOM = [0]
 
 
 def nhom(tieu_de: str, mo_ta: str = "", ton: str = "xanh", muc: int = 1):
-    """Ô gom 1 nhóm nội dung của 1 module nhỏ. 2 tông màu sang trọng — 'xanh' (xanh than) và 'dong' (vàng đồng) —
-    module cạnh nhau khác tông; trong 1 module các ô cùng tông, đậm nhạt theo muc (1 nhạt · 2 vừa · 3 đậm = kết quả)."""
-    _DEM_NHOM[0] += 1
-    muc = max(1, min(int(muc), 3))
-    c = st.container(border=True, key=f"nhom_{ton}{muc}_{_DEM_NHOM[0]}")
-    c.markdown(f"<div class='nhom-dau'><span class='nhom-chip {ton}{muc}'>{tieu_de}</span>"
-               + (f"<span class='nhom-mo-ta'>{mo_ta}</span>" if mo_ta else "") + "</div>", unsafe_allow_html=True)
-    return c
+    return gv.nhom(tieu_de, mo_ta, ton, muc)
 
 
 def khung_thiet_lap_chung():
@@ -302,708 +295,20 @@ st.set_page_config(page_title="Thời khoá biểu — THPT Tân Phú", layout="
 DAY_NAMES = {1: "Thứ 2", 2: "Thứ 3", 3: "Thứ 4", 4: "Thứ 5", 5: "Thứ 6", 6: "Thứ 7", 7: "CN"}
 
 # =======================================================================
-# GIAO DIỆN — phong cách "Virtual School": chủ đạo xanh da trời + navy, phụ san hô / vàng / bạc hà
+# GIAO DIỆN — design system ở giao_dien.py (Modern Enterprise · Apple Minimalist · Light Glassmorphism)
 # =======================================================================
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-:root{
-    --navy:#0B3A5B; --navy-2:#0E4F7A; --chinh:#0EA5E9; --chinh-d:#0284C7; --chinh-50:#E0F2FE; --mint:#06B6D4;
-    --coral:#F97362; --coral-50:#FEF0EE; --yellow:#7DD3FC; --yellow-50:#F0F9FF; --sky:#38BDF8; --sky-50:#E0F2FE;
-    --pink:#BAE6FD; --peach:#E0F2FE;
-    --page:#F3F8FD; --card:#FFFFFF; --line:#DCE9F5; --line-2:#EEF5FB;
-    --text:#0F2537; --text-2:#3E566B; --muted:#7B8FA3;
-    --shadow:0 1px 2px rgba(11,58,91,.06), 0 8px 24px -12px rgba(11,58,91,.22);
-    --shadow-h:0 2px 4px rgba(11,58,91,.08), 0 18px 36px -14px rgba(2,132,199,.35);
-}
-html, body, .stApp, .stApp button, .stApp input, .stApp textarea{ font-family:"Be Vietnam Pro","Segoe UI","Helvetica Neue",Arial,sans-serif; color:var(--text); }
-.stApp{ background:
-    radial-gradient(420px 320px at 100% 0%, rgba(251,211,192,.75), transparent 70%),
-    radial-gradient(380px 300px at 0% 100%, rgba(247,168,184,.45), transparent 70%),
-    radial-gradient(300px 240px at 85% 100%, rgba(43,155,240,.16), transparent 70%),
-    var(--page); background-attachment:fixed; }
-[data-testid="stMainBlockContainer"]{ padding-top:1.6rem; max-width:1360px; }
-[data-testid="stHeader"]{ background:transparent; }
-a{ color:var(--chinh-d) !important; }
-
-/* ---------- Băng tiêu đề navy (như thanh "Virtual School") ---------- */
-.app-hero{ position:relative; overflow:hidden; background:linear-gradient(120deg, var(--navy) 0%, var(--navy-2) 100%);
-    border-radius:18px; padding:14px 24px 14px 24px; margin:0 0 14px 0; box-shadow:0 12px 26px -18px rgba(34,56,94,.6); }
-.app-hero::before{ content:""; position:absolute; right:-40px; top:-60px; width:220px; height:220px; border-radius:50%;
-    background:radial-gradient(circle, rgba(43,155,240,.5), transparent 65%); }
-.app-hero::after{ content:""; position:absolute; right:140px; bottom:-70px; width:160px; height:160px; border-radius:50%;
-    background:radial-gradient(circle, rgba(244,132,107,.45), transparent 65%); }
-.app-hero h1{ color:#fff !important; font-size:1.3rem !important; font-weight:900 !important; margin:0 !important;
-    padding:0 !important; position:relative; z-index:1; letter-spacing:.2px; }
-.app-hero p{ color:#C9D6EE; margin:4px 0 0 0; font-size:.85rem; line-height:1.45; max-width:960px; position:relative; z-index:1; }
-.app-hero b{ color:#fff; }
-.hero-chips{ display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; position:relative; z-index:1; }
-.hero-chip{ background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.22); color:#fff;
-    font-size:.8rem; font-weight:700; padding:4px 12px; border-radius:999px; }
-.hero-chip:nth-child(1){ background:var(--yellow); color:var(--navy); border-color:var(--yellow); }
-
-/* ---------- Ô số liệu (như "Your Classes") ---------- */
-.o-so-lieu{ display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:14px; margin:0 0 18px 0; }
-.thanh-buoc{ display:flex; align-items:center; gap:0; margin:4px 0 14px 0; flex-wrap:wrap; }
-.thanh-buoc .buoc{ display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:16px; background:var(--card);
-  box-shadow:var(--shadow); min-width:170px; flex:1 1 170px; }
-.thanh-buoc .buoc .so{ width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center;
-  font-weight:900; flex:0 0 34px; background:var(--line); color:var(--text-2); }
-.thanh-buoc .buoc.xong .so{ background:var(--chinh); color:#fff; }
-.thanh-buoc .buoc .ten{ font-weight:800; font-size:.95rem; color:var(--text); }
-.thanh-buoc .buoc .mo-ta{ font-size:.78rem; color:var(--muted); line-height:1.25; }
-.thanh-buoc .buoc.xong{ border:1.5px solid var(--chinh-50); }
-.thanh-buoc .noi{ width:14px; height:3px; background:var(--line); flex:0 0 14px; }
-@media (max-width: 900px){ .thanh-buoc .noi{ display:none; } .thanh-buoc{ gap:8px; } }
-.chip-ca{ display:inline-block; margin:2px 8px 8px 0; padding:8px 14px; border-radius:999px; background:var(--card); box-shadow:var(--shadow); border-left:5px solid #2B9BF0; }
-.o-sl{ border-radius:20px; padding:16px 18px; background:var(--card); box-shadow:var(--shadow); position:relative; overflow:hidden; }
-.o-sl .bieu-tuong{ width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center;
-    font-size:1.25rem; margin-bottom:10px; background:rgba(255,255,255,.85); }
-.o-sl .so{ font-size:1.9rem; font-weight:900; line-height:1.05; }
-.o-sl .nhan{ font-size:.85rem; font-weight:700; margin-top:2px; opacity:.85; }
-.o-sl .phu{ font-size:.75rem; margin-top:4px; opacity:.75; }
-.o-sl.mint{ background:var(--mint); color:#fff; } .o-sl.coral{ background:var(--coral); color:#fff; }
-.o-sl.navy{ background:var(--navy); color:#fff; } .o-sl.yellow{ background:var(--yellow); color:var(--navy); }
-.o-sl.sky{ background:var(--chinh); color:#fff; } .o-sl.trang{ background:#fff; color:var(--text); }
-.o-sl::after{ content:""; position:absolute; right:-24px; bottom:-24px; width:90px; height:90px; border-radius:50%;
-    background:rgba(255,255,255,.16); }
-
-/* ---------- Thẻ nội dung ---------- */
-[class*="st-key-the_"]{ background:var(--card) !important; border:none !important; border-radius:22px !important;
-    box-shadow:var(--shadow); padding:20px 22px 14px 22px !important; transition:box-shadow .15s ease; }
-[class*="st-key-the_"]:hover{ box-shadow:var(--shadow-h); }
-.section-title{ display:flex; align-items:center; gap:10px; margin:2px 0 2px 0; }
-.section-badge{ background:var(--chinh); color:#fff; font-size:.8rem; font-weight:900; min-width:30px; height:30px;
-    padding:0 6px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex-shrink:0;
-    box-shadow:0 4px 10px -3px rgba(43,155,240,.55); }
-.section-title h3{ margin:0 !important; padding:0 !important; color:var(--navy); font-size:1.08rem !important; font-weight:900 !important; }
-.section-sub{ color:var(--muted); font-size:.87rem; margin:4px 0 12px 40px; line-height:1.55; }
-.result-title{ font-size:1.25rem; font-weight:900; color:var(--navy); margin:4px 0 10px 0; }
-.login-title{ font-size:1.25rem; font-weight:900; color:var(--navy); margin:6px 0 10px 0; text-align:center; }
-
-/* ---------- Nút: chính = bạc hà, phụ = trắng viền ---------- */
-.stButton>button, .stDownloadButton>button, .stFormSubmitButton>button{
-    border-radius:12px !important; font-weight:800 !important; border:1.5px solid var(--line) !important;
-    background:#fff !important; color:var(--navy) !important; box-shadow:0 2px 6px -3px rgba(34,56,94,.2) !important;
-    transition:transform .12s ease, box-shadow .12s ease, background .12s ease !important; }
-.stButton>button:hover, .stDownloadButton>button:hover, .stFormSubmitButton>button:hover{
-    transform:translateY(-1px); border-color:var(--chinh) !important; color:var(--chinh-d) !important;
-    box-shadow:0 8px 16px -8px rgba(43,155,240,.5) !important; }
-.stButton>button p, .stDownloadButton>button p, .stFormSubmitButton>button p{ color:inherit !important; font-weight:800 !important; }
-.stButton>button[kind="primary"], .stDownloadButton>button[kind="primary"], .stFormSubmitButton>button[kind="primaryFormSubmit"]{
-    background:linear-gradient(135deg, var(--chinh), var(--chinh-d)) !important; color:#fff !important; border:none !important;
-    box-shadow:0 10px 20px -10px rgba(26,127,214,.8) !important; }
-.stButton>button[kind="primary"]:hover, .stDownloadButton>button[kind="primary"]:hover,
-.stFormSubmitButton>button[kind="primaryFormSubmit"]:hover{ color:#fff !important; filter:brightness(1.05); }
-.stButton>button:disabled{ opacity:.5; }
-
-/* ---------- Ô nhập ---------- */
-[data-baseweb="input"], [data-baseweb="select"]>div, [data-baseweb="textarea"]{ border-radius:12px !important; }
-
-/* ---------- Tab dạng viên thuốc ---------- */
-.stTabs [data-baseweb="tab-list"], .stTabs [role="tablist"]{ gap:8px; border-bottom:none; background:#fff; padding:6px;
-    border-radius:16px; box-shadow:var(--shadow); width:fit-content; max-width:100%; flex-wrap:wrap; }
-.stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"]{ display:none; }
-.stTabs [data-testid="stTab"]{ background:transparent; border-radius:12px; padding:8px 16px !important; font-weight:800; color:var(--text-2); }
-.stTabs [data-testid="stTab"]:hover{ background:var(--chinh-50); color:var(--chinh-d); }
-.stTabs [data-testid="stTab"][aria-selected="true"]{ background:var(--navy); color:#fff; }
-.stTabs [data-testid="stTab"][aria-selected="true"] p{ color:#fff !important; }
-.stTabs [data-testid="stTab"] p{ font-size:.92rem; font-weight:inherit; }
-
-/* ---------- Thẻ số liệu Streamlit ---------- */
-[data-testid="stMetric"]{ background:#fff; border:none; border-radius:18px; padding:14px 18px; box-shadow:var(--shadow); }
-[data-testid="stMetricLabel"] p{ color:var(--muted) !important; font-weight:800; font-size:.82rem; }
-[data-testid="stMetricValue"]{ color:var(--navy); font-weight:900; }
-
-/* ---------- Bảng, thông báo ---------- */
-[data-testid="stDataFrame"], [data-testid="stDataEditor"]{ border-radius:14px; overflow:hidden; }
-[data-testid="stExpander"] details{ border-radius:16px !important; border-color:var(--line) !important; background:#fff; }
-[data-testid="stExpander"] summary p{ font-weight:800; color:var(--navy); }
-[data-testid="stAlert"]{ border-radius:14px; }
-[data-testid="stForm"]{ background:#fff; border-radius:18px !important; border-color:var(--line) !important; }
-
-/* ---------- Ràng buộc luôn bật ---------- */
-.constraint-row{ background:#fff; border:1px solid var(--line); border-radius:14px; padding:10px 14px; margin-bottom:8px; }
-.constraint-row b{ color:var(--navy); }
-.constraint-locked{ background:var(--chinh-50); border-color:#C6E2FB; color:var(--text-2); }
-
-/* ---------- Sơ đồ chỗ ngồi ---------- */
-.seating-chart{ margin:10px 0 20px 0; }
-.board-label{ text-align:center; background:var(--navy); color:#fff !important;
-    padding:10px; border-radius:12px; margin-bottom:16px; font-weight:900; letter-spacing:1.5px; font-size:.85rem; }
-.seat-row{ display:flex; gap:10px; margin-bottom:10px; justify-content:center; flex-wrap:wrap; }
-.seat{ width:104px; min-height:54px; border-radius:12px; display:flex; flex-direction:column; align-items:center;
-    justify-content:center; text-align:center; padding:6px; }
-.seat.filled{ background:var(--chinh-50); border:1.5px solid var(--chinh); }
-.seat.empty{ background:var(--line-2); border:1.5px dashed var(--line); }
-.seat-sbd{ font-weight:900; color:var(--navy) !important; font-size:1.02rem; letter-spacing:.3px; }
-.seat-sub{ font-size:.72rem; color:var(--text-2) !important; line-height:1.25; }
-.seat.tn{ width:150px; }
-
-/* ---------- Thanh bên: trắng, mục chọn = viên bạc hà ---------- */
-section[data-testid="stSidebar"]{ background:#fff; border-right:none; box-shadow:4px 0 24px -16px rgba(34,56,94,.35); }
-section[data-testid="stSidebar"] *{ color:var(--text); }
-.sidebar-brand .phien-ban{ display:inline-block; margin-left:8px; font-size:.68rem; font-weight:800; color:var(--chinh);
-    background:var(--chinh-50); border-radius:999px; padding:1px 8px; vertical-align:middle; }
-.nguoi-dung{ font-size:.88rem; line-height:1.35; margin:4px 0 6px 0; }
-.nguoi-dung span{ color:var(--muted); font-size:.8rem; }
-.sidebar-brand{ font-size:1.05rem; font-weight:900; color:var(--navy) !important; line-height:1.35;
-    padding:12px 14px; margin-bottom:10px; border-radius:16px; background:linear-gradient(135deg, var(--yellow-50), var(--chinh-50)); }
-section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p{ font-size:.74rem !important; letter-spacing:.8px;
-    text-transform:uppercase; color:var(--muted) !important; font-weight:800; }
-section[data-testid="stSidebar"] [role="radiogroup"]{ gap:4px; }
-section[data-testid="stSidebar"] [role="radiogroup"] label{ padding:10px 14px !important; border-radius:14px !important;
-    margin:0 !important; width:100%; transition:background .15s ease; }
-section[data-testid="stSidebar"] [role="radiogroup"] label > div:first-child{ display:none; }
-section[data-testid="stSidebar"] [role="radiogroup"] label:hover{ background:var(--chinh-50) !important; }
-section[data-testid="stSidebar"] [role="radiogroup"] label p{ font-weight:700; color:var(--text-2) !important; }
-section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked),
-section[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"]{
-    background:linear-gradient(135deg, var(--chinh), var(--chinh-d)) !important; box-shadow:0 8px 16px -10px rgba(26,127,214,.85); }
-section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p,
-section[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"] p{ font-weight:900; color:#fff !important; }
-section[data-testid="stSidebar"] label[data-testid="stRadioOption"] > div > div:first-child:not([data-testid]){ display:none !important; }
-section[data-testid="stSidebar"] [data-testid="stCaptionContainer"], section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] *{
-    color:var(--muted) !important; }
-section[data-testid="stSidebar"] button[kind="primary"], section[data-testid="stSidebar"] button[kind="primary"] *{ color:#fff !important; }
-section[data-testid="stSidebar"] button[kind="secondary"] *{ color:var(--navy) !important; }
-section[data-testid="stSidebar"] .stElementContainer:has(.stRadio), section[data-testid="stSidebar"] .stRadio,
-section[data-testid="stSidebar"] .stRadio [role="radiogroup"]{ width:100% !important; }
-section[data-testid="stSidebar"] .stRadio > div{ align-items:stretch !important; }
-section[data-testid="stSidebar"] .stRadio > div > div:has(label){ width:100% !important; align-items:stretch !important; }
-section[data-testid="stSidebar"] [role="radiogroup"] > label, section[data-testid="stSidebar"] label[data-testid="stRadioOption"]{
-    display:flex !important; width:100% !important; box-sizing:border-box; }
-section[data-testid="stSidebar"] [data-testid="stRadio"], section[data-testid="stSidebar"] [data-testid="stRadio"] > div{ width:100%; }
-section[data-testid="stSidebar"] hr{ border-color:var(--line) !important; }
-
-/* ---------- Chân trang ---------- */
-.app-footer{ text-align:center; color:var(--muted); font-size:.85rem; font-weight:700; margin-top:36px;
-    padding:16px 0 8px 0; border-top:1px dashed var(--line); }
-
-/* ---------- Bảng thời khoá biểu ---------- */
-.tkb-khung{ overflow-x:auto; border:none; border-radius:18px; background:#fff; box-shadow:var(--shadow); margin:6px 0 14px 0; }
-table.tkb{ width:100%; border-collapse:collapse; table-layout:fixed; font-size:.85rem; }
-table.tkb th, table.tkb td{ border-bottom:1px solid var(--line-2); border-right:1px solid var(--line-2); padding:8px 8px; vertical-align:top; }
-table.tkb thead th{ background:var(--navy); color:#fff; font-weight:800; font-size:.82rem; text-align:center; padding:12px 6px; position:sticky; top:0; }
-table.tkb thead th.tkb-goc{ width:92px; }
-table.tkb th.tkb-nhan{ background:#FAFBFD; color:var(--navy); font-weight:800; text-align:left; width:92px; white-space:nowrap; }
-table.tkb tr.tkb-buoi td{ background:var(--yellow-50); color:var(--navy); font-weight:900; font-size:.76rem; letter-spacing:.6px; padding:6px 10px; }
-td.tkb-tiet{ background:linear-gradient(180deg, var(--chinh-50), #fff); box-shadow:inset 3px 0 0 var(--chinh); }
-.tkb-mon{ font-weight:800; color:var(--navy); line-height:1.3; }
-.tkb-phu{ color:var(--text-2); font-size:.76rem; line-height:1.3; margin-top:2px; }
-.tkb-gio{ color:var(--coral); font-size:.72rem; font-weight:700; margin-top:3px; }
-td.tkb-chi-gio{ color:var(--muted); font-size:.74rem; }
-td.tkb-nghi{ background:repeating-linear-gradient(135deg,#FAFBFD,#FAFBFD 6px,#F1F4F8 6px,#F1F4F8 12px); color:var(--muted); font-size:.74rem; text-align:center; }
-hr.tkb-ngan{ border:none; border-top:1px dashed var(--line); margin:6px 0; }
-
-/* =================== GIAO DIỆN 2.5: xanh da trời · gọn · 3D =================== */
-.stApp{ background:
-    radial-gradient(900px 420px at 100% -10%, rgba(56,189,248,.18), transparent 60%),
-    radial-gradient(700px 380px at -10% 110%, rgba(14,165,233,.10), transparent 60%),
-    linear-gradient(180deg, #F5FAFF 0%, var(--page) 100%); background-attachment:fixed; }
-.stApp h1, .stApp h2, .stApp h3, .stApp h4{ letter-spacing:-.2px; }
-/* thanh trên cùng: thấp, trong suốt, ẩn nút Deploy */
-[data-testid="stHeader"]{ height:2.4rem; background:transparent; }
-[data-testid="stToolbarActions"], [data-testid="stDecoration"]{ display:none !important; }
-[data-testid="stMainBlockContainer"]{ padding-top:2.6rem; padding-left:2rem; padding-right:2rem; max-width:1440px; }
-
-/* băng tiêu đề: 1 dòng gọn */
-.app-hero{ background:linear-gradient(115deg, #0369A1 0%, #0284C7 45%, #38BDF8 100%); border-radius:16px;
-    padding:12px 20px; margin:0 0 12px 0; display:flex; align-items:center; gap:14px; flex-wrap:wrap;
-    box-shadow:0 14px 30px -18px rgba(2,132,199,.75), inset 0 1px 0 rgba(255,255,255,.25); }
-.app-hero::before{ right:-60px; top:-90px; background:radial-gradient(circle, rgba(255,255,255,.28), transparent 65%); }
-.app-hero::after{ right:220px; bottom:-90px; background:radial-gradient(circle, rgba(125,211,252,.45), transparent 65%); }
-.app-hero h1{ font-size:1.12rem !important; font-weight:800 !important; }
-.app-hero p{ color:#E0F2FE; font-size:.8rem; margin:0; flex:1 1 320px; }
-.hero-chips{ margin-top:0; }
-.hero-chip{ background:rgba(255,255,255,.16); font-size:.74rem; font-weight:600; padding:3px 10px; backdrop-filter:blur(4px); }
-.hero-chip:nth-child(1){ background:#fff; color:var(--chinh-d); border-color:#fff; }
-
-/* ô số liệu: gọn, ngang, cùng tông xanh, nổi 3D khi rê chuột */
-.o-so-lieu{ grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin:0 0 14px 0; perspective:900px; }
-.o-sl{ border-radius:16px; padding:12px 14px; display:grid; grid-template-columns:40px 1fr; column-gap:12px; align-items:center;
-    background:var(--card) !important; color:var(--text) !important; border:1px solid var(--line);
-    box-shadow:var(--shadow); transition:transform .25s ease, box-shadow .25s ease; transform-style:preserve-3d; }
-.o-sl:hover{ transform:translateY(-3px) rotateX(4deg); box-shadow:var(--shadow-h); }
-.o-sl .bieu-tuong{ grid-row:1 / span 3; width:40px; height:40px; margin:0; font-size:1.1rem; border-radius:12px;
-    background:linear-gradient(135deg, var(--chinh-50), #fff); box-shadow:inset 0 0 0 1px var(--line); }
-.o-sl .so{ font-size:1.05rem; font-weight:800; color:var(--navy); }
-.o-sl .bieu-tuong{ color:#fff; font-weight:800; }
-.o-sl .nhan{ font-size:.78rem; font-weight:600; color:var(--text-2); opacity:1; margin:0; }
-.o-sl .phu{ font-size:.7rem; color:var(--muted); opacity:1; margin:0; }
-.o-sl::after{ display:none; }
-.o-sl.sky .bieu-tuong, .o-sl.navy .bieu-tuong{ background:linear-gradient(135deg, #38BDF8, #0284C7); }
-.o-sl.mint .bieu-tuong{ background:linear-gradient(135deg, #67E8F9, #06B6D4); }
-.o-sl.coral .bieu-tuong{ background:linear-gradient(135deg, #BAE6FD, #7DD3FC); }
-.o-sl.yellow .bieu-tuong{ background:linear-gradient(135deg, #E0F2FE, #BAE6FD); }
-
-/* ô nhóm (gom 1 module nhỏ): 2 tông — xanh than (xanh) · vàng đồng (dong); 1 nhạt · 2 vừa · 3 đậm */
-[class*="st-key-nhom_"]{ border-radius:14px !important; padding:12px 16px 8px 16px !important;
-    border:1px solid #E5E7EB !important; border-left-width:5px !important; margin-bottom:6px;
-    box-shadow:0 1px 2px rgba(15,23,42,.04); }
-[class*="st-key-nhom_xanh1"]{ background:#F7F9FC !important; border-left-color:#8FA3BF !important; }
-[class*="st-key-nhom_xanh2"]{ background:#EEF2F8 !important; border-left-color:#4E6A8F !important; }
-[class*="st-key-nhom_xanh3"]{ background:#E4EAF3 !important; border-left-color:#1E3A5F !important; border-color:#C9D4E3 !important; }
-[class*="st-key-nhom_dong1"]{ background:#FBF9F4 !important; border-left-color:#CDB98A !important; }
-[class*="st-key-nhom_dong2"]{ background:#F6F1E6 !important; border-left-color:#A8874A !important; }
-[class*="st-key-nhom_dong3"]{ background:#EFE7D6 !important; border-left-color:#7A5C24 !important; border-color:#E0D3B8 !important; }
-.nhom-dau{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin:0 0 6px 0; }
-.nhom-chip{ font-weight:700; font-size:.92rem; padding:3px 12px; border-radius:8px; letter-spacing:.2px; }
-.nhom-chip.xanh1{ background:#E3E9F2; color:#1E3A5F; } .nhom-chip.xanh2{ background:#4E6A8F; color:#fff; }
-.nhom-chip.xanh3{ background:#1E3A5F; color:#fff; }
-.nhom-chip.dong1{ background:#F1E9D6; color:#6B4F1D; } .nhom-chip.dong2{ background:#A8874A; color:#fff; }
-.nhom-chip.dong3{ background:#7A5C24; color:#fff; }
-.nhom-mo-ta{ color:#475569; font-size:.84rem; }
-.tt-chip{ display:inline-block; font-size:.78rem; font-weight:600; padding:2px 10px; margin:2px 4px 2px 0;
-    border-radius:999px; background:#fff; border:1px solid #CBD5E1; color:#334155; }
-.tt-chip.ok{ border-color:#D9C9A3; background:#FFFDF8; color:#5B4520; }
-.tt-chip.chua{ border-color:#FCA5A5; background:#FEF2F2; color:#991B1B; }
-
-/* thẻ nội dung: kính mờ + nổi 3D nhẹ */
-[class*="st-key-the_"]{ border-radius:18px !important; border:1px solid rgba(220,233,245,.9) !important;
-    background:rgba(255,255,255,.92) !important; backdrop-filter:blur(6px); padding:18px 20px 12px 20px !important;
-    transition:box-shadow .2s ease, transform .2s ease; }
-[class*="st-key-the_"]:hover{ transform:translateY(-1px); }
-.section-badge{ border-radius:10px; min-width:28px; height:28px; font-weight:800;
-    background:linear-gradient(135deg, var(--chinh), var(--chinh-d)); }
-.section-title h3{ font-weight:800 !important; font-size:1.02rem !important; }
-.section-sub{ font-size:.83rem; margin:2px 0 10px 38px; }
-
-/* thanh tab ngang: nhỏ, dính trên cùng khi cuộn, kính mờ */
-.stTabs [data-baseweb="tab-list"], .stTabs [role="tablist"]{ gap:4px; padding:4px; border-radius:12px;
-    background:rgba(255,255,255,.85); backdrop-filter:blur(10px); border:1px solid var(--line);
- }
-.stTabs [data-testid="stTab"]{ padding:5px 12px !important; border-radius:9px; font-weight:600; min-height:0; height:auto; }
-.stTabs [data-testid="stTab"] p{ font-size:.84rem; }
-.stTabs [data-testid="stTab"][aria-selected="true"]{ background:linear-gradient(135deg, var(--chinh), var(--chinh-d));
-    box-shadow:0 6px 14px -8px rgba(2,132,199,.9); }
-
-/* nút */
-.stButton>button, .stDownloadButton>button, .stFormSubmitButton>button{ border-radius:10px !important; font-weight:600 !important;
-    min-height:2.3rem; }
-.stButton>button p, .stDownloadButton>button p, .stFormSubmitButton>button p{ font-weight:600 !important; }
-
-/* thanh bên dọc: hẹp, gọn */
-section[data-testid="stSidebar"]{ width:236px !important; min-width:236px !important;
-    background:linear-gradient(180deg, #FFFFFF 0%, #F5FAFF 100%); }
-section[data-testid="stSidebar"] [data-testid="stSidebarContent"]{ padding:0 !important; }
-section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"]{ padding:0 .7rem 1rem .7rem !important; }
-section[data-testid="stSidebar"] [data-testid="stSidebarHeader"]{ height:2.2rem; min-height:2.2rem; padding:.4rem .6rem 0 .6rem !important; margin:0 !important; }
-[data-testid="stAppDeployButton"], .stAppDeployButton{ display:none !important; }
-.sidebar-brand{ font-size:.92rem; font-weight:800; padding:10px 12px; margin-bottom:6px; border-radius:12px;
-    background:linear-gradient(135deg, #0284C7, #38BDF8); color:#fff !important; box-shadow:0 10px 20px -14px rgba(2,132,199,.9); }
-.sidebar-brand *{ color:#fff !important; }
-.sidebar-brand .phien-ban{ background:rgba(255,255,255,.22); color:#fff !important; }
-section[data-testid="stSidebar"] [role="radiogroup"] label{ padding:7px 10px !important; border-radius:10px !important; }
-section[data-testid="stSidebar"] [role="radiogroup"] label p{ font-size:.85rem; font-weight:600; }
-section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p,
-section[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"] p{ font-weight:700; }
-section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p{ font-size:.74rem; line-height:1.35; }
-section[data-testid="stSidebar"] hr{ margin:.5rem 0 !important; }
-section[data-testid="stSidebar"] .stButton>button{ min-height:2rem; padding:.2rem .6rem; }
-
-/* bảng TKB, chỉ số */
-table.tkb thead th{ background:linear-gradient(180deg, #0369A1, #0284C7); }
-table.tkb tr.tkb-buoi td{ background:var(--chinh-50); color:var(--chinh-d); }
-[data-testid="stMetric"]{ border:1px solid var(--line); border-radius:14px; padding:10px 14px; }
-[data-testid="stMetricValue"]{ font-weight:800; font-size:1.6rem !important; }
-[data-testid="stExpander"] details{ border-radius:12px !important; }
-[data-testid="stExpander"] summary p{ font-weight:700; }
-
-/* ===== cửa sổ phân hệ: nổi 3D, nền phía sau làm mờ ===== */
-.stDialog{ backdrop-filter:blur(6px); }
-[role="dialog"]{ background:#fff !important; border-radius:20px !important; border:1px solid rgba(255,255,255,.7);
-    box-shadow:0 40px 80px -30px rgba(11,58,91,.55), 0 0 0 1px rgba(14,165,233,.08) !important;
-    animation:mo-3d .38s cubic-bezier(.2,.9,.25,1.15); transform-origin:50% 0%; }
-@keyframes mo-3d{ from{ opacity:0; transform:perspective(1100px) rotateX(-14deg) translateY(24px) scale(.96); }
-                  to{ opacity:1; transform:perspective(1100px) rotateX(0) translateY(0) scale(1); } }
-[role="dialog"] h2{ font-weight:800 !important; color:var(--navy) !important; }
-
-/* thẻ mở phân hệ (nút lớn) */
-/* nút công cụ (hàng nút cạnh tiêu đề, nút mở cửa sổ): cùng 1 kiểu, cùng cỡ, nổi 3D */
-[class*="st-key-cc_"] button, [class*="st-key-mo_"] button{
-    background:linear-gradient(180deg, #FFFFFF 0%, #EFF8FF 100%) !important; border:1px solid #BAE6FD !important;
-    color:var(--chinh-d) !important; min-height:2.1rem !important; height:2.1rem; padding:.15rem .5rem !important;
-    box-shadow:0 2px 0 #D6ECFB, 0 8px 14px -10px rgba(2,132,199,.55) !important; white-space:nowrap; }
-[class*="st-key-cc_"] button p, [class*="st-key-mo_"] button p{ color:var(--chinh-d) !important; font-weight:600 !important;
-    font-size:.82rem !important; overflow:hidden; text-overflow:ellipsis; }
-[class*="st-key-cc_"] button:hover, [class*="st-key-mo_"] button:hover{ transform:translateY(-2px);
-    box-shadow:0 4px 0 #BAE6FD, 0 12px 18px -10px rgba(2,132,199,.6) !important; }
-[class*="st-key-cc_"] [data-testid="stHorizontalBlock"]{ gap:.45rem; }
-[class*="st-key-cc_"] button[kind="primary"]{ background:linear-gradient(135deg, var(--chinh), var(--chinh-d)) !important;
-    border:none !important; box-shadow:0 2px 0 #0369A1, 0 10px 18px -10px rgba(2,132,199,.9) !important; }
-[class*="st-key-cc_"] button[kind="primary"] p{ color:#fff !important; }
-/* 2 cột thẻ: đầu và đuôi bằng nhau (thẻ cuối mỗi cột giãn tới đáy hàng) */
-[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > [class*="st-key-the_"]){
-    align-items:stretch !important; }
-[data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] > [class*="st-key-the_"]){
-    display:flex; flex-direction:column; }
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"]:has(> [data-testid="stLayoutWrapper"] > [class*="st-key-the_"]){
-    flex:1 1 auto; height:100%; }
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:last-child:has(> [class*="st-key-the_"]){
-    flex:1 1 auto; display:flex; flex-direction:column; }
-[data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:last-child > [class*="st-key-the_"]{
-    flex:1 1 auto; }
-.tgb-mau table{ width:100%; border-collapse:separate; border-spacing:0; font-size:.84rem; background:#fff;
-    border:1px solid #CFE3F4; border-radius:12px; overflow:hidden;
-    box-shadow:0 2px 3px rgba(11,58,91,.06), 0 10px 22px -14px rgba(2,132,199,.45); }
-.tgb-mau th{ background:linear-gradient(180deg, #0369A1, #0284C7); color:#fff; font-weight:700; padding:7px 10px; text-align:center; }
-.tgb-mau td{ padding:5px 10px; border-top:1px solid #EAF2FA; text-align:center; color:var(--text); }
-.tgb-mau td:first-child{ text-align:left; font-weight:600; color:var(--navy); }
-.tgb-mau td span{ color:var(--muted); font-weight:400; font-size:.76rem; }
-.tgb-mau tr.buoi td{ background:var(--chinh-50); color:var(--chinh-d); font-weight:800; font-size:.76rem; letter-spacing:.4px; text-align:left; }
-.tgb-mau tr.nghi td{ background:#FAFCFE; color:var(--muted); font-size:.78rem; padding:3px 10px; }
-.tgb-mau tr.nghi td:first-child{ color:var(--muted); font-weight:500; }
-.tgb-mau tr.ra-choi td{ background:#FFF7ED; color:#C2410C; }
-.tgb-mau tr.ra-choi td:first-child{ color:#C2410C; font-weight:700; }
-.tgb-ngay th span{ display:block; font-weight:500; font-size:.68rem; opacity:.85; }
-.tgb-ngay th.khac{ background:linear-gradient(180deg, #B45309, #D97706); }
-.tgb-ngay td.khac{ background:#FFFBEB; }
-.tgb-ngay td b{ font-weight:400; color:var(--muted); margin:0 2px; }
-.tgb-ngay td.trong{ color:#CBD5E1; }
-.tgb-ngay tr.nghi td{ padding:1px 6px; font-size:.7rem; }
-.tgb-ngay tr.nghi i.rc{ color:#C2410C; font-weight:700; font-style:normal; }
-.tgb-ngay td, .tgb-ngay th{ white-space:nowrap; }
-.tgb-ngay{ overflow-x:auto; }
-.tgb-luu-y{ margin-top:8px; font-size:.8rem; color:var(--text-2); background:#F0F9FF; border-left:3px solid var(--chinh);
-    border-radius:8px; padding:6px 10px; }
-.tgb-luu-y ul{ margin:2px 0 0 0; padding-left:1.1rem; }
-.tom-tat-ch{ display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:2px 0 4px 0; }
-.tom-tat-ch > div{ background:linear-gradient(180deg, #F0F9FF, #fff); border:1px solid #D6ECFB; border-radius:10px;
-    padding:6px 8px; box-shadow:0 2px 0 #E0F2FE; }
-.tom-tat-ch span{ display:block; font-size:.68rem; color:var(--muted); }
-.tom-tat-ch b{ font-size:.84rem; color:var(--navy); }
-.logo-chu{ font-size:.76rem; color:var(--text-2); line-height:1.35; flex:1; }
-.logo-chu b{ color:var(--navy); font-size:.82rem; }
-.st-key-cc_logo{ background:linear-gradient(180deg, #F0F9FF, #fff); border-color:#D6ECFB !important; border-radius:12px !important;
-    padding:8px 10px !important; min-height:74px; overflow:visible !important; }
-.logo-trong{ width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center;
-    background:linear-gradient(135deg, #38BDF8, #0284C7); font-size:1.15rem; box-shadow:0 4px 10px -4px rgba(2,132,199,.7); }
-[class*="st-key-chan_"] button{ min-height:1.95rem !important; padding:.1rem .9rem !important; }
-[class*="st-key-cc_"] [data-testid="stVerticalBlock"]{ gap:.45rem; }
-
-/* =================== MẬT ĐỘ GỌN (2.5.1): chữ nhỏ, khoảng cách hẹp, ô vừa =================== */
-html{ font-size:14px; }
-.stApp{ font-size:.93rem; line-height:1.45; }
-.stMarkdown p, .stMarkdown li{ font-size:.92rem; line-height:1.45; margin-bottom:.25rem; }
-[data-testid="stVerticalBlock"]{ gap:.7rem; }
-.section-title{ margin-bottom:4px !important; }
-[data-testid="stHorizontalBlock"]{ gap:.7rem; }
-[data-testid="stMainBlockContainer"]{ padding-top:2.4rem; padding-bottom:2rem; }
-[data-testid="stWidgetLabel"]{ min-height:0; margin-bottom:.1rem; }
-[data-testid="stWidgetLabel"] p{ font-size:.82rem !important; font-weight:600; color:var(--text-2); }
-[data-testid="stCaptionContainer"] p, .stCaption{ font-size:.78rem !important; line-height:1.4; }
-/* ô nhập / chọn thấp hơn */
-[data-baseweb="input"], [data-baseweb="base-input"], [data-baseweb="select"] > div, [data-testid="stDateInput"] input{
-    min-height:2.15rem !important; }
-[data-baseweb="input"] input, [data-baseweb="select"] input, [data-baseweb="select"] div{ font-size:.88rem; }
-[data-baseweb="input"] input{ padding-top:.35rem !important; padding-bottom:.35rem !important; }
-[data-testid="stNumberInputContainer"]{ height:2.15rem; }
-[data-testid="stNumberInput"] button{ width:1.9rem; }
-[data-baseweb="tag"]{ height:1.5rem; font-size:.78rem; }
-[data-testid="stSlider"]{ padding-bottom:0; }
-[data-testid="stFileUploaderDropzone"]{ padding:.2rem .5rem !important; min-height:0 !important; }
-[data-testid="stFileUploaderDropzoneInstructions"]{ display:none !important; }
-[data-testid="stFileUploaderDropzone"] button{ min-height:1.8rem; padding:.1rem .7rem; }
-[data-testid="stFileUploaderDropzone"] small, [data-testid="stFileUploaderDropzoneInstructions"] span{ font-size:.76rem; }
-/* nút */
-.stButton>button, .stDownloadButton>button, .stFormSubmitButton>button{ min-height:2.05rem !important; padding:.2rem .8rem !important; }
-.stButton>button p, .stDownloadButton>button p, .stFormSubmitButton>button p{ font-size:.86rem !important; }
-/* thẻ, tiêu đề mục */
-[class*="st-key-the_"]{ padding:14px 16px 10px 16px !important; border-radius:14px !important; }
-.section-title{ gap:8px; }
-.section-badge{ min-width:24px; height:24px; font-size:.72rem; border-radius:8px; }
-.section-title h3{ font-size:.98rem !important; }
-.section-sub{ font-size:.8rem; margin:2px 0 8px 32px; line-height:1.45; }
-.app-hero{ padding:9px 16px; border-radius:14px; margin-bottom:10px; }
-.app-hero h1{ font-size:1rem !important; }
-.app-hero p{ font-size:.76rem; }
-.o-so-lieu{ gap:10px; margin-bottom:10px; }
-.o-sl{ padding:9px 12px; border-radius:13px; grid-template-columns:34px 1fr; column-gap:10px; }
-.o-sl .bieu-tuong{ width:34px; height:34px; font-size:.95rem; border-radius:10px; }
-.o-sl .so{ font-size:.95rem; } .o-sl .nhan{ font-size:.74rem; } .o-sl .phu{ font-size:.68rem; }
-.stTabs [data-testid="stTab"]{ padding:4px 10px !important; }
-.stTabs [data-testid="stTab"] p{ font-size:.8rem; }
-.stTabs [data-baseweb="tab-panel"]{ padding-top:.6rem; }
-[data-testid="stMetric"]{ padding:8px 12px; border-radius:12px; }
-[data-testid="stMetricLabel"] p{ font-size:.75rem !important; }
-[data-testid="stMetricValue"]{ font-size:1.25rem !important; }
-[data-testid="stExpander"] summary{ padding:.45rem .8rem; }
-[data-testid="stExpander"] summary p{ font-size:.86rem; }
-[data-testid="stAlert"]{ padding:.55rem .8rem; }
-[data-testid="stAlert"] p{ font-size:.84rem; }
-[data-testid="stForm"]{ padding:.6rem .8rem; }
-.stRadio [role="radiogroup"] label p, .stCheckbox label p, [data-testid="stToggle"] label p{ font-size:.86rem; }
-/* thanh bên */
-.sidebar-brand{ font-size:.86rem; padding:8px 10px; }
-section[data-testid="stSidebar"] [role="radiogroup"] label{ padding:6px 9px !important; }
-section[data-testid="stSidebar"] [role="radiogroup"] label p{ font-size:.82rem; }
-section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p{ font-size:.66rem !important; }
-/* bảng TKB, sơ đồ */
-table.tkb{ font-size:.8rem; }
-table.tkb th, table.tkb td{ padding:5px 6px; }
-table.tkb thead th{ padding:8px 4px; font-size:.76rem; }
-table.tkb th.tkb-nhan, table.tkb thead th.tkb-goc{ width:78px; }
-.tkb-phu{ font-size:.72rem; } .tkb-gio{ font-size:.68rem; }
-.seat{ width:92px; min-height:44px; }
-[role="dialog"] h2{ font-size:1.15rem !important; }
-[data-testid="stCaptionContainer"]{ margin-bottom:0 !important; }
-[data-testid="stAlertContainer"]{ padding:.5rem .8rem !important; }
-[data-testid="stTextInputRootElement"], [data-testid="stTextAreaRootElement"]{ min-height:2.15rem; }
-[data-testid="stTextInputRootElement"] input{ padding:.3rem .6rem !important; font-size:.88rem; }
-.section-sub ul{ margin:0; padding-left:1.1rem; }
-.section-sub li{ margin:0 0 1px 0; font-size:.8rem; line-height:1.45; }
-.section-sub i{ color:var(--chinh-d); }
-/* bảng: viền nổi 3D */
-[data-testid="stDataFrame"], [data-testid="stDataEditor"]{ border:1px solid #CFE3F4; border-radius:12px !important;
-    box-shadow:0 1px 0 #fff inset, 0 2px 3px rgba(11,58,91,.06), 0 10px 22px -14px rgba(2,132,199,.45);
-    background:#fff; overflow:hidden; }
-[data-testid="stPopover"] button{ min-height:2.05rem; }
-.constraint-row{ padding:6px 10px; margin-bottom:4px; border-radius:10px; font-size:.82rem; }
-.stApp hr, [data-testid="stDivider"] hr{ margin:.5rem 0 !important; }
-/* =================== GIAO DIỆN 3.0 — kiểu Apple: kính mờ · SF / Inter · Sáng / Tối =================== */
-.stApp{
-  --g-bg: light-dark(#F5F5F7, #000000);
-  --g-card: light-dark(rgba(255,255,255,.72), rgba(28,28,30,.62));
-  --g-card-2: light-dark(rgba(255,255,255,.55), rgba(44,44,46,.55));
-  --g-solid: light-dark(#FFFFFF, #1C1C1E);
-  --g-line: light-dark(rgba(0,0,0,.08), rgba(255,255,255,.10));
-  --g-line-2: light-dark(rgba(0,0,0,.05), rgba(255,255,255,.06));
-  --g-text: light-dark(#1D1D1F, #F5F5F7);
-  --g-text-2: light-dark(#424245, #D1D1D6);
-  --g-muted: light-dark(#6E6E73, #98989D);
-  --g-accent: light-dark(#0071E3, #0A84FF);
-  --g-accent-50: light-dark(rgba(0,113,227,.10), rgba(10,132,255,.18));
-  --g-green: light-dark(#248A3D, #30D158); --g-green-50: light-dark(rgba(52,199,89,.14), rgba(48,209,88,.18));
-  --g-red: light-dark(#D70015, #FF453A);   --g-red-50: light-dark(rgba(255,59,48,.12), rgba(255,69,58,.18));
-  --g-orange: light-dark(#C93400, #FF9F0A); --g-orange-50: light-dark(rgba(255,149,0,.14), rgba(255,159,10,.18));
-  --g-fill: light-dark(rgba(118,118,128,.12), rgba(118,118,128,.24));
-  --g-shadow: light-dark(0 1px 1px rgba(0,0,0,.04), 0 1px 1px rgba(0,0,0,.4)),
-              light-dark(0 12px 32px -16px rgba(0,0,0,.18), 0 18px 40px -18px rgba(0,0,0,.8));
-  --g-blur: saturate(180%) blur(22px);
-  /* biến cũ -> theo chế độ sáng / tối */
-  --text: var(--g-text); --text-2: var(--g-text-2); --muted: var(--g-muted); --line: var(--g-line); --line-2: var(--g-line-2);
-  --card: var(--g-solid); --chinh: var(--g-accent); --chinh-d: var(--g-accent); --chinh-50: var(--g-accent-50);
-  --shadow: var(--g-shadow); --shadow-h: var(--g-shadow);
-  color: var(--g-text);
-  background:
-    radial-gradient(1100px 600px at 105% -10%, light-dark(rgba(0,113,227,.10), rgba(10,132,255,.16)), transparent 60%),
-    radial-gradient(900px 520px at -10% 110%, light-dark(rgba(175,82,222,.08), rgba(191,90,242,.14)), transparent 60%),
-    radial-gradient(700px 420px at 60% 120%, light-dark(rgba(52,199,89,.06), rgba(48,209,88,.08)), transparent 60%),
-    var(--g-bg) !important;
-  background-attachment: fixed !important;
-}
-html, body, .stApp, .stApp button, .stApp input, .stApp textarea, .stApp select{
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "Segoe UI", Roboto,
-               "Helvetica Neue", Arial, sans-serif !important;
-  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-.stApp h1, .stApp h2, .stApp h3, .stApp h4, .section-title h3, .app-hero h1{ letter-spacing: -.022em !important;
-  color: var(--g-text) !important; }
-.stApp b, .stApp strong{ font-weight: 650; color: var(--g-text); }
-.stMarkdown p, .stMarkdown li{ color: var(--g-text-2); }
-a{ color: var(--g-accent) !important; }
-
-/* băng tiêu đề: thẻ kính, chữ lớn đậm */
-.app-hero{ background: var(--g-card) !important; backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur);
-  border: 1px solid var(--g-line); box-shadow: var(--g-shadow) !important; border-radius: 18px !important; padding: 12px 18px !important; }
-.app-hero::before, .app-hero::after{ display: none; }
-.app-hero h1{ font-size: 1.22rem !important; font-weight: 700 !important; }
-.app-hero p{ color: var(--g-muted) !important; font-size: .8rem !important; }
-.app-hero b{ color: var(--g-text) !important; }
-.hero-chip{ background: var(--g-fill) !important; border: none !important; color: var(--g-text-2) !important;
-  font-weight: 600 !important; backdrop-filter: none; }
-.hero-chip:nth-child(1){ background: var(--g-accent) !important; color: #fff !important; }
-
-/* thẻ nội dung · nhóm · biểu mẫu · mở rộng: kính mờ */
-[class*="st-key-the_"]{ background: var(--g-card) !important; backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur);
-  border: 1px solid var(--g-line) !important; box-shadow: var(--g-shadow) !important; border-radius: 18px !important; }
-[class*="st-key-the_"]:hover{ transform: none; }
-[class*="st-key-nhom_"]{ background: var(--g-card-2) !important; border: 1px solid var(--g-line) !important;
-  border-left: 3px solid var(--g-accent) !important; border-radius: 14px !important; box-shadow: none !important; }
-[class*="st-key-nhom_dong"]{ border-left-color: var(--g-orange) !important; }
-.nhom-chip{ background: var(--g-accent-50) !important; color: var(--g-accent) !important; font-weight: 650; border-radius: 8px; }
-[class*="st-key-nhom_dong"] .nhom-chip, .nhom-chip.dong1, .nhom-chip.dong2, .nhom-chip.dong3{ background: var(--g-orange-50) !important;
-  color: var(--g-orange) !important; }
-.nhom-mo-ta{ color: var(--g-muted) !important; }
-[data-testid="stExpander"] details{ background: var(--g-card) !important; backdrop-filter: var(--g-blur);
-  border: 1px solid var(--g-line) !important; border-radius: 14px !important; }
-[data-testid="stExpander"] summary p{ color: var(--g-text) !important; font-weight: 600 !important; }
-[data-testid="stForm"]{ background: var(--g-card) !important; border-color: var(--g-line) !important; }
-.section-badge{ background: var(--g-accent) !important; color: #fff !important; box-shadow: none !important; border-radius: 8px !important;
-  font-weight: 700 !important; }
-.section-title h3{ font-weight: 700 !important; font-size: 1.02rem !important; }
-.section-sub{ color: var(--g-muted) !important; }
-.section-sub b{ color: var(--g-text) !important; }
-
-/* ô số liệu */
-.o-sl{ background: var(--g-card) !important; backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur);
-  border: 1px solid var(--g-line) !important; box-shadow: var(--g-shadow) !important; color: var(--g-text) !important; border-radius: 16px !important; }
-.o-sl:hover{ transform: translateY(-2px); }
-.o-sl .so{ color: var(--g-text) !important; font-size: 1.28rem !important; font-weight: 700 !important; letter-spacing: -.02em; }
-.o-sl .nhan{ color: var(--g-text-2) !important; font-weight: 600 !important; }
-.o-sl .phu{ color: var(--g-muted) !important; }
-.o-sl .bieu-tuong{ box-shadow: none !important; border-radius: 10px !important; }
-.o-sl.sky .bieu-tuong, .o-sl.navy .bieu-tuong{ background: var(--g-accent-50) !important; }
-.o-sl.mint .bieu-tuong{ background: var(--g-green-50) !important; }
-.o-sl.coral .bieu-tuong{ background: var(--g-red-50) !important; }
-.o-sl.yellow .bieu-tuong{ background: var(--g-orange-50) !important; }
-
-.o-so-lieu{ grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important; }
-/* thanh tiến độ các bước */
-.thanh-buoc .buoc{ background: var(--g-card) !important; backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur);
-  border: 1px solid var(--g-line) !important; box-shadow: var(--g-shadow) !important; border-radius: 14px !important; padding: 8px 12px !important; }
-.thanh-buoc .buoc .so{ background: var(--g-fill) !important; color: var(--g-muted) !important; font-weight: 700 !important;
-  width: 28px !important; height: 28px !important; flex: 0 0 28px !important; }
-.thanh-buoc .buoc.xong .so{ background: var(--g-green) !important; color: #fff !important; }
-.thanh-buoc .buoc.loi .so{ background: var(--g-red) !important; color: #fff !important; }
-.thanh-buoc .buoc.dang .so{ background: var(--g-accent) !important; color: #fff !important; }
-.thanh-buoc .buoc.loi{ border-color: var(--g-red-50) !important; }
-.thanh-buoc .buoc .ten{ color: var(--g-text) !important; font-weight: 650 !important; }
-.thanh-buoc .buoc .mo-ta{ color: var(--g-muted) !important; }
-.thanh-buoc .buoc .mo-ta b{ color: var(--g-red); }
-.thanh-buoc .noi{ background: var(--g-line) !important; }
-
-/* tab: dạng segmented control iOS */
-.stTabs [data-baseweb="tab-list"], .stTabs [role="tablist"]{ background: var(--g-fill) !important; border: none !important;
-  backdrop-filter: none !important; box-shadow: none !important; border-radius: 11px !important; padding: 3px !important; gap: 2px !important; }
-.stTabs [data-testid="stTab"]{ color: var(--g-text-2) !important; border-radius: 8px !important; font-weight: 600 !important; }
-.stTabs [data-testid="stTab"]:hover{ background: light-dark(rgba(255,255,255,.5), rgba(255,255,255,.06)) !important; color: var(--g-text) !important; }
-.stTabs [data-testid="stTab"][aria-selected="true"]{ background: light-dark(#FFFFFF, #636366) !important;
-  box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04) !important; }
-.stTabs [data-testid="stTab"][aria-selected="true"] p{ color: var(--g-text) !important; font-weight: 650 !important; }
-
-/* nút */
-.stButton>button, .stDownloadButton>button, .stFormSubmitButton>button{ background: var(--g-card) !important;
-  backdrop-filter: var(--g-blur); border: 1px solid var(--g-line) !important; color: var(--g-accent) !important;
-  box-shadow: none !important; border-radius: 12px !important; font-weight: 600 !important; }
-.stButton>button:hover, .stDownloadButton>button:hover, .stFormSubmitButton>button:hover{ background: var(--g-accent-50) !important;
-  border-color: var(--g-accent) !important; color: var(--g-accent) !important; transform: none !important; box-shadow: none !important; }
-.stButton>button[kind="primary"], .stDownloadButton>button[kind="primary"], .stFormSubmitButton>button[kind="primaryFormSubmit"]{
-  background: var(--g-accent) !important; color: #fff !important; border: none !important;
-  box-shadow: 0 6px 16px -8px light-dark(rgba(0,113,227,.7), rgba(10,132,255,.8)) !important; }
-.stButton>button[kind="primary"] p, .stDownloadButton>button[kind="primary"] p{ color: #fff !important; }
-.stButton>button[kind="primary"]:hover, .stDownloadButton>button[kind="primary"]:hover{ filter: brightness(1.08); color: #fff !important; }
-[class*="st-key-cc_"] button, [class*="st-key-mo_"] button{ background: var(--g-card) !important; border: 1px solid var(--g-line) !important;
-  box-shadow: none !important; }
-[class*="st-key-cc_"] button p, [class*="st-key-mo_"] button p{ color: var(--g-accent) !important; }
-[class*="st-key-cc_"] button[kind="primary"]{ background: var(--g-accent) !important; }
-[class*="st-key-cc_"] button[kind="primary"] p{ color: #fff !important; }
-
-/* chỉ số, bảng, thông báo */
-[data-testid="stMetric"]{ background: var(--g-card) !important; backdrop-filter: var(--g-blur); border: 1px solid var(--g-line) !important;
-  box-shadow: var(--g-shadow) !important; }
-[data-testid="stMetricValue"]{ color: var(--g-text) !important; font-weight: 700 !important; letter-spacing: -.02em; }
-[data-testid="stMetricLabel"] p{ color: var(--g-muted) !important; font-weight: 600 !important; }
-[data-testid="stDataFrame"], [data-testid="stDataEditor"]{ background: var(--g-solid) !important; border: 1px solid var(--g-line) !important;
-  box-shadow: none !important; border-radius: 12px !important; }
-[data-testid="stAlert"]{ border-radius: 12px !important; backdrop-filter: var(--g-blur); }
-[data-testid="stWidgetLabel"] p{ color: var(--g-text-2) !important; font-weight: 600 !important; }
-[data-testid="stCaptionContainer"] p{ color: var(--g-muted) !important; }
-[data-testid="stCaptionContainer"] p b, [data-testid="stCaptionContainer"] p strong{ color: var(--g-text) !important; }
-.constraint-row{ background: var(--g-card) !important; border-color: var(--g-line) !important; }
-.constraint-row b{ color: var(--g-text) !important; }
-.tt-chip{ background: var(--g-card) !important; border-color: var(--g-line) !important; color: var(--g-text-2) !important; }
-
-/* thanh bên: kính mờ, mục chọn = viên xanh Apple */
-section[data-testid="stSidebar"]{ background: light-dark(rgba(251,251,253,.78), rgba(14,14,16,.78)) !important;
-  backdrop-filter: var(--g-blur); -webkit-backdrop-filter: var(--g-blur); border-right: 1px solid var(--g-line) !important; box-shadow: none !important; }
-section[data-testid="stSidebar"] *{ color: var(--g-text); }
-.sidebar-brand{ background: var(--g-card) !important; border: 1px solid var(--g-line); box-shadow: none !important; color: var(--g-text) !important; }
-.sidebar-brand *{ color: var(--g-text) !important; }
-.sidebar-brand .phien-ban{ background: var(--g-accent-50) !important; color: var(--g-accent) !important; }
-section[data-testid="stSidebar"] [role="radiogroup"] label p{ color: var(--g-text-2) !important; font-weight: 500 !important; }
-section[data-testid="stSidebar"] [role="radiogroup"] label:hover{ background: var(--g-fill) !important; }
-section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked),
-section[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"]{ background: var(--g-accent) !important; box-shadow: none !important; }
-section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p,
-section[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"] p{ color: #fff !important; font-weight: 600 !important; }
-section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p{ color: var(--g-muted) !important; }
-section[data-testid="stSidebar"] [data-testid="stCaptionContainer"], section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] *{ color: var(--g-muted) !important; }
-section[data-testid="stSidebar"] button[kind="secondary"] *{ color: var(--g-accent) !important; }
-section[data-testid="stSidebar"] button[kind="primary"], section[data-testid="stSidebar"] button[kind="primary"] *{ color: #fff !important; }
-
-/* bảng thời khoá biểu & thời gian biểu */
-.tkb-khung, .tgb-mau table{ background: var(--g-solid) !important; border-color: var(--g-line) !important; box-shadow: var(--g-shadow) !important; }
-table.tkb th, table.tkb td{ border-color: var(--g-line-2) !important; color: var(--g-text); }
-table.tkb thead th, .tgb-mau th{ background: light-dark(#1D1D1F, #2C2C2E) !important; color: #fff !important; }
-table.tkb th.tkb-nhan{ background: var(--g-card-2) !important; color: var(--g-text) !important; }
-table.tkb tr.tkb-buoi td, .tgb-mau tr.buoi td{ background: var(--g-accent-50) !important; color: var(--g-accent) !important; }
-td.tkb-tiet{ background: light-dark(linear-gradient(180deg, rgba(0,113,227,.06), #fff), linear-gradient(180deg, rgba(10,132,255,.14), #1C1C1E)) !important;
-  box-shadow: inset 3px 0 0 var(--g-accent) !important; }
-.tkb-mon, .tgb-mau td:first-child, .tom-tat-ch b, .logo-chu b, .seat-sbd{ color: var(--g-text) !important; }
-.tkb-phu, .tgb-mau td, .logo-chu{ color: var(--g-text-2) !important; }
-.tgb-mau td{ border-color: var(--g-line-2) !important; }
-.tgb-mau tr.nghi td{ background: var(--g-card-2) !important; color: var(--g-muted) !important; }
-.tgb-mau tr.ra-choi td, .tgb-mau tr.ra-choi td:first-child{ background: var(--g-orange-50) !important; color: var(--g-orange) !important; }
-td.tkb-nghi{ background: var(--g-card-2) !important; }
-.tom-tat-ch > div, .st-key-cc_logo, .tgb-luu-y{ background: var(--g-card-2) !important; border-color: var(--g-line) !important; box-shadow: none !important; }
-.board-label{ background: light-dark(#1D1D1F, #2C2C2E) !important; }
-.seat.filled{ background: var(--g-accent-50) !important; border-color: var(--g-accent) !important; }
-.seat.empty{ background: var(--g-card-2) !important; border-color: var(--g-line) !important; }
-.app-footer{ color: var(--g-muted) !important; border-color: var(--g-line) !important; }
-[role="dialog"]{ background: var(--g-solid, #fff) !important; }
-[role="dialog"] h2{ color: var(--g-text, #1D1D1F) !important; }
-
-/* ô chọn nguồn danh sách phòng thi: lưới ma trận, mỗi ô nổi 3D, chữ nằm trong ô */
-.st-key-gd_nguon, .st-key-gd_nguon [data-testid="stButtonGroup"]{ width: 100% !important; }
-.st-key-gd_nguon [role="toolbar"]{ display: grid !important; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 14px !important; width: 100% !important; max-width: none !important; padding: 4px 2px 10px 2px; perspective: 900px; }
-.st-key-gd_nguon button{ height: auto !important; min-height: 104px; width: 100%; margin: 0 !important; padding: 12px 14px !important;
-  border-radius: 16px !important; text-align: left; position: relative; transform-style: preserve-3d;
-  background: light-dark(linear-gradient(160deg, #FFFFFF 0%, #F2F4F8 100%), linear-gradient(160deg, #2C2C2E 0%, #1C1C1E 100%)) !important;
-  border: 1px solid var(--g-line) !important;
-  box-shadow: inset 0 1px 0 light-dark(rgba(255,255,255,.95), rgba(255,255,255,.08)),
-              0 5px 0 light-dark(#D9DCE3, #0E0E10), 0 14px 22px -12px light-dark(rgba(0,0,0,.28), rgba(0,0,0,.9)) !important;
-  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease !important; }
-.st-key-gd_nguon button:hover{ transform: translateY(-3px) rotateX(5deg); border-color: var(--g-accent) !important;
-  box-shadow: inset 0 1px 0 light-dark(rgba(255,255,255,.95), rgba(255,255,255,.08)),
-              0 8px 0 light-dark(#CBD5E1, #0A0A0C), 0 20px 28px -14px light-dark(rgba(0,113,227,.45), rgba(10,132,255,.55)) !important; }
-.st-key-gd_nguon button:active{ transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255,255,255,.4),
-  0 1px 0 light-dark(#D9DCE3, #0E0E10), 0 4px 8px -6px rgba(0,0,0,.4) !important; }
-.st-key-gd_nguon button[aria-pressed="true"]{ border: 2px solid var(--g-accent) !important;
-  background: light-dark(linear-gradient(160deg, #EAF3FF 0%, #D6E8FF 100%), linear-gradient(160deg, #0B2A4A 0%, #0A1F36 100%)) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 5px 0 light-dark(#9CC3F5, #05213D),
-              0 16px 26px -12px light-dark(rgba(0,113,227,.55), rgba(10,132,255,.6)) !important; }
-.st-key-gd_nguon button[aria-pressed="true"]::after{ content: "✓"; position: absolute; top: 10px; right: 12px; width: 22px; height: 22px;
-  border-radius: 50%; background: var(--g-accent); color: #fff; font-size: .78rem; font-weight: 800;
-  display: flex; align-items: center; justify-content: center; }
-.st-key-gd_nguon button > div, .st-key-gd_nguon button > div > span{ display: flex !important; flex-direction: column !important;
-  align-items: flex-start !important; gap: 6px; width: 100%; }
-.st-key-gd_nguon [data-testid="stIconEmoji"]{ font-size: 1.55rem !important; line-height: 1; filter: drop-shadow(0 3px 3px rgba(0,0,0,.18)); }
-.st-key-gd_nguon button p{ white-space: normal !important; text-align: left; font-size: .74rem !important; line-height: 1.4;
-  color: var(--g-muted) !important; font-weight: 500 !important; margin: 0 !important; padding-right: 20px; }
-.st-key-gd_nguon button p strong{ display: block; font-size: .92rem; font-weight: 700; color: var(--g-text) !important;
-  letter-spacing: -.01em; margin-bottom: 2px; }
-.st-key-gd_nguon button[aria-pressed="true"] p strong{ color: var(--g-accent) !important; }
-</style>
-""", unsafe_allow_html=True)
+gv.nap_css()   # design system: giao_dien.py (token primitive → semantic → component + CSS duy nhất)
 
 CHAN_TRANG = ("Ứng dụng được phát triển bởi Chuyên viên Quản lý hệ thống - "
               "Trường TH, THCS và THPT Tân Phú.")
 
 
-def hien_hero(tieu_de: str, mo_ta: str = "", nhan: list[str] | None = None):
-    """Băng tiêu đề đầu trang (đổi theo từng module)."""
-    the_nhan = "".join(f'<span class="hero-chip">{html.escape(n)}</span>' for n in (nhan or []) if n)
-    st.markdown(
-        f'<div class="app-hero"><h1>{html.escape(tieu_de)}</h1>'
-        + (f'<p>{mo_ta}</p>' if mo_ta else "")
-        + (f'<div class="hero-chips">{the_nhan}</div>' if the_nhan else "")
-        + '</div>',
-        unsafe_allow_html=True,
-    )
+def hien_hero(tieu_de: str, mo_ta: str = "", nhan: list | None = None, duong: str = ""):
+    gv.topbar(duong, tieu_de, mo_ta, nhan)
 
 
 def hien_o_so_lieu(o_list: list[tuple]):
-    """Hàng ô số liệu nhiều màu (kiểu dashboard). Mỗi ô: (màu, biểu tượng, số, nhãn, dòng phụ);
-    màu: mint | coral | yellow | navy | sky | trang."""
-    o_html = "".join(
-        f'<div class="o-sl {mau}"><div class="bieu-tuong">{bt}</div>'
-        f'<div class="so">{html.escape(str(so))}</div><div class="nhan">{html.escape(nhan)}</div>'
-        + (f'<div class="phu">{html.escape(phu)}</div>' if phu else "") + "</div>"
-        for mau, bt, so, nhan, phu in o_list
-    )
-    st.markdown(f'<div class="o-so-lieu">{o_html}</div>', unsafe_allow_html=True)
+    gv.o_so_lieu(o_list)
 
 
 def _so_dong(df, cot: str) -> int:
@@ -1058,13 +363,10 @@ def hien_chan_trang():
     st.markdown(f'<div class="app-footer">🏫 {html.escape(CHAN_TRANG)}</div>', unsafe_allow_html=True)
 
 
-_DEM_KHUNG = [0]
 
 
 def the_khung():
-    """Khung (thẻ) có viền cho 1 mục nội dung — gắn key riêng để CSS tạo kiểu thẻ."""
-    _DEM_KHUNG[0] += 1
-    return st.container(border=True, key=f"the_{_DEM_KHUNG[0]}")
+    return gv.the_khung()
 
 
 COT_XOA = "🗑 Xoá"
@@ -1256,11 +558,7 @@ def dedupe_ids(raw_ids: list[str]) -> list[str]:
 
 
 def section_header(number: str, title: str, subtitle: str = ""):
-    sub_html = f'<div class="section-sub">{subtitle}</div>' if subtitle else ""
-    st.markdown(f"""
-    <div class="section-title"><div class="section-badge">{number}</div><h3>{title}</h3></div>
-    {sub_html}
-    """, unsafe_allow_html=True)
+    gv.tieu_de_muc(number, title, subtitle)
 
 
 def hien_chan_doan(tu_kiem_tra: bool = False):
@@ -3487,8 +2785,12 @@ teacher_to_dept = {
     for _, row in st.session_state.teachers.dropna(subset=["Tên giáo viên"]).iterrows()
 }
 
+NHOM_MODULE = {"📅 Xếp Thời Khoá Biểu": "THỜI KHOÁ BIỂU", "🔄 Phân Công Dạy Thay": "THỜI KHOÁ BIỂU",
+               "🪑 Xếp Phòng Thi": "THI CỬ", "🔐 Ghép điểm mã phách": "THI CỬ",
+               "☁️ Lưu trữ SharePoint": "HỆ THỐNG", "👥 Tài khoản & Công bố": "HỆ THỐNG", "👤 Lịch của tôi": "CÁ NHÂN"}
+
 # =======================================================================
-# SIDEBAR — thanh dọc chuyển giữa 3 module lớn
+# SIDEBAR — thanh dọc chuyển giữa các module (chia nhóm theo miền nghiệp vụ)
 # =======================================================================
 with st.sidebar:
     st.markdown(
@@ -3496,11 +2798,12 @@ with st.sidebar:
         f'<span class="phien-ban">v{phien_ban.PHIEN_BAN}</span></div>',
         unsafe_allow_html=True,
     )
-    MODULE_ADMIN = [
+    MODULE_ADMIN = [   # theo miền nghiệp vụ — xem docs/THIET_KE_HE_THONG.md
+        "🏠 Tổng quan",
         "📅 Xếp Thời Khoá Biểu",
+        "🔄 Phân Công Dạy Thay",
         "🪑 Xếp Phòng Thi",
         "🔐 Ghép điểm mã phách",
-        "🔄 Phân Công Dạy Thay",
         "☁️ Lưu trữ SharePoint",
         "👥 Tài khoản & Công bố",
         "👤 Lịch của tôi",
@@ -3519,6 +2822,7 @@ with st.sidebar:
         "CHỌN MODULE", ds_module, key="active_module", label_visibility="visible",
         format_func=lambda m: m if LA_ADMIN else TEN_MODULE_USER.get(m, m),
     )
+    gv.css_nhom_thanh_ben(ds_module, NHOM_MODULE)
     st.divider()
     # ---- trạng thái lưu: 1 dòng gọn ----
     if LA_ADMIN:
@@ -3626,6 +2930,7 @@ with st.sidebar:
             st.markdown(f"**{_pb}** — {_ngay}\n" + "\n".join(f"- {m}" for m in _muc))
 
 MO_TA_MODULE = {   # 1 câu ngắn dưới tiêu đề mỗi module
+    "🏠 Tổng quan": ("🏠 Tổng quan", "Trạng thái toàn hệ thống và việc cần làm — bấm 1 ô để đi thẳng tới việc đó."),
     "📅 Xếp Thời Khoá Biểu": ("📅 Xếp thời khoá biểu",
         "Nhập dữ liệu ở các tab ① ② ③ → tab <b>④ Xếp lịch & Kết quả</b> → xuất file, 📢 công bố."),
     "🪑 Xếp Phòng Thi": ("🪑 Xếp phòng thi & coi thi", "Thi tại lớp theo khối · môn lựa chọn · môn lựa chọn + thi tốt nghiệp khối 12."),
@@ -3654,7 +2959,9 @@ if LA_ADMIN and module == "📅 Xếp Thời Khoá Biểu":   # 4 bước gọn 
                   f"② {_n_lop} lớp · {_n_gv} GV",
                   f"③ {_so_dong(_ss.activities, 'Tên hoạt động')} phân công · {_tong_tiet} tiết",
                   f"④ {'✓ ' + str(len(_kq.lessons)) + ' tiết đã xếp' if _da_xep else 'chưa xếp'}"]
-hien_hero(_tieu_de_mod, _mo_ta_mod, _nhan_hero)
+if BAT_DANG_NHAP:
+    _nhan_hero.append((f"👤 {NGUOI_DUNG['ten']} · {TEN_VAI_TRO[NGUOI_DUNG['vai_tro']]}", "user"))
+hien_hero(_tieu_de_mod, _mo_ta_mod, _nhan_hero, duong=" › ".join(x for x in ("Tân Phú", NHOM_MODULE.get(module, "")) if x))
 
 # ---------------------------------------------------------------------
 # PHÂN HỆ XẾP PHÒNG THI TỐT NGHIỆP (khối 12) — tab trong module Xếp phòng thi
@@ -6268,6 +5575,21 @@ def _gd_luu_vao():
         ss.gd_luu_vao = v
 
 
+def _bam_bang(d: pd.DataFrame) -> str:
+    return hashlib.md5(d.to_json(default_handler=str).encode()).hexdigest()
+
+
+@st.cache_data(max_entries=4, show_spinner=False, ttl=3600, hash_funcs={pd.DataFrame: _bam_bang})
+def _gd_ghep_nho(mp, diem, ds, ghep_phong, dshs, gan_ma):
+    """Kết quả ghép được lưu tạm theo NỘI DUNG đầu vào: chuyển tab / lọc bảng không phải ghép lại."""
+    return gd.ghep(mp, diem, ds, ghep_phong, dshs, gan_ma)
+
+
+@st.cache_data(max_entries=4, show_spinner=False, ttl=3600, hash_funcs={pd.DataFrame: _bam_bang})
+def _gd_tu_kiem_tra_nho(kq, diem, mp):
+    return gd.tu_kiem_tra(kq, diem, mp)
+
+
 def module_ghep_diem():
     ss = st.session_state
     _gd_khoi_phuc()
@@ -6280,7 +5602,8 @@ def module_ghep_diem():
     n_loi = n_cb = 0
     if vao:
         ds, mp, diem, cb_d, dshs_g = vao
-        kq = gd.ghep(mp, diem, ds, ss.gd_ghep, dshs_g, ss.get("gd_gan_ma") or {})
+        with gv.dang_xu_ly("Đang ghép điểm…"):
+            kq = _gd_ghep_nho(mp, diem, ds, ss.gd_ghep, dshs_g, ss.get("gd_gan_ma") or {})
         kt = cb_d + ((ss.get("gd_th_cb") or []) if "th" in (ss.get("gd_nguon") or []) else []) \
             + ((ss.get("gd_in_cb") or []) if "in" in (ss.get("gd_nguon") or []) else []) + kq["kiem_tra"]
         kq["kiem_tra"] = sorted(dict.fromkeys(kt), key=lambda x: {gd.LOI: 0, gd.CANH_BAO: 1, gd.LUU_Y: 2}[x[0]])
@@ -6292,7 +5615,7 @@ def module_ghep_diem():
             ss.gd_bang_luu = {"hs": _bang, "ky": _ky, "so_loi": n_loi,
                               "thoi_gian": datetime.now(storage.GIO_VN).strftime("%d/%m/%Y %H:%M")}
         try:
-            tk = gd.tu_kiem_tra(kq, diem, mp)
+            tk = _gd_tu_kiem_tra_nho(kq, diem, mp)
         except Exception as e:  # noqa: BLE001
             st.warning(f"Không chạy được tự kiểm tra: {e}")
     with thanh.container():
@@ -6387,31 +5710,25 @@ def _gd_tab_kiem_tra(kq: dict, tk: dict | None, n_loi: int, n_cb: int, dshs_g):
         with the_khung():
             section_header("!", f"Lỗi & cảnh báo ({len(kt)})", "❌ phải sửa · ⚠️ đối chiếu · ℹ️ để biết.")
             if kt:
-                muc = st.pills("Lọc", [gd.LOI, gd.CANH_BAO, gd.LUU_Y], selection_mode="multi", key="gd_kt_loc",
-                               default=[x for x in (gd.LOI, gd.CANH_BAO) if any(m_ == x for m_, _ in kt)] or None)
-                x_ = [r for r in kt if not muc or r[0] in muc]
-                st.dataframe(pd.DataFrame(x_, columns=["Mức", "Nội dung"]), hide_index=True, width="stretch",
-                             height=min(35 * (len(x_) + 1) + 3, 360),
-                             column_config={"Mức": st.column_config.TextColumn(width="small")})
+                gv.bang_du_lieu(pd.DataFrame(kt, columns=["Mức", "Nội dung"]), "gd_kt_bang", loc=["Mức"], cao=360,
+                                tai="Loi_canh_bao_ghep_diem.xlsx",
+                                column_config={"Mức": st.column_config.TextColumn(width="small")})
             else:
-                st.success("Không có lỗi / cảnh báo.")
+                gv.trang_thai("ok", "Không có lỗi / cảnh báo", "Mọi phòng, mã phách, học sinh đều khớp.")
     th_ = kq.get("thieu")
     with st.expander(f"🕳️ Học sinh CÓ THI nhưng THIẾU ĐIỂM ({0 if th_ is None else len(th_)} lượt)",
                      expanded=bool(th_ is not None and len(th_))):
         if th_ is None or th_.empty:
-            st.success("✅ Mọi học sinh có tên trong danh sách phòng đều đã có điểm.")
+            gv.trang_thai("ok", "Mọi học sinh có tên trong danh sách phòng đều đã có điểm.")
         else:
             st.caption("Có tên trong danh sách phòng thi nhưng: ô điểm bỏ trống · ghi Vắng · điểm không hợp lệ · file điểm "
                        "chưa có cột mã phách — gửi giáo viên bộ môn / đối chiếu biên bản coi thi.")
-            t1_, t2_ = st.columns([1, 3], vertical_alignment="bottom")
-            ly_ = t1_.multiselect("Lọc lý do", sorted(th_["Lý do"].map(lambda x: x.split(":")[0]).unique()),
-                                  key="gd_thieu_ly")
             td = _tieu_de_mau()
-            t2_.download_button("📥 Tải danh sách thiếu điểm (tổng + mỗi lớp 1 sheet)",
-                                _luoi(gd.xuat_thieu_diem, kq, td[0], td[1]), "Hoc_sinh_thieu_diem.xlsx", xlsx,
-                                key="gd_tai_thieu", width="stretch", on_click="ignore")
-            x_ = th_[th_["Lý do"].map(lambda x: x.split(":")[0]).isin(ly_)] if ly_ else th_
-            st.dataframe(x_, hide_index=True, width="stretch", height=min(35 * (len(x_) + 1) + 3, 420))
+            st.download_button("📥 Tải danh sách thiếu điểm (tổng + mỗi lớp 1 sheet)",
+                               _luoi(gd.xuat_thieu_diem, kq, td[0], td[1]), "Hoc_sinh_thieu_diem.xlsx", xlsx,
+                               key="gd_tai_thieu", on_click="ignore")
+            gv.bang_du_lieu(th_.assign(**{"Loại": th_["Lý do"].map(lambda x: str(x).split(":")[0])}), "gd_thieu_bang",
+                            loc=[c for c in ("Loại", "Môn", "Lớp") if c in th_.columns or c == "Loại"], cao=420)
     if not tk:
         return
     with the_khung():
@@ -6460,12 +5777,13 @@ def _gd_tab_kiem_tra(kq: dict, tk: dict | None, n_loi: int, n_cb: int, dshs_g):
         with tb4:
             bt = tk["bat_thuong"]
             if bt.empty:
-                st.success("✅ Không có điểm bất hợp lý.")
+                gv.trang_thai("ok", "Không có điểm bất hợp lý.")
             else:
-                muc = st.multiselect("Mức", ["❌", "⚠️", "ℹ️"], default=["❌", "⚠️"], key="gd_kt_muc")
-                st.dataframe(bt[bt["Mức"].isin(muc)] if muc else bt, hide_index=True, width="stretch", height=360)
+                gv.bang_du_lieu(bt, "gd_bt_bang", loc=[c for c in ("Mức", "Môn") if c in bt.columns], cao=360,
+                                tai="Diem_bat_thuong.xlsx")
         with tb5:
-            st.dataframe(kq["doi_soat"], hide_index=True, width="stretch")
+            gv.bang_du_lieu(kq["doi_soat"], "gd_ds_bang", loc=[c for c in ("Khối", "Môn", "Trạng thái")
+                                                              if c in kq["doi_soat"].columns], cao=420)
 
 
 def _gd_tab_xuat(kq: dict, mp: pd.DataFrame, diem: dict, n_loi: int, dshs_g):
@@ -6504,15 +5822,12 @@ def _gd_tab_xuat(kq: dict, mp: pd.DataFrame, diem: dict, n_loi: int, dshs_g):
                     f"Diem_{slug_}_toan_truong.xlsx", xlsx, key=f"gd_mon_{slug_}", width="stretch",
                     disabled=not cho_tai, on_click="ignore", help=f"Tải file môn {m_} ({n_} bài)")
     with the_khung():
-        section_header("3", "Xem điểm", "Lọc theo lớp.")
-        lop = sorted(hs["Lớp"].unique(), key=gd._khoa_lop)
-        chon = st.selectbox("Lớp", ["Tất cả"] + lop, key="gd_lop")
-        xem = (hs if chon == "Tất cả" else hs[hs["Lớp"] == chon]).reset_index(drop=True).drop(
-            columns=["_nghi"], errors="ignore").copy()
+        section_header("3", "Xem điểm", "Tìm theo tên / mã / SBD · lọc theo lớp.")
+        xem = hs.reset_index(drop=True).drop(columns=["_nghi"], errors="ignore").copy()
         for m_ in mon:
             xem[m_] = xem[m_].map(lambda v: "" if v is None or (isinstance(v, float) and pd.isna(v))
                                   else f"{v:g}" if isinstance(v, float) else str(v))
-        st.dataframe(xem, hide_index=True, width="stretch", height=min(35 * (len(xem) + 1) + 3, 560))
+        gv.bang_du_lieu(xem, "gd_xem_bang", loc=["Lớp"], cao=560)
     with st.expander("🗂️ Lưu bộ 3 file chuẩn (để lưu trữ / chỉnh rồi dùng lại)", expanded=False):
         st.caption("Chuyển dữ liệu đang tải (file tổng hợp, mã phách Word, file điểm cũ…) sang 3 mẫu chuẩn. Dòng tô đỏ ở file "
                    "① là phòng chưa khớp file điểm.")
@@ -6624,14 +5939,87 @@ def _gd_tab_vnedu(kq: dict | None, n_loi: int, dshs_g=None):
         loc = st.segmented_control("Xem", ["Cần xem (⚠️ ❌)", "Tất cả"], default="Cần xem (⚠️ ❌)", key="ck_loc")
         xem = bc if loc == "Tất cả" else bc[bc["Kết quả"].str.startswith(("⚠️", "❌"))]
         if xem.empty:
-            st.success("✅ Mọi học sinh trong file vnEdu đều đã có điểm CK.")
+            gv.trang_thai("ok", "Mọi học sinh trong file vnEdu đều đã có điểm CK.",
+                          f"{n_kt} em không thi môn lựa chọn được để trống." if n_kt else "")
         else:
-            st.dataframe(xem, hide_index=True, width="stretch", height=min(35 * (len(xem) + 1) + 3, 520))
+            gv.bang_du_lieu(xem.assign(**{"Loại": xem["Kết quả"].map(lambda x: str(x).split(" — ")[0])}), "ck_bc_bang",
+                            loc=["Loại", "Lớp"], cao=520)
         st.download_button("📥 Tải báo cáo điền điểm (Excel)", _luoi(excel_nhieu_sheet, {"Bao cao": bc}),
                            "Bao_cao_dien_diem_CK.xlsx", xlsx, key="ck_tai_bc", on_click="ignore")
 
 
-if module == "📅 Xếp Thời Khoá Biểu":
+def _den_module(m: str):
+    st.session_state.active_module = m
+
+
+def module_tong_quan():
+    """🏠 Tổng quan — trạng thái từng miền nghiệp vụ + việc cần làm + lối tắt 1 chạm (chỉ đọc, không đổi dữ liệu)."""
+    ss = st.session_state
+    kq = ss.get("result")
+    da_xep = kq is not None and kq.status not in ("INFEASIBLE", "ERROR")
+    n_lop, n_gv = _so_dong(ss.classes, "Tên lớp"), _so_dong(ss.teachers, "Tên giáo viên")
+    n_pc = _so_dong(ss.activities, "Tên hoạt động")
+    tiet = int(pd.to_numeric(ss.activities.get("Số tiết/tuần"), errors="coerce").fillna(0).sum())
+    tl, lc, tv = ss.get("tl_kq"), ss.get("lcl_kq"), ss.get("tv_kq") or {}
+    n_phong = (tl["phong"]["Phòng"].nunique() if isinstance(tl, dict) and isinstance(tl.get("phong"), pd.DataFrame)
+               and "Phòng" in tl["phong"].columns else 0) \
+        + (lc["phong"]["Phòng"].nunique() if isinstance(lc, dict) and isinstance(lc.get("phong"), pd.DataFrame)
+           and "Phòng" in lc["phong"].columns else 0)
+    chot = ss.get("ds_da_in") if isinstance(ss.get("ds_da_in"), dict) else None
+    bd = ss.get("gd_bang_luu") if isinstance((ss.get("gd_bang_luu") or {}).get("hs"), pd.DataFrame) else None
+    cb = _kho_cong_bo()["goi"]
+    n_dt = sum(len(v) for v in (ss.get("substitutions") or {}).values() if isinstance(v, dict))
+    hien_o_so_lieu([
+        ("sky", "🏫", f"{n_lop} · {n_gv}", "Lớp · giáo viên", f"{n_pc} phân công · {tiet} tiết/tuần"),
+        ("mint" if da_xep else "yellow", "📅", f"{len(kq.lessons)} tiết" if da_xep else "Chưa xếp",
+         "Thời khoá biểu", "đã xếp" if da_xep else "vào ⑤ Xếp lịch"),
+        ("sky", "🪑", n_phong, "Phòng thi đã xếp", f"📌 chốt {chot.get('thoi_gian', '')}" if chot else "chưa chốt bản in"),
+        ("coral" if bd is not None and bd.get("so_loi") else "mint" if bd is not None else "trang", "🔐",
+         len(bd["hs"]) if bd is not None else "—", "Học sinh đã ghép điểm",
+         (f"{bd.get('so_loi', 0)} lỗi · {bd.get('thoi_gian', '')}" if bd is not None else "chưa ghép")),
+        ("navy", "🔄", n_dt, "Lượt dạy thay", "đã phân công"),
+        ("mint" if cb else "trang", "📢", "Đã công bố" if cb else "Chưa", "Bản cho giáo viên",
+         str(cb.get("thoi_gian_luu", "")).replace("T", " ")[:16] if cb else "👥 Tài khoản & Công bố"),
+    ])
+    viec = []
+    if not n_pc:
+        viec.append(("📅 Xếp Thời Khoá Biểu", "📋 **Nhập phân công giảng dạy** tab ③ Môn học & phân công"))
+    elif not da_xep:
+        viec.append(("📅 Xếp Thời Khoá Biểu", "⚡ **Xếp thời khoá biểu** tab ⑤ Xếp lịch & Kết quả"))
+    if da_xep and not cb:
+        viec.append(("👥 Tài khoản & Công bố", "📢 **Công bố cho giáo viên** để giáo viên xem được lịch"))
+    if n_phong and not chot:
+        viec.append(("🪑 Xếp Phòng Thi", "📌 **Chốt danh sách đã in** tab 📋 Tổng hợp SBD & phòng"))
+    if bd is not None and bd.get("so_loi"):
+        viec.append(("🔐 Ghép điểm mã phách", f"❌ **Sửa {bd['so_loi']} lỗi ghép điểm** tab ② Kiểm tra"))
+    if not _ds_ket_noi_luu_tru():
+        viec.append(("☁️ Lưu trữ SharePoint", "☁️ **Nối SharePoint** để dữ liệu không mất khi app khởi động lại"))
+    c1, c2 = st.columns([1, 1.6])
+    with c1:
+        with the_khung():
+            section_header("!", "Việc cần làm", "App tự gợi ý từ dữ liệu hiện có — bấm để đi tới.")
+            if not viec:
+                gv.trang_thai("ok", "Không có việc tồn đọng", "Mọi module đều ở trạng thái ổn.")
+            for j, (m, chu) in enumerate(viec):
+                st.button(chu, key=f"tq_viec_{j}", width="stretch", on_click=_den_module, args=(m,))
+    with c2:
+        with the_khung():
+            section_header("⌘", "Đi nhanh", "Các nghiệp vụ thường làm — 1 chạm.")
+            o = [("📅 Xếp Thời Khoá Biểu", "📅 **Thời khoá biểu** cấu hình · phân công · xếp lịch · xuất"),
+                 ("🔄 Phân Công Dạy Thay", "🔄 **Dạy thay** chọn ngày + GV nghỉ → gợi ý người dạy"),
+                 ("🪑 Xếp Phòng Thi", "🪑 **Xếp phòng thi** lịch · phòng · SBD · in danh sách"),
+                 ("🔐 Ghép điểm mã phách", "🔐 **Ghép điểm** mã phách → lớp → vnEdu"),
+                 ("☁️ Lưu trữ SharePoint", "☁️ **Lưu trữ** sao lưu · SharePoint"),
+                 ("👥 Tài khoản & Công bố", "👥 **Tài khoản & công bố** phân quyền · Teams")]
+            cot = st.columns(3)
+            for j, (m, chu) in enumerate(o):
+                cot[j % 3].button(chu, key=f"loi_tat_{j}", width="stretch", on_click=_den_module, args=(m,))
+
+
+if module == "🏠 Tổng quan":
+    module_tong_quan()
+
+elif module == "📅 Xếp Thời Khoá Biểu":
     generate = regenerate = kiem_tra = False
     if LA_ADMIN:
         tab_cfg, tab_data, tab_activities, tab_uu_tien, tab_constraints = st.tabs([
