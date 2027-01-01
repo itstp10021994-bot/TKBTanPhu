@@ -9,6 +9,7 @@ Bản đang chạy: https://tkbtanphu.streamlit.app/ · lịch sử phiên bản
 
 | Module | Việc chính |
 |---|---|
+| 🏠 **Tổng quan** | (quản trị) chỉ số toàn hệ thống, việc cần làm tự gợi ý, đi nhanh 1 chạm. |
 | 📅 **Xếp Thời Khoá Biểu** | ① Cấu hình chung (ngày học, tiết, thời gian biểu từng khối) → ② Tổ / GV / Lớp / Phòng → ③ Môn học & phân công → ④ Ưu tiên GV → ⑤ Xếp lịch & kết quả (PDF / Excel, xếp phương án khác, 📢 công bố). |
 | 🪑 **Xếp Phòng Thi** | Lịch kiểm tra · thi tại lớp theo khối · Toán – Văn thi chung khối · môn lựa chọn khối 10–12 · 📋 tổng hợp SBD & phòng (📌 chốt danh sách đã in, ① DS phòng thi chuẩn) · thi thử tốt nghiệp khối 12. |
 | 🔐 **Ghép điểm mã phách** | ① Dữ liệu vào (danh sách phòng đã in, DSHS vnEdu, mã phách, file điểm) → ② Kiểm tra (9 hạng mục tự kiểm tra, lỗi / cảnh báo, gán mã trùng tên, dashboard) → ③ Xuất điểm (theo lớp, theo môn toàn trường) → ④ Đưa điểm lên vnEdu (điền cột ĐĐGck của file sổ điểm vnEdu, giữ nguyên điểm đang có). |
@@ -25,7 +26,8 @@ Giao diện kiểu Apple (kính mờ). **Nền sáng / tối:** ⋮ (góc phải
 ## Cấu trúc mã nguồn
 
 ```
-app.py           giao diện Streamlit (mọi module, CSS)
+app.py           điều hướng + màn hình từng module
+giao_dien.py     LỚP GIAO DIỆN: design tokens, CSS, component dùng lại (topbar, thẻ, KPI, bảng dữ liệu, trạng thái)
 models.py        kiểu dữ liệu (pydantic) cho bộ xếp TKB
 scheduler.py     bộ giải CP-SAT — nơi encode các ràng buộc TKB
 chan_doan.py     chẩn đoán khi không xếp được TKB
@@ -40,6 +42,7 @@ vnedu_ck.py      điền điểm cuối kì vào file sổ điểm vnEdu
 storage.py       lưu nháp, sao lưu / khôi phục, SharePoint
 auth.py · teams.py · phien_ban.py
 assets/          font tiếng Việt cho PDF, logo
+docs/THIET_KE_HE_THONG.md   phân tích nghiệp vụ, user flow, kiến trúc, design system, kiểm thử
 ```
 
 ## Chạy trên máy

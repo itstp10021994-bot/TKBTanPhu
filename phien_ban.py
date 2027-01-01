@@ -1,10 +1,11 @@
 """Phiên bản ứng dụng — TĂNG mỗi lần cập nhật (x.y.z: x đổi lớn, y thêm tính năng, z sửa lỗi)
 và ghi 1 dòng vào LICH_SU (mới nhất ở đầu). Hiện ở cuối thanh bên + mục "Có gì mới"."""
 
-PHIEN_BAN = "3.2.1"
-NGAY_PHAT_HANH = "29/12/2026"
+PHIEN_BAN = "4.0.0"
+NGAY_PHAT_HANH = "01/01/2027"
 
 LICH_SU = [
+    ("4.0.0", "01/01/2027", ["🎨 Design system mới (giao_dien.py): Modern Enterprise · Apple Minimalist · Light Glassmorphism — token 3 lớp (primitive → semantic → component), 1 bộ CSS duy nhất thay 4 lớp chồng nhau, nền sáng / tối.", "🧭 Thanh bên chia nhóm THỜI KHOÁ BIỂU · THI CỬ · HỆ THỐNG · CÁ NHÂN; topbar có đường dẫn nhóm › module, chip trạng thái, người dùng.", "🏠 Trang Tổng quan (quản trị): 6 chỉ số toàn hệ thống (lớp · GV · TKB · phòng thi · ghép điểm · dạy thay · công bố), Việc cần làm tự gợi ý, Đi nhanh 1 chạm tới từng nghiệp vụ.", "🔎 Bảng dữ liệu chuẩn: tìm nhanh trên mọi cột + lọc theo cột + đếm dòng + tải Excel (ghép điểm: xem điểm, lỗi & cảnh báo, thiếu điểm, điểm bất thường, đối soát, báo cáo vnEdu). Trạng thái Empty / Error / Success thống nhất; Loading khi ghép điểm.", "⚡ Ghép điểm lưu tạm kết quả theo nội dung đầu vào — chuyển tab, lọc bảng không phải ghép lại.", "📄 Tài liệu phân tích & thiết kế: docs/THIET_KE_HE_THONG.md. Không đổi nghiệp vụ."]),
     ("3.2.1", "30/12/2026", ["🔐 Ghép điểm → ④ Đưa điểm lên vnEdu: có bảng 👥 Chọn mã vnEdu cho học sinh TRÙNG TÊN ngay đầu tab (cùng dữ liệu với tab ②) — báo còn bao nhiêu em chưa chọn; chọn xong điểm điền đúng từng em theo mã. Chưa chọn thì 2 em trùng tên để trống, không điền bừa; không cho 1 mã gán 2 em.", "Đối chiếu theo tên (khi file vnEdu thiếu mã) không lấy nhầm em trùng tên đã có mã khác."]),
     ("3.2.0", "30/12/2026", ["🔐 Ghép điểm LƯU LẠI toàn bộ dữ liệu đầu vào (danh sách phòng đã in, DSHS, mã phách, file điểm, ghép phòng, mã gán cho học sinh trùng tên) cùng bản nháp trên máy chủ / SharePoint → mở app hôm sau là có ngay kết quả ghép, không phải tải lại file.", "④ Đưa điểm lên vnEdu TỰ LẤY điểm đã ghép trong app (không cần chọn / tải bảng điểm) — chỉ cần tải file sổ điểm vnEdu; tải file bảng điểm khác chuyển vào mục không bắt buộc."]),
     ("3.1.1", "30/12/2026", ["🔐 Ghép điểm → ④ Đưa điểm lên vnEdu: ô ② File sổ điểm vnEdu LUÔN hiện; tải nhầm file sổ điểm vnEdu vào ô bảng điểm → app báo rõ tải nhầm ô (trước báo 'Không thấy bảng điểm').", "Bảng điểm đã ghép được LƯU cùng dữ liệu (máy chủ / SharePoint) → hôm sau vào tab ④ chọn 📌 Bảng điểm đã ghép lần trước, không phải ghép lại.", "Môn lựa chọn (VD GDKT&PL khối 12): em không học môn đó báo ℹ️ Không thi môn này (để trống), không còn báo ⚠️ 'không có điểm thi'; chỉ em CÓ thi mà thiếu điểm mới báo ⚠️."]),
