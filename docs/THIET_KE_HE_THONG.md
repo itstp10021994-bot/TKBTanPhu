@@ -130,7 +130,25 @@ Quy tắc: tìm trong 15 dòng đầu mỗi sheet 1 dòng có đủ cột bắt 
 cho phép ghi thêm sau tên cột, VD "Lớp 2026-2027"). Sai → không nhập, báo sheet · dòng · cột thiếu. File cũ → 🔁 chuyển
 sang mẫu chuẩn (đã kiểm: mã phách HK1 29 phòng, 5.436 ô điểm đọc lại giống hệt).
 
-## 10. Kiểm thử
+## 10. Đợt thi (v4.3)
+
+**User flow:** 🗂️ Đợt thi → ➕ Tạo đợt (loại · năm học · trống / chép) → 🪑 xếp phòng · in · 📌 chốt → 🔐 ghép điểm →
+💾 Lưu đợt (thanh đợt ở đầu 2 module, 1 chạm) → 🔒 Khoá khi xong. Sau này: Lịch sử đợt → bấm đợt → 📂 Mở đợt này.
+
+| Thuộc đợt | Không thuộc đợt |
+|---|---|
+| bảng HS dự thi · HS thi TN · HS thi tại lớp · phòng thi · môn thi · giám thị · lịch kiểm tra · lịch môn phụ | TKB, GV, lớp, phân công, phòng của trường |
+| cài đặt exam_* · tn_* · tl_* · lkl_* · lcl_* · tv_* | tài khoản, công bố |
+| kết quả xếp phòng, 📌 chốt in, gd_luu_vao (đầu vào ghép + mã gán), gd_bang_luu (bảng điểm) | |
+
+**Quy tắc:**
+- Mở / tạo đợt khác → **tự lưu** đợt đang làm (trừ đợt 🔒), rồi mới nạp; tên đợt không trùng.
+- 🔒 Đợt khoá: không ghi đè; thay đổi trên màn hình không vào đợt (có cảnh báo).
+- Đổi đợt → tăng "vòng nạp" → mọi ô tải file đổi khoá (file đợt trước không ghi đè dữ liệu đợt vừa mở).
+- So "có thay đổi chưa lưu" bằng vân tay nội dung (bỏ mã nội bộ, chuẩn hoá kiểu số).
+- Kho `dot_thi` (máy chủ + SharePoint DotThi_TKB) chỉ ghi khi Lưu / Tạo / Mở / Khoá / Xoá — bản nháp tự động vẫn nhẹ.
+
+## 11. Kiểm thử
 
 - Hồi quy nghiệp vụ (dữ liệu HK1 thật): 5.448/5.448 ô điểm khớp; 4 lỗi dữ liệu thật giữ nguyên; điền CK vnEdu đúng
   từng em (kể cả trùng tên); khôi phục dữ liệu qua phiên; xếp TKB mẫu OPTIMAL.
