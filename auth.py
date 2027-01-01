@@ -55,8 +55,8 @@ TEN_VAI_TRO = {"admin": "Quản trị (admin)", "tkb": "Quản lý TKB & dạy t
                "user": "Giáo viên (xem lịch)"}
 VAI_TRO_BIEN_TAP = ("admin", "tkb", "thi")   # được nhập liệu / chỉnh sửa trong các module của mình
 MODULE_THEO_VAI_TRO = {
-    "tkb": ["📅 Xếp Thời Khoá Biểu", "🔄 Phân Công Dạy Thay", "👤 Lịch của tôi"],
-    "thi": ["🪑 Xếp Phòng Thi", "🔐 Ghép điểm mã phách", "👤 Lịch của tôi"],
+    "tkb": ["📅 Xếp Thời Khoá Biểu", "🔄 Phân Công Dạy Thay", "📄 Mẫu file nhập liệu", "👤 Lịch của tôi"],
+    "thi": ["🪑 Xếp Phòng Thi", "🔐 Ghép điểm mã phách", "📄 Mẫu file nhập liệu", "👤 Lịch của tôi"],
 }
 _TEN_DN_HOP_LE = __import__("re").compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 
