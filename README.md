@@ -39,6 +39,7 @@ exam_lich.py     lịch kiểm tra
 exam_tn.py       thi thử tốt nghiệp, Toán – Văn thi chung khối, in danh sách phòng
 ghep_diem.py     ghép điểm theo mã phách, tự kiểm tra, xuất bảng điểm
 vnedu_ck.py      điền điểm cuối kì vào file sổ điểm vnEdu
+mau_file.py      bộ mẫu file nhập liệu M01–M08 + kiểm tra đúng mẫu + chuyển file cũ
 storage.py       lưu nháp, sao lưu / khôi phục, SharePoint
 auth.py · teams.py · phien_ban.py
 assets/          font tiếng Việt cho PDF, logo

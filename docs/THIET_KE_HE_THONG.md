@@ -108,7 +108,29 @@ loading (spinner). Thông báo: Empty (xám, gợi ý bước tiếp) · Error (
 **Bảng nhập liệu** (TKB, phân công, phòng, tài khoản) **giữ nguyên** `data_editor`: lọc trên bảng đang sửa dễ làm lệch / mất
 dòng khi lưu — quyết định có chủ đích để không mất dữ liệu.
 
-## 9. Kiểm thử
+## 9. Chuẩn hoá file nhập (v4.2)
+
+Mọi ô tải file đi qua `mau_file.py` (1 nguồn): **chỉ file đúng mẫu mới được nhập**.
+
+| Mã | File | Cột bắt buộc | Nhóm |
+|---|---|---|---|
+| M01 | Phòng của trường | Tên phòng | mẫu app |
+| M02 | DSHS toàn trường + nhóm môn | Lớp · Họ và tên | mẫu app |
+| M03 | Nhóm môn & thi TN khối 12 | Lớp · Họ và tên · Môn lựa chọn | mẫu app |
+| M04 | Phòng thi tốt nghiệp | Tên phòng · Sức chứa | mẫu app |
+| M05 | DS học sinh (thi tại lớp) | Họ và tên · Lớp | mẫu app |
+| M06 | ① DS phòng thi | Phòng · STT · Họ và tên · Lớp | mẫu app |
+| M07 | ② Mã phách | Khối · Phòng + ≥ 1 cột môn | mẫu app |
+| M08 | ③ Điểm theo mã phách | STT (+ hàng mã phách) | mẫu app |
+| V01 / V02 | DSHS / sổ điểm xuất từ vnEdu | cấu trúc vnEdu | vnEdu |
+| A01 / A02 / A03 / L01 | DS phòng đã in · tổng hợp SBD · bảng điểm · lịch kiểm tra | cấu trúc app xuất | app |
+| Bảng TKB | Tổ · GV · Lớp · Phòng · phân công… | đủ các cột như bảng hiện tại | mẫu = 📥 Xuất Excel |
+
+Quy tắc: tìm trong 15 dòng đầu mỗi sheet 1 dòng có đủ cột bắt buộc (không phân biệt hoa thường / xuống dòng;
+cho phép ghi thêm sau tên cột, VD "Lớp 2026-2027"). Sai → không nhập, báo sheet · dòng · cột thiếu. File cũ → 🔁 chuyển
+sang mẫu chuẩn (đã kiểm: mã phách HK1 29 phòng, 5.436 ô điểm đọc lại giống hệt).
+
+## 10. Kiểm thử
 
 - Hồi quy nghiệp vụ (dữ liệu HK1 thật): 5.448/5.448 ô điểm khớp; 4 lỗi dữ liệu thật giữ nguyên; điền CK vnEdu đúng
   từng em (kể cả trùng tên); khôi phục dữ liệu qua phiên; xếp TKB mẫu OPTIMAL.

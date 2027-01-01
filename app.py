@@ -34,7 +34,7 @@ import sys
 # Streamlit Cloud cập nhật code mới nhưng có thể giữ module cũ trong bộ nhớ (app.py mới gọi hàm
 # chưa có trong module cũ -> AttributeError). Nạp lại module nội bộ khi file nguồn đã đổi.
 _MODULE_NOI_BO = ("storage", "phien_ban", "auth", "teams", "scheduler", "exports", "phan_cong", "chan_doan",
-                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "ghep_diem", "vnedu_ck", "giao_dien")
+                  "exam_rooms", "exam_tn", "exam_lop", "exam_lich", "ghep_diem", "vnedu_ck", "giao_dien", "mau_file")
 for _ten in _MODULE_NOI_BO:
     _m = sys.modules.get(_ten)
     try:
@@ -62,6 +62,7 @@ import exam_lop as el
 import ghep_diem as gd
 import vnedu_ck
 import giao_dien as gv
+import mau_file as mf
 import exam_lich as lk
 import storage
 import teams
@@ -168,14 +169,10 @@ def khung_ds_phong_truong(boc: bool = True):
                       else "🏫 Danh sách phòng của trường — chưa có (upload để tick chọn phòng ở mọi tab)", expanded=not n)
           if boc else contextlib.nullcontext()):
         c1, c2 = st.columns([1, 2], vertical_alignment="bottom")
-        c1.download_button("📄 Tải file mẫu", _luoi(df_to_excel_bytes, pd.DataFrame(
-            {"Tên phòng": ["101", "102", "103", "201"], "Lớp đang học": ["10A1", "10A2", "6.1, 10A3", ""]}),
-            "Danh_sach_phong"),
-            "mau_danh_sach_phong_truong.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            width="stretch", key="dl_mau_phong_truong", on_click="ignore")
-        up = c2.file_uploader("Upload danh sách phòng (.xlsx / .xls / .csv) — cột Tên phòng, Lớp đang học",
+        _nut_mau("M01", "dl_mau_phong_truong", c1, "📄 Tải mẫu M01")
+        up = c2.file_uploader("Tải file mẫu M01 (.xlsx / .xls / .csv) — cột Tên phòng, Lớp đang học",
                               type=["xlsx", "xls", "csv"], key="up_phong_truong")
-        if up is not None and ss.get("_phong_truong_da") != f"{up.name}:{up.size}":
+        if up is not None and ss.get("_phong_truong_da") != f"{up.name}:{up.size}" and _dung_mau("M01", up):
             try:
                 ss.ds_phong_truong = _doc_file_bang(up, el.doc_ds_phong_truong)
                 ss["_phong_truong_da"] = f"{up.name}:{up.size}"
@@ -919,13 +916,22 @@ def excel_io_row(state_key: str, label: str, transform=None, sau_nhap=None, cot=
 
     @st.dialog(f"📤 Nhập từ Excel — {ten_bang}", width="medium")
     def _dlg_nhap():
-        st.markdown("- Chọn file **.xlsx** có cùng các cột như bảng (tải mẫu bằng nút 📥 Xuất Excel).\n"
+        st.markdown("- Chỉ nhận file **.xlsx** có **đủ các cột như bảng** ở dòng 1 (tải mẫu bằng nút 📥 Xuất Excel).\n"
                     "- *Toàn bộ bảng hiện tại sẽ được thay bằng nội dung file.*")
         uploaded = st.file_uploader("Chọn file Excel", type=["xlsx"], key=f"up_{state_key}",
                                     label_visibility="collapsed")
         if uploaded is not None:
             marker = f"{uploaded.name}:{uploaded.size}"
             if st.session_state.get(f"_imported_{state_key}") != marker:
+                can = [c for c in df_now.columns if c != COT_XOA and not str(c).startswith("_")]
+                thieu = [c for c in can if c not in [str(x).strip() for x in gd.doc_excel(uploaded, nrows=0).columns]]
+                if thieu:
+                    st.error(f"❌ **{uploaded.name}** không đúng mẫu bảng '{ten_bang}' — dòng 1 thiếu cột: "
+                             + ", ".join(thieu) + ". → Bấm **📄 Mẫu trống** / **📥 Xuất Excel** để lấy đúng mẫu.")
+                    st.download_button("📄 Mẫu trống (chỉ dòng tiêu đề)",
+                                       _luoi(df_to_excel_bytes, pd.DataFrame(columns=can), label),
+                                       f"Mau_{state_key}.xlsx", key=f"mau_trong_{state_key}", on_click="ignore")
+                    return
                 try:
                     new_df = lam_sach_bang_nhap(gd.doc_excel(uploaded))
                     if transform is not None:
@@ -2787,7 +2793,7 @@ teacher_to_dept = {
 
 NHOM_MODULE = {"📅 Xếp Thời Khoá Biểu": "THỜI KHOÁ BIỂU", "🔄 Phân Công Dạy Thay": "THỜI KHOÁ BIỂU",
                "🪑 Xếp Phòng Thi": "THI CỬ", "🔐 Ghép điểm mã phách": "THI CỬ",
-               "☁️ Lưu trữ SharePoint": "HỆ THỐNG", "👥 Tài khoản & Công bố": "HỆ THỐNG", "👤 Lịch của tôi": "CÁ NHÂN"}
+               "📄 Mẫu file nhập liệu": "HỆ THỐNG", "☁️ Lưu trữ SharePoint": "HỆ THỐNG", "👥 Tài khoản & Công bố": "HỆ THỐNG", "👤 Lịch của tôi": "CÁ NHÂN"}
 
 # =======================================================================
 # SIDEBAR — thanh dọc chuyển giữa các module (chia nhóm theo miền nghiệp vụ)
@@ -2804,6 +2810,7 @@ with st.sidebar:
         "🔄 Phân Công Dạy Thay",
         "🪑 Xếp Phòng Thi",
         "🔐 Ghép điểm mã phách",
+        "📄 Mẫu file nhập liệu",
         "☁️ Lưu trữ SharePoint",
         "👥 Tài khoản & Công bố",
         "👤 Lịch của tôi",
@@ -2938,6 +2945,8 @@ MO_TA_MODULE = {   # 1 câu ngắn dưới tiêu đề mỗi module
         "<b>① Dữ liệu vào → ② Kiểm tra → ③ Xuất điểm → ④ Đưa điểm lên vnEdu</b> — điểm thi theo mã phách về từng học sinh, từng lớp."),
     "🔄 Phân Công Dạy Thay": ("🔄 Phân công dạy thay",
         "Chọn ngày và giáo viên nghỉ — app gợi ý giáo viên trống tiết, ưu tiên cùng môn."),
+    "📄 Mẫu file nhập liệu": ("📄 Mẫu file nhập liệu",
+        "<b>Chỉ file đúng mẫu mới được nhập</b> — tải mẫu, điền đúng cột; file cũ chuyển sang mẫu chuẩn ở đây."),
     "☁️ Lưu trữ SharePoint": ("☁️ Lưu trữ SharePoint", "Kết nối, đồng bộ List và sao lưu dữ liệu."),
     "👥 Tài khoản & Công bố": ("👥 Tài khoản & Công bố", "Công bố cho giáo viên, tài khoản và phân quyền."),
     "👤 Lịch của tôi": ("👤 Lịch của tôi",
@@ -3131,6 +3140,37 @@ def _gop_cac_sheet(xl: dict) -> pd.DataFrame:
     return pd.concat(phan, ignore_index=True)
 
 
+def _dung_mau(ma, up) -> bool:
+    """Chỉ nhập file ĐÚNG MẪU (mau_file.py). Sai mẫu -> báo rõ thiếu gì + nút tải mẫu, trả False (không nhập).
+    ma: 1 mã hoặc bộ nhiều mã được chấp nhận. Kết quả kiểm tra nhớ theo (mã, tên, cỡ file)."""
+    if up is None:
+        return False
+    ds_ma = (ma,) if isinstance(ma, str) else tuple(ma)
+    nho = st.session_state.setdefault("_mau_kiem", {})
+    k = (ds_ma, up.name, getattr(up, "size", None) or len(up.getvalue()))
+    if k not in nho:
+        loi = []
+        for m_ in ds_ma:
+            loi = mf.kiem_tra(m_, up.getvalue(), up.name)
+            if not loi:
+                break
+        nho[k] = loi
+    if not nho[k]:
+        return True
+    st.error(mf.thong_bao(ds_ma[0], up.name, nho[k]))
+    for m_ in ds_ma:
+        if mf.MAU[m_]["nhom"] == "mau":
+            st.download_button(f"📄 Tải mẫu {m_} — {mf.MAU[m_]['ten']}", _luoi(mf.tao_mau, m_), mf.MAU[m_]["file"],
+                               key=f"mau_loi_{m_}_{abs(hash(up.name)) % 10 ** 6}", on_click="ignore")
+    return False
+
+
+def _nut_mau(ma: str, key: str, cho=None, nhan: str | None = None):
+    """Nút 📄 Tải mẫu chuẩn (cùng 1 nguồn mau_file.py)."""
+    (cho or st).download_button(nhan or f"📄 Mẫu {ma}", _luoi(mf.tao_mau, ma), mf.MAU[ma]["file"], key=key,
+                                width="stretch", on_click="ignore", help=f"Mẫu {ma} — {mf.MAU[ma]['ten']}")
+
+
 def _doc_file_bang(up, ham_doc):
     if up.name.lower().endswith(".csv"):
         raw = pd.read_csv(up, header=None, dtype=str, encoding="utf-8-sig", sep=None, engine="python")
@@ -3160,13 +3200,13 @@ def _buoc_du_lieu():
                        "(2 môn tự chọn, VD <i>Lý - Anh</i>); thêm cột <b>Môn lựa chọn</b> (VD <i>Lý, Hóa</i>) nếu "
                        "muốn xếp môn lựa chọn không thi TN (bước ⑤). App tự tìm dòng tiêu đề, hiểu cách viết tắt (Lý, "
                        "Anh, Địa, Sử, Hóa, Sinh, GDKTPL, Tin…).")
-        st.download_button("📄 Tải file mẫu — DS nhóm môn & thi TN khối 12", _luoi(el.file_mau_dshs, "khoi12"),
+        st.download_button("📄 Tải mẫu M03 — nhóm môn & thi TN khối 12", _luoi(el.file_mau_dshs, "khoi12"),
                            "mau_DS_nhom_mon_thi_TN_khoi_12.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            key="dl_mau_tn_hs", on_click="ignore",
                            help="STT · Lớp · Họ và tên · Mã Vnedu · Môn lựa chọn (tổ hợp thi TN, VD Lý - Anh).")
         up = st.file_uploader("📤 Upload danh sách học sinh (thay bảng hiện tại)", type=["xlsx", "xls", "csv"],
                               key="up_tn")
-        if up is not None and ss.get("_imported_tn") != f"{up.name}:{up.size}":
+        if up is not None and ss.get("_imported_tn") != f"{up.name}:{up.size}" and _dung_mau("M03", up):
             try:
                 df_moi, ghi_chu = _doc_file_bang(up, tn.doc_danh_sach)
                 ss.tn_hoc_sinh = df_moi
@@ -3201,14 +3241,7 @@ def _buoc_du_lieu():
                        "Phòng 01, 02… theo sức chứa mặc định (bước ②); thiếu chỗ thì app tự thêm phòng.")
         p1, p2 = st.columns([1, 2])
         with p1:
-            st.download_button(
-                "📄 Tải file mẫu danh sách phòng", width="stretch", key="dl_mau_phong_tn",
-                data=_luoi(df_to_excel_bytes, pd.DataFrame({tn.COT_TEN_PHONG: ["P.101", "P.102", "P.103"],
-                                                     tn.COT_SUC_CHUA: [24, 24, 20],
-                                                     tn.COT_UU_TIEN: ["Cao", "Bình thường", "Thấp"]}), "Phong_thi_TN"),
-                file_name="mau_phong_thi_tot_nghiep.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore"
-            )
+            _nut_mau("M04", "dl_mau_phong_tn", nhan="📄 Tải mẫu M04 — phòng thi TN")
             if ds_phong_truong() and st.button("🏫 Lấy từ danh sách phòng của trường", width="stretch",
                                                key="tn_lay_phong_truong"):
                 d_ = ss.ds_phong_truong
@@ -3220,7 +3253,7 @@ def _buoc_du_lieu():
         with p2:
             up_p = st.file_uploader("📤 Upload danh sách phòng (thay bảng)", type=["xlsx", "xls", "csv"],
                                     key="up_tn_phong")
-        if up_p is not None and ss.get("_imported_tn_phong") != f"{up_p.name}:{up_p.size}":
+        if up_p is not None and ss.get("_imported_tn_phong") != f"{up_p.name}:{up_p.size}" and _dung_mau("M04", up_p):
             try:
                 bang_p, ghi_chu = _doc_file_bang(up_p, tn.doc_danh_sach_phong)
                 ss.tn_phong = bang_p
@@ -3492,18 +3525,18 @@ def khung_nhap_dshs_nhom_mon(boc: bool = True):
                     "- Điền: tab 🏫 *tất cả học sinh* · tab 📚 *học sinh có môn lựa chọn* · tab 🎓 *khối 12 + môn TN + "
                     "môn lựa chọn*. *Thay danh sách hiện có ở các tab đó.*")
         m1, m2 = st.columns(2)
-        m1.download_button("📄 Tải file mẫu — DSHS toàn trường + nhóm môn", _luoi(el.file_mau_dshs, "toan_truong"),
+        m1.download_button("📄 Tải mẫu M02 — DSHS toàn trường + nhóm môn", _luoi(el.file_mau_dshs, "toan_truong"),
                            "mau_DSHS_toan_truong_nhom_mon.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
                            key="dl_mau_dshs_tt", on_click="ignore",
                            help="Lớp · Họ và tên · Mã Vnedu · các cột môn học lựa chọn · Môn thi TN (khối 12).")
-        m2.download_button("📄 Tải file mẫu — DS nhóm môn & thi TN khối 12", _luoi(el.file_mau_dshs, "khoi12"),
+        m2.download_button("📄 Tải mẫu M03 — nhóm môn & thi TN khối 12", _luoi(el.file_mau_dshs, "khoi12"),
                            "mau_DS_nhom_mon_thi_TN_khoi_12.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch",
                            key="dl_mau_dshs_12", on_click="ignore",
                            help="Lớp · Họ và tên · Mã Vnedu · Môn lựa chọn (tổ hợp thi TN, VD Lý - Anh). File chỉ khối 12 "
                                 "thì chỉ thay khối 12, giữ các khối khác.")
         up = st.file_uploader("File DSHS nhóm môn", type=["xlsx", "xls", "csv"], key="up_dshs_nm",
                               label_visibility="collapsed")
-        if up is not None and ss.get("_dshs_nm_da") != f"{up.name}:{up.size}":
+        if up is not None and ss.get("_dshs_nm_da") != f"{up.name}:{up.size}" and _dung_mau(("M02", "M03"), up):
             try:
                 kq = _doc_file_bang(up, el.doc_dshs_nhom_mon)
                 khoi_f = set(kq.get("khoi") or [])
@@ -4790,9 +4823,10 @@ def module_thi_tai_lop():
                         columns={tn.COT_MA: el.COT_MA, tn.COT_TEN: el.COT_TEN, tn.COT_LOP: el.COT_LOP}).fillna("")
                     st.rerun()
                 st.warning("Tab thi tốt nghiệp chưa có danh sách học sinh.")
-            up = st.file_uploader("Tải danh sách học sinh", type=["xlsx", "xls", "csv"], key="tl_up",
+            _nut_mau("M05", "tl_mau", nhan="📄 Tải mẫu M05 — danh sách học sinh")
+            up = st.file_uploader("Tải danh sách học sinh (mẫu M05)", type=["xlsx", "xls", "csv"], key="tl_up",
                                   label_visibility="collapsed")
-            if up is not None and ss.get("_tl_up_da") != f"{up.name}:{up.size}":
+            if up is not None and ss.get("_tl_up_da") != f"{up.name}:{up.size}" and _dung_mau("M05", up):
                 try:
                     df_, gc_ = _doc_file_bang(up, el.doc_danh_sach)
                     ss.tl_hoc_sinh, ss["_tl_up_da"] = df_, f"{up.name}:{up.size}"
@@ -5336,7 +5370,8 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
         f_in = st.file_uploader("🖨️ File danh sách phòng ĐÃ IN (xuất từ app: thi tại lớp, môn lựa chọn khối 10 · 11 · 12, "
                                 "Toán – Văn… — mỗi phòng 1 sheet) — chọn được nhiều file; STT lấy đúng như bản in",
                                 type=["xlsx"], key="gd_up_in", accept_multiple_files=True)
-        sig_in = tuple((f_.name, f_.size) for f_ in f_in or [])
+        f_in = [f_ for f_ in f_in or [] if _dung_mau("A01", f_)]
+        sig_in = tuple((f_.name, f_.size) for f_ in f_in)
         if sig_in and ss.get("gd_in_ten") != sig_in:
             try:
                 cac, cb_in = [], []
@@ -5355,7 +5390,7 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
         f_th = st.file_uploader("File 📋 Tổng hợp SBD & phòng thi (xuất từ tab 📋 của app) — STT trong phòng app SUY RA theo "
                                 "SBD như danh sách in; phòng nào sĩ số khác file điểm sẽ báo ❌", type=["xlsx", "xls"],
                                 key="gd_up_th")
-        if f_th is not None and ss.get("gd_th_ten") != (f_th.name, f_th.size):
+        if f_th is not None and ss.get("gd_th_ten") != (f_th.name, f_th.size) and _dung_mau("A02", f_th):
             try:
                 ss.gd_th, ss.gd_th_cb = gd.doc_tong_hop_phong(f_th.getvalue(), f_th.name)
                 ss.gd_th_ten = (f_th.name, f_th.size)
@@ -5369,9 +5404,8 @@ def _gd_nguon_phong() -> tuple[pd.DataFrame, str]:
         f = c1.file_uploader("File danh sách phòng: cột Phòng · STT · Họ và tên · Lớp (· Môn · SBD · Mã HS) — không có "
                              "cột Môn = dùng cho mọi môn của phòng",
                              type=["xlsx", "xls"], key="gd_up_ds")
-        c2.download_button("📄 Tải file mẫu", _luoi(gd.file_mau_ds_phong), "mau_DS_phong_thi.xlsx",
-                           key="gd_mau_ds", width="stretch", on_click="ignore")
-        if f is not None:
+        _nut_mau("M06", "gd_mau_ds", c2, "📄 Tải mẫu M06")
+        if f is not None and _dung_mau("M06", f):
             try:
                 raw = gd.doc_excel(f, header=None, dtype=object)
                 d_, loi = gd.doc_ds_phong(raw)
@@ -5422,7 +5456,7 @@ def _gd_tab_du_lieu():
         with nhom("📋 DSHS toàn trường (vnEdu)", "thứ tự lớp & <b>mã học sinh</b> cho bảng điểm", ton="dong", muc=1):
             f_hs = st.file_uploader("DSHS theo lớp (file xuất từ vnEdu, mỗi lớp 1 sheet) — .xls / .xlsx",
                                     type=["xls", "xlsx"], key="gd_up_dshs")
-            if f_hs is not None and ss.get("gd_dshs_ten") != (f_hs.name, f_hs.size):
+            if f_hs is not None and ss.get("gd_dshs_ten") != (f_hs.name, f_hs.size) and _dung_mau("V01", f_hs):
                 try:
                     ss.gd_dshs, gc_ = gd.doc_dshs(f_hs.getvalue(), f_hs.name)
                     ss.gd_dshs_ten, ss.gd_dshs_gc = (f_hs.name, f_hs.size), gc_
@@ -5440,10 +5474,11 @@ def _gd_tab_du_lieu():
                        "ô trống / <i>Vắng</i> = vắng thi.")
         c1, c2 = st.columns(2)
         with c1:
-            with nhom("🔐 File mã phách", "Word / Excel — chọn được nhiều file", ton="dong", muc=1):
-                f_mp = st.file_uploader("Mã phách (.docx / .xlsx / .xls)", type=["docx", "xlsx", "xls"], key="gd_up_mp",
+            with nhom("🔐 File mã phách", "<b>mẫu M07</b> — chọn được nhiều file", ton="dong", muc=1):
+                f_mp = st.file_uploader("Mã phách — mẫu M07 (.xlsx / .xls); file Word / kiểu cũ: chuyển ở 📄 Mẫu file nhập liệu", type=["docx", "xlsx", "xls"], key="gd_up_mp",
                                         accept_multiple_files=True)
-                sig_mp = tuple((f_.name, f_.size) for f_ in f_mp or [])
+                f_mp = [f_ for f_ in f_mp or [] if _dung_mau("M07", f_)]
+                sig_mp = tuple((f_.name, f_.size) for f_ in f_mp)
                 if sig_mp and ss.get("gd_mp_ten") != sig_mp:
                     try:
                         cac, cb = [], []
@@ -5465,9 +5500,9 @@ def _gd_tab_du_lieu():
                 for m_, n_ in ss.get("gd_mp_cb") or []:
                     st.error(f"{m_}: {n_}")
         with c2:
-            with nhom("📝 File điểm theo mã phách", "hàng tiêu đề = mã phách · cột STT", ton="xanh", muc=1):
-                f_d = st.file_uploader("File điểm (.xlsx / .xls)", type=["xlsx", "xls"], key="gd_up_diem")
-                if f_d is not None:
+            with nhom("📝 File điểm theo mã phách", "<b>mẫu M08</b> — hàng tiêu đề = mã phách · cột STT", ton="xanh", muc=1):
+                f_d = st.file_uploader("File điểm — mẫu M08 (.xlsx / .xls)", type=["xlsx", "xls"], key="gd_up_diem")
+                if f_d is not None and _dung_mau("M08", f_d):
                     ss.gd_diem_file = (f_d.name, f_d.getvalue())
                 if ss.get("gd_diem_file"):
                     st.caption(f"✅ 📄 **{ss.gd_diem_file[0]}**")
@@ -5479,12 +5514,11 @@ def _gd_tab_du_lieu():
             "3. **③ Điểm theo mã phách** — mỗi môn 1 sheet: dòng mã phách, cột STT; vắng = bỏ trống / *Vắng*.\n\n"
             "Quy trình: **① Dữ liệu vào → ② Kiểm tra (hết ❌) → ③ Xuất điểm → ④ Đưa điểm lên vnEdu.**")
         m1, m2, m3 = st.columns(3)
-        m1.download_button("① Mẫu DS phòng thi", _luoi(gd.xuat_ds_phong_chuan, None), "1_DS_phong_thi_mau.xlsx", xlsx,
-                           key="gd_mau1", width="stretch", on_click="ignore")
-        m2.download_button("② Mẫu mã phách", _luoi(gd.xuat_ma_phach_chuan, None), "2_Ma_phach_mau.xlsx", xlsx,
-                           key="gd_mau2", width="stretch", on_click="ignore")
-        m3.download_button("③ Mẫu điểm theo mã phách", _luoi(gd.xuat_diem_chuan, None), "3_Diem_theo_ma_phach_mau.xlsx",
-                           xlsx, key="gd_mau3", width="stretch", on_click="ignore")
+        _nut_mau("M06", "gd_mau1", m1, "① Mẫu M06 — DS phòng thi")
+        _nut_mau("M07", "gd_mau2", m2, "② Mẫu M07 — mã phách")
+        _nut_mau("M08", "gd_mau3", m3, "③ Mẫu M08 — điểm theo mã phách")
+        st.caption("File cũ (mã phách Word, file điểm kiểu khác…): chuyển sang mẫu chuẩn ở **📄 Mẫu file nhập liệu → 🔁 Chuyển "
+                   "file cũ** (thanh bên, nhóm Hệ thống).")
     mp = mp if isinstance(mp, pd.DataFrame) else pd.DataFrame()
     if ds.empty or mp.empty or not ss.get("gd_diem_file"):
         return None
@@ -5890,16 +5924,14 @@ def _gd_tab_vnedu(kq: dict | None, n_loi: int, dshs_g=None):
         with st.expander("🔁 Dùng file bảng điểm khác (không bắt buộc)", expanded=False):
             f = st.file_uploader("File 📥 Bảng điểm theo lớp đã xuất từ app (Diem_theo_lop_ma_phach.xlsx)",
                                  type=["xlsx", "xls"], key="ck_bang")
-            if f is not None:
+            if f is not None and vnedu_ck.la_so_diem_vnedu(f.getvalue()):
+                st.error(f"❌ **{f.name} là file sổ điểm vnEdu** — tải file này vào ô **② File sổ điểm vnEdu** bên dưới.")
+            elif f is not None and _dung_mau("A03", f):
                 try:
                     bang = vnedu_ck.doc_bang_diem(f.getvalue())
                     st.caption(f"✅ Dùng file **{f.name}**: {len(bang)} học sinh · {bang['Lớp'].nunique()} lớp.")
                 except Exception as e:  # noqa: BLE001
-                    if vnedu_ck.la_so_diem_vnedu(f.getvalue()):
-                        st.error(f"❌ **{f.name} là file sổ điểm vnEdu** — tải file này vào ô **② File sổ điểm vnEdu** bên "
-                                 "dưới.")
-                    else:
-                        st.error(f"Không đọc được bảng điểm: {e}")
+                    st.error(f"Không đọc được bảng điểm: {e}")
     with the_khung():
         section_header("2", "File sổ điểm vnEdu", "Mỗi lớp 1 sheet: STT · Mã học sinh · Họ và tên · ĐĐGtx · ĐĐGgk · "
                        "<b>ĐĐGck</b>… — tải được nhiều file (nhiều môn / khối) một lần.")
@@ -5907,6 +5939,7 @@ def _gd_tab_vnedu(kq: dict | None, n_loi: int, dshs_g=None):
                               key="ck_vnedu")
         ghi_de = st.toggle("Ghi đè nếu ô ĐĐGck đã có điểm khác", value=False, key="ck_ghi_de",
                            help="Mặc định KHÔNG ghi đè: ô ĐĐGck đã có điểm được giữ nguyên và báo ⚠️ để kiểm tra.")
+    fs = [f_ for f_ in fs or [] if _dung_mau("V02", f_)]
     if not fs:
         return
     if bang is None:
@@ -6029,6 +6062,7 @@ def module_tong_quan():
                  ("🔄 Phân Công Dạy Thay", "🔄 **Dạy thay** chọn ngày + GV nghỉ → gợi ý người dạy"),
                  ("🪑 Xếp Phòng Thi", "🪑 **Xếp phòng thi** lịch · phòng · SBD · in danh sách"),
                  ("🔐 Ghép điểm mã phách", "🔐 **Ghép điểm** mã phách → lớp → vnEdu"),
+                 ("📄 Mẫu file nhập liệu", "📄 **Mẫu file nhập liệu** tải mẫu · chuyển file cũ"),
                  ("☁️ Lưu trữ SharePoint", "☁️ **Lưu trữ** sao lưu · SharePoint"),
                  ("👥 Tài khoản & Công bố", "👥 **Tài khoản & công bố** phân quyền · Teams")]
             cot = st.columns(3)
@@ -6036,8 +6070,68 @@ def module_tong_quan():
                 cot[j % 3].button(chu, key=f"loi_tat_{j}", width="stretch", on_click=_den_module, args=(m,))
 
 
+def module_mau_file():
+    """📄 Bộ mẫu file nhập liệu: tải mẫu · xem cột bắt buộc · 🔁 chuyển file cũ sang mẫu chuẩn."""
+    import zipfile
+    xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    gv.trang_thai("tin", "Chỉ file ĐÚNG MẪU mới được nhập vào app",
+                  "Mỗi ô tải file kiểm tra dòng tiêu đề trước khi nhập: thiếu cột bắt buộc → <b>không nhập</b>, báo rõ thiếu "
+                  "cột nào kèm nút tải mẫu. Cột <b>đỏ</b> trong file mẫu = bắt buộc · xanh = không bắt buộc · dòng xám = ví dụ "
+                  "(xoá trước khi tải lên).", "📄")
+    with the_khung():
+        section_header("1", "Mẫu của app — thầy/cô tự điền", "Tải từng mẫu hoặc cả bộ (.zip).")
+        ds_mau = [(ma, m) for ma, m in mf.MAU.items() if m["nhom"] == "mau"]
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+            for ma, m in ds_mau:
+                zf.writestr(m["file"], mf.tao_mau(ma))
+        st.download_button(f"📦 Tải cả bộ {len(ds_mau)} mẫu (.zip)", z.getvalue(), "Bo_mau_nhap_lieu_TanPhu.zip",
+                           "application/zip", type="primary", key="mau_zip", on_click="ignore")
+        for ma, m in ds_mau:
+            c1, c2 = st.columns([3, 1], vertical_alignment="center")
+            c1.markdown(f"**{ma} · {m['ten']}** — cột bắt buộc: **{' · '.join(m['bat_buoc'])}**"
+                        + (" + ít nhất 1 cột môn" if m.get("them") else "") + f"  \n<small>Dùng ở: {m['dung_o']}</small>",
+                        unsafe_allow_html=True)
+            _nut_mau(ma, f"mau_tai_{ma}", c2, f"📄 {m['file']}")
+    with the_khung():
+        section_header("2", "File lấy từ vnEdu / do app xuất ra", "Không có mẫu trống — lấy đúng file theo hướng dẫn; app "
+                       "kiểm tra cấu trúc trước khi nhập.")
+        gv.bang_du_lieu(pd.DataFrame([{"Mã": ma, "Loại": mf.NHOM[m["nhom"]], "File": m["ten"], "Lấy ở đâu": m.get("cach_lay", ""),
+                                       "Tải lên ở": m["dung_o"]} for ma, m in mf.MAU.items() if m["nhom"] != "mau"]),
+                        "mau_ngoai", cao=320)
+    with the_khung():
+        section_header("3", "🔁 Chuyển file cũ sang mẫu chuẩn", "File đang có nhưng khác mẫu (mã phách Word / nhiều bảng, "
+                       "file điểm kiểu cũ, danh sách phòng cột lộn xộn) → app đọc và xuất lại <b>đúng mẫu</b>.")
+        loai = st.segmented_control("Loại file", ["M07 · Mã phách", "M08 · Điểm theo mã phách", "M06 · DS phòng thi"],
+                                    default="M07 · Mã phách", key="mau_chuyen_loai")
+        ma = (loai or "M07").split(" ")[0]
+        f1 = st.file_uploader("File cũ", type=["docx", "xlsx", "xls"] if ma == "M07" else ["xlsx", "xls"], key=f"mau_cu_{ma}")
+        f2 = st.file_uploader("File mã phách (đã đúng mẫu M07 hoặc file cũ) — để biết mã nào của phòng nào",
+                              type=["docx", "xlsx", "xls"], key="mau_cu_mp") if ma == "M08" else None
+        if f1 is not None and (ma != "M08" or f2 is not None):
+            try:
+                with gv.dang_xu_ly("Đang chuyển sang mẫu chuẩn…"):
+                    out = (mf.chuyen_ma_phach(f1.getvalue(), f1.name) if ma == "M07" else
+                           mf.chuyen_diem(f1.getvalue(), f1.name, f2.getvalue(), f2.name) if ma == "M08" else
+                           mf.chuyen_ds_phong(f1.getvalue(), f1.name))
+                loi = mf.kiem_tra(ma, out, "x.xlsx")
+                if loi:
+                    gv.trang_thai("loi", "Chưa chuyển được", "; ".join(loi))
+                else:
+                    gv.trang_thai("ok", f"Đã chuyển {f1.name} sang mẫu {ma}",
+                                  "Mở file kiểm tra lại (nhất là ô mã / điểm) rồi dùng file này để tải lên.")
+                    st.download_button(f"📥 Tải {mf.MAU[ma]['file'].replace('.xlsx', '')}_{f1.name.rsplit('.', 1)[0]}.xlsx",
+                                       out, f"{mf.MAU[ma]['file'].replace('.xlsx', '')}_{f1.name.rsplit('.', 1)[0]}.xlsx",
+                                       xlsx, type="primary", key=f"mau_ra_{ma}", on_click="ignore")
+            except Exception as e:  # noqa: BLE001
+                gv.trang_thai("loi", "Không đọc được file cũ", f"{e}")
+
+
 if module == "🏠 Tổng quan":
     module_tong_quan()
+
+elif module == "📄 Mẫu file nhập liệu":
+    module_mau_file()
 
 elif module == "📅 Xếp Thời Khoá Biểu":
     generate = regenerate = kiem_tra = False
