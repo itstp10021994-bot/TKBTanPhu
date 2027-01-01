@@ -350,6 +350,32 @@ hr.tkb-ngan{ border:none; border-top:1px dashed var(--s-border); margin:6px 0; }
 .st-key-gd_nguon button p{ white-space:normal !important; text-align:left; font-size:.74rem !important; line-height:1.4; color:var(--s-muted) !important; font-weight:500 !important; margin:0 !important; padding-right:20px; }
 .st-key-gd_nguon button p strong{ display:block; font-size:.92rem; font-weight:700; color:var(--s-text) !important; letter-spacing:-.01em; margin-bottom:2px; }
 .st-key-gd_nguon button[aria-pressed="true"] p strong{ color:var(--s-accent) !important; }
+/* ============ DETAIL PANEL ============ */
+.chi-tiet{ background:var(--c-card-bg); backdrop-filter:var(--s-blur); -webkit-backdrop-filter:var(--s-blur); border:1px solid var(--s-border);
+  border-radius:var(--p-radius-xl); box-shadow:var(--s-shadow); padding:14px 16px; position:sticky; top:3rem; }
+.chi-tiet .ct-dau{ border-bottom:1px solid var(--s-border); padding-bottom:8px; margin-bottom:8px; }
+.chi-tiet .ct-ten{ font-size:1.05rem; font-weight:700; color:var(--s-text); letter-spacing:-.01em; }
+.chi-tiet .ct-phu{ font-size:.78rem; color:var(--s-muted); margin-top:2px; }
+.chi-tiet .ct-nhom{ font-size:.66rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--s-muted); margin:10px 0 4px 0; }
+.chi-tiet .ct-luoi{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; }
+.chi-tiet .ct-o{ background:var(--s-surface-2); border:1px solid var(--s-border-2); border-radius:10px; padding:6px 9px; min-width:0; }
+.chi-tiet .ct-o span{ display:block; font-size:.68rem; color:var(--s-muted); }
+.chi-tiet .ct-o b{ display:block; font-size:.86rem; color:var(--s-text); overflow-wrap:anywhere; }
+
+/* ============ ĐIỆN THOẠI ============ */
+@media (max-width:640px){
+  [data-testid="stMainBlockContainer"]{ padding:2.6rem .8rem 1.5rem .8rem; }
+  .topbar{ padding:10px 12px; gap:8px; } .topbar h1{ font-size:1.08rem !important; } .topbar .tb-chips{ width:100%; }
+  .o-so-lieu{ grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+  .o-sl{ padding:8px 10px; grid-template-columns:28px 1fr; } .o-sl .bieu-tuong{ width:28px; height:28px; } .o-sl .so{ font-size:1.05rem; }
+  .thanh-buoc .buoc{ min-width:0; flex:1 1 calc(50% - 8px); padding:6px 8px; } .thanh-buoc .buoc .mo-ta{ display:none; }
+  [class*="st-key-the_"]{ padding:12px 12px 8px 12px !important; border-radius:var(--p-radius-lg) !important; }
+  .section-sub{ margin-left:0; }
+  .st-key-gd_nguon [role="toolbar"]{ grid-template-columns:1fr; gap:10px !important; }
+  .st-key-gd_nguon button{ min-height:76px; }
+  .stTabs [data-testid="stTab"]{ padding:4px 8px !important; } .stTabs [data-testid="stTab"] p{ font-size:.76rem; }
+  .chi-tiet{ position:static; } .chi-tiet .ct-luoi{ grid-template-columns:1fr 1fr; }
+}
 </style>
 """
 
@@ -451,10 +477,26 @@ def _khop(df: pd.DataFrame, tu: str) -> pd.Series:
     return m
 
 
+def panel_chi_tiet(tieu_de: str, phu: str = "", truong: list | None = None, nhom: dict | None = None):
+    """Detail Panel: thẻ chi tiết 1 bản ghi — tiêu đề · dòng phụ · lưới nhãn/giá trị · các nhóm (tên nhóm -> [(nhãn, giá trị)])."""
+    def luoi(ds):
+        return '<div class="ct-luoi">' + "".join(
+            f'<div class="ct-o"><span>{html.escape(str(n))}</span><b>{html.escape(str(v)) if v not in (None, "") else "—"}</b></div>'
+            for n, v in ds) + "</div>"
+    o = f'<div class="chi-tiet"><div class="ct-dau"><div class="ct-ten">{html.escape(tieu_de)}</div>' \
+        + (f'<div class="ct-phu">{html.escape(phu)}</div>' if phu else "") + "</div>" + (luoi(truong) if truong else "")
+    for ten, ds in (nhom or {}).items():
+        if ds:
+            o += f'<div class="ct-nhom">{html.escape(ten)}</div>' + luoi(ds)
+    st.markdown(o + "</div>", unsafe_allow_html=True)
+
+
 def bang_du_lieu(df: pd.DataFrame, key: str, loc: list[str] | None = None, tai: str | None = None,
-                 cao: int = 460, trong: str = "Không có dòng nào.", **kw) -> pd.DataFrame:
+                 cao: int = 460, trong: str = "Không có dòng nào.", chi_tiet=None, chon_nhieu: bool = False,
+                 **kw) -> pd.DataFrame:
     """Bảng dữ liệu chuẩn: 🔎 tìm nhanh trên mọi cột · lọc theo các cột `loc` · đếm dòng · 📥 tải Excel (nếu `tai` là
-    tên file). Trả về bảng đã lọc."""
+    tên file). `chi_tiet(dòng)`: bấm 1 dòng -> Detail Panel bên phải. `chon_nhieu`: tick nhiều dòng -> tải phần đã
+    chọn (xử lý hàng loạt). Trả về bảng đã lọc."""
     if df is None or df.empty:
         trang_thai("trong", trong)
         return df
@@ -479,6 +521,31 @@ def bang_du_lieu(df: pd.DataFrame, key: str, loc: list[str] | None = None, tai: 
                 unsafe_allow_html=True)
     if x.empty:
         trang_thai("trong", "Không có dòng nào khớp bộ lọc.", "Xoá ô tìm / bỏ bớt bộ lọc.")
-    else:
+        return x
+    chon = chi_tiet is not None or chon_nhieu
+    if not chon:
         st.dataframe(x, hide_index=True, width="stretch", height=min(35 * (len(x) + 1) + 3, cao), **kw)
+        return x
+    noi = st.columns([1.9, 1]) if chi_tiet is not None else [st.container()]
+    with noi[0]:
+        ev = st.dataframe(x, hide_index=True, width="stretch", height=min(35 * (len(x) + 1) + 3, cao),
+                          on_select="rerun", selection_mode="multi-row" if chon_nhieu else "single-row",
+                          key=f"{key}_chon", **kw)
+    hang = [r for r in (getattr(getattr(ev, "selection", None), "rows", None) or []) if r < len(x)]
+    sel = x.iloc[hang]
+    if chon_nhieu:
+        if len(sel):
+            b = io.BytesIO()
+            sel.to_excel(b, index=False)
+            st.download_button(f"📥 Tải {len(sel)} dòng đã chọn (Excel)", b.getvalue(),
+                               (tai or "da_chon.xlsx").replace(".xlsx", "_da_chon.xlsx"), key=f"{key}_tai_chon",
+                               mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore")
+        else:
+            st.caption("☑️ Tick ô đầu dòng để chọn nhiều dòng → tải riêng phần đã chọn.")
+    if chi_tiet is not None:
+        with noi[1]:
+            if len(sel):
+                chi_tiet(sel.iloc[-1])
+            else:
+                trang_thai("tin", "Chọn 1 dòng", "Bấm vào ô đầu dòng để xem <b>chi tiết</b> ở đây.", "👆")
     return x

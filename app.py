@@ -4435,7 +4435,13 @@ def module_tong_hop_thi():
         cot_mon = [c for c in xem.columns if c not in ("STT", "SBD", "Họ và tên", "Lớp", "Khối")]
         o_co = int(((xem[cot_mon] != "") & (xem[cot_mon] != el.KHONG_THI)).sum().sum()) if cot_mon else 0
         c2.caption(f"{len(xem)} học sinh · {len(cot_mon)} môn · {o_co} lượt thi đã có phòng")
-        st.dataframe(xem.fillna(""), hide_index=True, width="stretch", height=520)
+
+        def _ct_th(r):
+            gv.panel_chi_tiet(r["Họ và tên"], f"Lớp {r['Lớp']} · SBD {r.get('SBD', '')}",
+                              [("STT", r.get("STT", "")), ("Khối", r.get("Khối", ""))],
+                              {"Phòng thi từng môn": [(m_, r[m_]) for m_ in cot_mon if str(r.get(m_, "") or "").strip()]})
+        gv.bang_du_lieu(xem.fillna(""), "th_bang", cao=520, chi_tiet=_ct_th, chon_nhieu=True,
+                        tai="Tong_hop_SBD_phong.xlsx")
         _td = _tieu_de_mau()
         st.download_button("📊 Tải Excel tổng hợp (toàn trường + mỗi lớp 1 sheet, in A4 ngang)",
                            _luoi(el.xuat_tong_hop, bang.fillna(""), mon_theo_khoi, _td[0], _td[1]),
@@ -4494,13 +4500,14 @@ def module_tong_hop_thi():
         if bc["lich"].empty:
             st.info("Chưa có phòng nào được xếp.")
         else:
-            st.dataframe(bc["lich"], hide_index=True, width="stretch", height=420)
+            gv.bang_du_lieu(bc["lich"], "th_lich", loc=[c for c in ("Ngày", "Khối", "Môn") if c in bc["lich"].columns],
+                            cao=420, tai="Lich_thi_chinh.xlsx")
     with the_khung():
         section_header("🏫", "Bảng phòng thi bao quát (phòng × buổi thi)",
                        "<ul><li>Mỗi dòng 1 phòng, mỗi cột 1 buổi thi; ô ghi <b>môn · khối (sĩ số)</b>. Ô trống: phòng "
                        "trống buổi đó.</li></ul>")
         if not bc["phong"].empty:
-            st.dataframe(bc["phong"], hide_index=True, width="stretch", height=460)
+            gv.bang_du_lieu(bc["phong"], "th_phong", cao=460)
         st.download_button(
             "📑 Tải báo cáo tổng hợp kỳ thi (Excel: tổng quát · lịch thi chính · phòng × buổi · chi tiết phòng)",
             _luoi(el.xuat_bao_cao, [
@@ -4903,9 +4910,10 @@ def module_thi_tai_lop():
                 st.dataframe(ph[ph["Khối"] == k].drop(columns=["Khối"]), hide_index=True, width="stretch")
                 if co_chung and (ph_chung["Khối"] == k).any():
                     st.caption(f"🔀 {ph_chung[ph_chung['Khối'] == k]['Môn'].iloc[0]}: thi chung toàn khối — xem tab 🔀.")
-                p_chon = st.selectbox("Xem danh sách phòng", ph[ph["Khối"] == k]["Phòng"].tolist(), key=f"tl_xem_{k}")
-                hs_p = kq["hoc_sinh"][kq["hoc_sinh"]["Phòng"] == p_chon][["STT", "SBD", "Họ và tên", "Lớp"]]
-                st.dataframe(hs_p, hide_index=True, width="stretch", height=min(35 * len(hs_p) + 40, 420))
+                st.markdown("**Danh sách học sinh** — tìm tên / SBD để biết em ngồi phòng nào, hoặc lọc 1 phòng:")
+                hs_k = kq["hoc_sinh"][kq["hoc_sinh"]["Phòng"].isin(ph[ph["Khối"] == k]["Phòng"])]
+                gv.bang_du_lieu(hs_k[[c for c in ("Phòng", "STT", "SBD", "Họ và tên", "Lớp") if c in hs_k.columns]],
+                                f"tl_bang_{k}", loc=["Phòng", "Lớp"], cao=420, tai=f"Thi_tai_lop_khoi_{k}.xlsx")
 
 
 def _the_lc_rieng(sbd_chung):
@@ -5827,7 +5835,19 @@ def _gd_tab_xuat(kq: dict, mp: pd.DataFrame, diem: dict, n_loi: int, dshs_g):
         for m_ in mon:
             xem[m_] = xem[m_].map(lambda v: "" if v is None or (isinstance(v, float) and pd.isna(v))
                                   else f"{v:g}" if isinstance(v, float) else str(v))
-        gv.bang_du_lieu(xem, "gd_xem_bang", loc=["Lớp"], cao=560)
+        def _ct_hs(r):
+            pst = {}
+            for p_ in gd._gon(r.get("Phòng / STT theo môn", "")).split(";"):
+                if ":" in p_:
+                    m__, v__ = p_.split(":", 1)
+                    pst[m__.strip()] = v__.strip()
+            gv.panel_chi_tiet(r["Họ và tên"], f"Lớp {r['Lớp']} · SBD {r.get('SBD', '')}",
+                              [("Mã học sinh", r.get("Mã học sinh", "")), ("Ngày sinh", r.get("Ngày sinh", ""))],
+                              {"Điểm thi": [(m__, r[m__]) for m__ in mon if gd._gon(r.get(m__, ""))],
+                               "Phòng / STT": list(pst.items()),
+                               "Ghi chú": [("", r["Ghi chú"])] if gd._gon(r.get("Ghi chú", "")) else []})
+        gv.bang_du_lieu(xem, "gd_xem_bang", loc=["Lớp"], cao=560, chi_tiet=_ct_hs, chon_nhieu=True,
+                        tai="Diem_ghep.xlsx")
     with st.expander("🗂️ Lưu bộ 3 file chuẩn (để lưu trữ / chỉnh rồi dùng lại)", expanded=False):
         st.caption("Chuyển dữ liệu đang tải (file tổng hợp, mã phách Word, file điểm cũ…) sang 3 mẫu chuẩn. Dòng tô đỏ ở file "
                    "① là phòng chưa khớp file điểm.")
@@ -7395,6 +7415,13 @@ elif module == "🔄 Phân Công Dạy Thay":
                 with the_khung():
                     section_header("2", "Các phân công đã lưu")
 
+                    _dong_dt = [{"Ngày": bg.get("ngay_hien_thi", ""), "GV nghỉ": bg.get("gv_nghi", ""), "Tiết": pc.get("tiet"),
+                                 "Lớp": pc.get("lop"), "Môn": pc.get("mon"),
+                                 "GV dạy thay": pc.get("gv_thay") or "— chưa phân công —"}
+                                for bg in st.session_state.substitutions.values() for pc in bg.get("phan_cong", [])]
+                    with st.expander(f"🔎 Tra cứu tất cả phân công dạy thay ({len(_dong_dt)} tiết)", expanded=False):
+                        gv.bang_du_lieu(pd.DataFrame(_dong_dt), "dt_bang", loc=["Ngày", "GV nghỉ", "GV dạy thay"],
+                                        tai="Tong_hop_day_thay.xlsx", chon_nhieu=True)
                     for key_luu, ban_ghi in list(st.session_state.substitutions.items()):
                         with st.expander(
                             f"{ban_ghi['ngay_hien_thi']} — GV nghỉ: {ban_ghi['gv_nghi']} "
@@ -7426,7 +7453,7 @@ elif module == "🔄 Phân Công Dạy Thay":
         with the_khung():
             section_header("1", "Lịch dạy thay")
             if not st.session_state.substitutions:
-                st.info("Chưa có phân công dạy thay nào được công bố.")
+                gv.trang_thai("trong", "Chưa có phân công dạy thay nào được công bố.")
             for key_luu, ban_ghi in st.session_state.substitutions.items():
                 with st.expander(
                     f"{ban_ghi['ngay_hien_thi']} — GV nghỉ: {ban_ghi['gv_nghi']} ({len(ban_ghi['phan_cong'])} tiết)"
@@ -8046,7 +8073,7 @@ elif module == "👤 Lịch của tôi":
                             "Coi cùng": ", ".join(t for t in ten_gt if t != ten_gv),
                         })
                 if not dong:
-                    st.success("Bạn không có lịch coi thi.")
+                    gv.trang_thai("trong", "Bạn không có lịch coi thi.", "Khi có lịch coi thi được công bố, lịch hiện ở đây.")
                 else:
                     dong.sort(key=lambda x: er._khoa_ngay_ca(x["Ngày thi"], x["Ca thi"]))
                     df_thi = pd.DataFrame(dong)
@@ -8074,7 +8101,7 @@ elif module == "👤 Lịch của tôi":
             if dong:
                 st.dataframe(pd.DataFrame(dong), width="stretch", hide_index=True)
             else:
-                st.success("Không có lịch dạy thay liên quan đến bạn.")
+                gv.trang_thai("trong", "Không có lịch dạy thay liên quan đến bạn.")
 
 hien_chan_trang()
 

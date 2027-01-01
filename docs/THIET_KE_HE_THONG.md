@@ -95,7 +95,20 @@ loading (spinner). Thông báo: Empty (xám, gợi ý bước tiếp) · Error (
 - Ghép điểm: dữ liệu lưu qua phiên; tab ④ tự lấy điểm; gán mã trùng tên ngay tại tab ④.
 - Bảng dữ liệu: ô tìm + lọc + đếm + tải ngay trên bảng (không phải mở mục khác).
 
-## 8. Kiểm thử
+## 8. Bảng dữ liệu, chi tiết, hàng loạt (v4.1)
+
+| Nơi | Tìm / lọc | Chi tiết (bấm 1 dòng) | Hàng loạt (tick nhiều dòng) |
+|---|---|---|---|
+| 🔐 Ghép điểm → Xem điểm | tên · mã · SBD · lọc lớp | điểm + phòng/STT từng môn | tải phần đã chọn |
+| 🔐 Lỗi & cảnh báo · thiếu điểm · bất thường · đối soát | có | — | tải Excel |
+| 🪑 Tổng hợp SBD & phòng | có | phòng thi từng môn | tải phần đã chọn |
+| 🪑 Thi tại lớp · lịch thi chính · phòng × buổi | có (lọc phòng / lớp / khối / môn) | — | tải Excel |
+| 🔄 Tra cứu dạy thay | lọc ngày · GV nghỉ · GV dạy thay | — | tải phần đã chọn |
+
+**Bảng nhập liệu** (TKB, phân công, phòng, tài khoản) **giữ nguyên** `data_editor`: lọc trên bảng đang sửa dễ làm lệch / mất
+dòng khi lưu — quyết định có chủ đích để không mất dữ liệu.
+
+## 9. Kiểm thử
 
 - Hồi quy nghiệp vụ (dữ liệu HK1 thật): 5.448/5.448 ô điểm khớp; 4 lỗi dữ liệu thật giữ nguyên; điền CK vnEdu đúng
   từng em (kể cả trùng tên); khôi phục dữ liệu qua phiên; xếp TKB mẫu OPTIMAL.
